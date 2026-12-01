@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><title>Retro – điều khiển</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--cream:#EDE6D3;--sand:#D9D0B8;--moss:#B5CFA0;--leaf:#7FA66A;--ink:#2f3a29;--dim:#8a836c;--bg:#f6f2e7;--card:#fffdf7;--warn:#c4652a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,sans-serif}
+header{display:flex;align-items:center;gap:14px;padding:14px 24px;background:var(--cream);border-bottom:1px solid var(--sand)}
+header h1{margin:0;font-size:20px;letter-spacing:.5px}
+.logo{width:34px;height:28px;border-radius:8px;background:var(--ink);position:relative;box-shadow:inset 0 0 0 4px var(--sand)}
+.logo:after{content:"";position:absolute;left:-3px;bottom:-3px;width:10px;height:10px;border-radius:0 60%;background:var(--leaf)}
+.status{margin-left:auto;display:flex;align-items:center;gap:10px}
+.dot{width:10px;height:10px;border-radius:50%;background:#c9c1a8}.dot.on{background:var(--leaf);box-shadow:0 0 0 4px #7fa66a33}
+button{font:inherit;border:0;border-radius:10px;padding:8px 14px;background:var(--ink);color:var(--cream);cursor:pointer}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--sand)}
+button:disabled{opacity:.45;cursor:default}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px;padding:22px 24px;max-width:1200px;margin:auto}
+.card{background:var(--card);border:1px solid #e6dfcb;border-radius:16px;padding:18px}
+.card h2{margin:0 0 12px;font-size:15px;display:flex;align-items:center;gap:8px}
+.card h2:before{content:"";width:8px;height:8px;border-radius:0 60%;background:var(--leaf)}
+.wide{grid-column:1/-1}
+.big{font-size:40px;font-weight:700;font-variant-numeric:tabular-nums}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.muted{color:var(--dim);font-size:12px}
+input,textarea,select{font:inherit;width:100%;padding:8px 10px;border:1px solid var(--sand);border-radius:10px;background:#fff;color:var(--ink)}
+textarea{resize:vertical;min-height:60px}
+label{display:block;margin:8px 0 4px;font-size:12px;color:var(--dim)}
+.themes{display:flex;gap:10px}
+.th{flex:1;border-radius:12px;padding:10px;cursor:pointer;border:2px solid transparent;font-size:12px}
+.th.sel{border-color:var(--leaf)}.th i{display:block;height:5px;border-radius:3px;margin:4px 0}
+.dev{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px dashed #e6dfcb}
+.sw{width:40px;height:22px;border-radius:11px;background:#d6cfb9;position:relative;cursor:pointer}
+.sw:after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:.15s}
+.sw.on{background:var(--leaf)}.sw.on:after{left:21px}
+.drop{border:2px dashed var(--sand);border-radius:14px;padding:18px;text-align:center;color:var(--dim);cursor:pointer}
+.drop.hover{border-color:var(--leaf);background:#b5cfa022}
+.gifs{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;margin-top:14px}
+.gif{border:1px solid #e6dfcb;border-radius:12px;padding:8px;background:#fff;position:relative}
+.gif canvas{width:100%;aspect-ratio:160/128;border-radius:8px;background:#111;image-rendering:pixelated;display:block}
+.gif .x{position:absolute;top:4px;right:4px;padding:2px 8px;font-size:12px;border-radius:8px;background:#0007}
+.gif .st{font-size:11px;margin-top:4px}
+.bar{height:10px;border-radius:5px;background:#e9e3d1;overflow:hidden}.bar>div{height:100%;background:var(--leaf);transition:width .3s}
+.prog{height:4px;border-radius:2px;background:#e9e3d1;margin-top:4px}.prog>div{height:100%;background:var(--leaf);width:0}
+#log{font:12px ui-monospace,monospace;background:#2f3a29;color:#d9d0b8;border-radius:10px;padding:10px;height:150px;overflow:auto;white-space:pre-wrap}
+</style></head><body>
+<header>
+  <div class="logo"></div><h1>Retro</h1><span class="muted">app điều khiển qua USB</span>
+  <div class="status"><span class="dot" id="dot"></span><span id="stText">Chưa kết nối</span>
+    <button id="btnConn">Kết nối USB</button><button class="ghost" id="btnDemo">Chạy thử không cần máy</button></div>
+</header>
+<main>
+  <section class="card"><h2>Tổng quan</h2>
+    <div class="row" style="gap:28px">
+      <div><div class="muted">Nhiệt độ</div><div class="big" id="vTemp">--.-<small style="font-size:16px">°C</small></div></div>
+      <div><div class="muted">Độ ẩm</div><div class="big" id="vHum">--<small style="font-size:16px">%</small></div></div>
+    </div>
+    <div class="muted" id="vInfo" style="margin-top:8px">Firmware: — · Wi-Fi: — · BLE: —</div>
+    <div class="row" style="margin-top:12px"><button class="ghost" data-page="0">Trang chủ</button><button class="ghost" data-page="1">Thông báo</button><button class="ghost" id="btnBeep">Kêu thử</button></div>
+  </section>
+
+  <section class="card"><h2>Gửi thông báo lên màn</h2>
+    <label>Tiêu đề</label><input id="nTitle" value="Nhắc việc" maxlength="40">
+    <label>Nội dung</label><textarea id="nBody" maxlength="160">Uống nước và đứng dậy vươn vai nhé!</textarea>
+    <div class="row" style="margin-top:10px"><label style="margin:0;display:flex;gap:6px;align-items:center;width:auto"><input type="checkbox" id="nBeep" checked style="width:auto"> Kêu báo</label>
+      <button id="btnNotify" style="margin-left:auto">Gửi</button></div>
+  </section>
+
+  <section class="card"><h2>Giao diện</h2>
+    <div class="themes" id="themes"></div>
+    <label>Độ sáng màn</label><input type="range" id="bright" min="1" max="5" value="3">
+    <label>Giờ khi đang phát GIF</label>
+    <select id="clkSel"><option value="corner" selected>Giờ nhỏ ở góc</option><option value="center">Giờ lớn ở giữa</option><option value="none">Chỉ GIF</option></select>
+    <label>Vào chế độ chờ sau</label>
+    <select id="idleSel"><option value="30">30 giây</option><option value="60" selected>1 phút</option><option value="300">5 phút</option><option value="0">Không bao giờ</option></select>
+  </section>
+
+  <section class="card"><h2>Thiết bị Zigbee</h2><div id="devs"></div>
+    <div class="row" style="margin-top:10px"><button class="ghost" id="btnPair">+ Ghép thiết bị mới</button></div>
+  </section>
+
+  <section class="card wide"><h2>Ảnh &amp; GIF màn hình chờ</h2>
+    <div class="row" style="justify-content:space-between">
+      <div style="flex:1;min-width:260px"><div class="muted">Bộ nhớ flash dành cho ảnh và GIF: <b id="used">0</b> / 8 MB</div><div class="bar"><div id="usedBar" style="width:0"></div></div></div>
+      <button id="btnUpload" disabled>Nạp vào Retro</button>
+    </div>
+    <div class="drop" id="drop" style="margin-top:14px">Kéo thả GIF hoặc ảnh (PNG, JPG, WebP) vào đây, hoặc bấm để chọn<br><span class="muted">App tự thu về 160×128 (GIF tối đa 120 khung, ảnh lưu dạng JPEG). Xem trước đúng như trên màn.</span></div>
+    <input type="file" id="fileIn" accept="image/*" multiple hidden>
+    <div class="gifs" id="gifs"></div>
+  </section>
+
+  <section class="card wide"><h2>Nhật ký giao tiếp</h2><div id="log"></div></section>
+</main>
+<script>
+// Bộ giải mã GIF tối giản (không cần ImageDecoder) -> {w,h,frames:[{data:ImageData,ms}]}
+function decodeGIF(buf){const b=new Uint8Array(buf);let p=6;const u16=()=>{const v=b[p]|b[p+1]<<8;p+=2;return v};
+ const W=u16(),H=u16(),f=b[p++];p+=2;let gct=null;if(f&128){const n=3*(1<<((f&7)+1));gct=b.subarray(p,p+n);p+=n}
+ const canvas=new Uint8ClampedArray(W*H*4),frames=[];let delay=100,tIdx=-1,disp=0;
+ const subs=()=>{const out=[];for(;;){const n=b[p++];if(!n)break;out.push(b.subarray(p,p+n));p+=n}let L=0;out.forEach(s=>L+=s.length);const r=new Uint8Array(L);let o=0;out.forEach(s=>{r.set(s,o);o+=s.length});return r};
+ while(p<b.length){const t=b[p++];
+  if(t===0x21){const l=b[p++];if(l===0xF9){p++;const pk=b[p++];delay=(b[p]|b[p+1]<<8)*10||100;p+=2;tIdx=pk&1?b[p]:-1;p++;disp=(pk>>2)&7;p++}else subs()}
+  else if(t===0x2C){const x=u16(),y=u16(),w=u16(),h=u16(),pf=b[p++];let ct=gct;if(pf&128){const n=3*(1<<((pf&7)+1));ct=b.subarray(p,p+n);p+=n}
+   const inter=pf&64,mcs=b[p++],data=subs(),px=new Uint8Array(w*h);
+   // LZW
+   const clr=1<<mcs,eoi=clr+1;let size=mcs+1,code,prev=-1,next=eoi+1,bits=0,acc=0,o=0,di=0;
+   const pre=new Int16Array(4096),suf=new Uint8Array(4096),stk=new Uint8Array(4097);for(let i=0;i<clr;i++)suf[i]=i;
+   while(o<px.length){while(bits<size&&di<data.length){acc|=data[di++]<<bits;bits+=8}if(bits<size)break;
+    code=acc&((1<<size)-1);acc>>=size;bits-=size;
+    if(code===clr){size=mcs+1;next=eoi+1;prev=-1;continue}if(code===eoi)break;
+    let c=code,sp=0;if(prev===-1){px[o++]=suf[code];prev=code;continue}
+    if(code>=next){stk[sp++]=0;c=prev}while(c>=clr){stk[sp++]=suf[c];c=pre[c]}const first=suf[c];stk[sp++]=first;
+    if(code>=next)stk[0]=first;
+    while(sp&&o<px.length)px[o++]=stk[--sp];
+    if(next<4096){pre[next]=prev;suf[next]=first;next++;if(next===(1<<size)&&size<12)size++}prev=code}
+   const before=disp===3?canvas.slice():null;
+   const rows=[];if(inter){for(const [s,st] of [[0,8],[4,8],[2,4],[1,2]])for(let r=s;r<h;r+=st)rows.push(r)}else for(let r=0;r<h;r++)rows.push(r);
+   for(let i=0;i<h;i++){const ry=y+rows[i];if(ry>=H)continue;for(let j=0;j<w;j++){const ci=px[i*w+j];if(ci===tIdx||x+j>=W)continue;const q=(ry*W+x+j)*4;canvas[q]=ct[ci*3];canvas[q+1]=ct[ci*3+1];canvas[q+2]=ct[ci*3+2];canvas[q+3]=255}}
+   frames.push({data:new ImageData(canvas.slice(),W,H),ms:Math.max(30,delay)});
+   if(disp===2)for(let r=y;r<y+h&&r<H;r++)canvas.fill(0,(r*W+x)*4,(r*W+Math.min(W,x+w))*4);else if(disp===3)canvas.set(before);
+   tIdx=-1;disp=0;delay=100}
+  else break}
+ return {w:W,h:H,frames}}
+// Giải mã + thu về 160x128 (giữ tỉ lệ, viền đen)
+async function gifTo160(buf,max=120,fill=false){const {w,h,frames}=decodeGIF(buf),src=new OffscreenCanvas(w,h),sc=src.getContext('2d'),out=[];
+ const k=(fill?Math.max:Math.min)(160/w,128/h),dw=w*k,dh=h*k;
+ for(const fr of frames.slice(0,max)){sc.putImageData(fr.data,0,0);const oc=new OffscreenCanvas(160,128),o=oc.getContext('2d');o.fillStyle='#000';o.fillRect(0,0,160,128);o.drawImage(src,(160-dw)/2,(128-dh)/2,dw,dh);out.push({bmp:oc.transferToImageBitmap(),ms:fr.ms})}
+ return {w,h,frames:out}}
+// Ảnh tĩnh (PNG/JPG/WebP) -> 1 khung 160x128
+async function imgTo160(blob,fill=false,ms=8000){const im=await createImageBitmap(blob),oc=new OffscreenCanvas(160,128),o=oc.getContext('2d');
+ o.fillStyle='#000';o.fillRect(0,0,160,128);const k=(fill?Math.max:Math.min)(160/im.width,128/im.height),w=im.width*k,h=im.height*k;
+ o.drawImage(im,(160-w)/2,(128-h)/2,w,h);const r={w:im.width,h:im.height,frames:[{bmp:oc.transferToImageBitmap(),ms}]};im.close();return r}
+
+const $=id=>document.getElementById(id);
+const THEMES=[{n:'Rêu đêm',bg:'#1f2a1c',a:'#B5CFA0',b:'#7FA66A',t:'#EDE6D3'},{n:'Kem sáng',bg:'#EDE6D3',a:'#4f7a3e',b:'#7FA66A',t:'#2f3a29'},{n:'Hoàng hôn',bg:'#2a1f1c',a:'#E8B07A',b:'#B5CFA0',t:'#F2E3CF'}];
+let port=null,writer=null,demo=false,theme=0;
+let devs=[{n:'Đèn bàn',on:true},{n:'Ổ cắm quạt',on:false},{n:'Cảm biến cửa',on:false,ro:true},{n:'Rèm',on:true}];
+const gifs=[];const FLASH=8*1024*1024;
+
+function log(dir,s){const l=$('log');l.textContent+=`${new Date().toTimeString().slice(0,8)} ${dir} ${s}\n`;l.scrollTop=1e9}
+function connected(on,label){$('dot').classList.toggle('on',on);$('stText').textContent=label;$('btnConn').textContent=on?'Ngắt':'Kết nối USB';$('btnUpload').disabled=!on||!gifs.some(g=>!g.sent)}
+async function send(obj){const line=JSON.stringify(obj);log('→',line.length>120?line.slice(0,117)+'…':line);
+  if(writer)await writer.write(new TextEncoder().encode(line+'\n'));else if(demo)fakeReply(obj)}
+
+// ---- USB thật qua Web Serial (Chrome/Edge) ----
+$('btnConn').onclick=async()=>{
+  if(port||demo)return disconnect();
+  if(!('serial' in navigator))return alert('Trình duyệt này không hỗ trợ Web Serial. Hãy mở bằng Chrome hoặc Edge.');
+  try{port=await navigator.serial.requestPort();await port.open({baudRate:115200});writer=port.writable.getWriter();
+    connected(true,'Đã kết nối USB');readLoop();send({cmd:'hello'})}catch(e){log('!',e.message);port=null}};
+async function readLoop(){const rd=port.readable.pipeThrough(new TextDecoderStream()).getReader();let buf='';
+  try{for(;;){const {value,done}=await rd.read();if(done)break;buf+=value;let i;while((i=buf.indexOf('\n'))>=0){const l=buf.slice(0,i).trim();buf=buf.slice(i+1);if(l)onLine(l)}}}catch(e){log('!',e.message)}disconnect()}
+function onLine(l){log('←',l);try{const d=JSON.parse(l);
+  if('temp' in d)$('vTemp').innerHTML=(+d.temp).toFixed(1)+'<small style="font-size:16px">°C</small>';
+  if('hum' in d)$('vHum').innerHTML=Math.round(d.hum)+'<small style="font-size:16px">%</small>';
+  if(d.type==='hello')$('vInfo').textContent=`Firmware: ${d.fw} · Thiết bị: ${d.device}`}catch{}}
+async function disconnect(){demo=false;clearInterval(fakeTimer);try{writer&&writer.releaseLock();port&&await port.close()}catch{}port=writer=null;connected(false,'Chưa kết nối')}
+
+// ---- Chế độ chạy thử: giả lập Retro trả lời ----
+let fakeTimer;
+$('btnDemo').onclick=()=>{if(port)return;demo=true;connected(true,'Chạy thử (giả lập)');
+  onLine('{"type":"hello","device":"retro","fw":"0.2-demo"}');$('vInfo').textContent='Firmware: 0.2-demo · Wi-Fi: Nha-tro-5G · BLE: chờ ghép';
+  fakeTimer=setInterval(()=>onLine(JSON.stringify({temp:27+Math.random(),hum:60+Math.random()*4|0})),3000)};
+function fakeReply(o){setTimeout(()=>{if(o.cmd==='gif_data')return;onLine(JSON.stringify({ok:o.cmd}))},120)}
+
+// ---- Điều khiển ----
+document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>send({cmd:'page',value:+b.dataset.page}));
+$('btnBeep').onclick=()=>send({cmd:'beep',ms:150});
+$('btnNotify').onclick=()=>send({cmd:'notify',title:$('nTitle').value,body:$('nBody').value,beep:$('nBeep').checked?150:0});
+$('bright').oninput=e=>send({cmd:'bright',value:+e.target.value*50});
+$('clkSel').onchange=e=>send({cmd:'idle_clock',mode:e.target.value});
+$('idleSel').onchange=e=>send({cmd:'idle',sec:+e.target.value});
+function drawThemes(){$('themes').innerHTML='';THEMES.forEach((t,i)=>{const d=document.createElement('div');d.className='th'+(i===theme?' sel':'');d.style.background=t.bg;d.style.color=t.t;
+  d.innerHTML=`<b>${t.n}</b><i style="background:${t.a};width:50%"></i><i style="background:${t.b};width:75%"></i>`;d.onclick=()=>{theme=i;drawThemes();send({cmd:'theme',value:i})};$('themes').append(d)})}
+function drawDevs(){$('devs').innerHTML='';devs.forEach((d,i)=>{const r=document.createElement('div');r.className='dev';
+  r.innerHTML=`<span>${d.n}</span>`+(d.ro?`<span class="muted">${d.on?'MỞ':'ĐÓNG'}</span>`:`<div class="sw${d.on?' on':''}"></div>`);
+  if(!d.ro)r.querySelector('.sw').onclick=()=>{d.on=!d.on;drawDevs();send({cmd:'zb',id:i,on:d.on})};$('devs').append(r)})}
+$('btnPair').onclick=()=>send({cmd:'zb_permit',sec:60});
+
+// ---- GIF: giải mã, thu về 160x128, xem trước, ước tính dung lượng, nạp theo từng gói ----
+const drop=$('drop');drop.onclick=()=>$('fileIn').click();
+drop.ondragover=e=>{e.preventDefault();drop.classList.add('hover')};drop.ondragleave=()=>drop.classList.remove('hover');
+drop.ondrop=e=>{e.preventDefault();drop.classList.remove('hover');addFiles(e.dataTransfer.files)};
+$('fileIn').onchange=e=>addFiles(e.target.files);
+async function addFiles(fs){for(const f of fs){if(!f.type.startsWith('image/'))continue;try{await addGif(f)}catch(e){log('!','Không đọc được '+f.name+': '+e.message)}}refreshUsage()}
+async function convert(g){const isGif=g.file.type==='image/gif';
+  const r=isGif?await gifTo160(g.buf,120,g.fill):await imgTo160(g.file,g.fill,g.hold*1000);
+  g.frames=r.frames;g.srcW=r.w;g.srcH=r.h;g.isGif=isGif;
+  g.est=isGif?Math.max(g.buf.byteLength*Math.min(1,(160*128)/(r.w*r.h)),r.frames.length*1500)|0:12*1024}
+async function addGif(file){const g={name:file.name,file,buf:await file.arrayBuffer(),fill:false,hold:8,sent:false,el:null};
+  await convert(g);gifs.push(g);renderGif(g)}
+function renderGif(g){const el=document.createElement('div');el.className='gif';
+  el.innerHTML=`<canvas width="160" height="128"></canvas><button class="x">✕</button><div style="font-size:12px;margin-top:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${g.name}</div>
+  <div class="muted info"></div>
+  <div class="row" style="gap:6px;margin-top:6px"><select class="fit" style="flex:1;padding:4px 6px;font-size:12px"><option value="0">Vừa khung</option><option value="1">Lấp đầy</option></select>
+  ${g.isGif?'':'<select class="hold" style="flex:1;padding:4px 6px;font-size:12px"><option value="5">Hiện 5 s</option><option value="8" selected>Hiện 8 s</option><option value="15">Hiện 15 s</option><option value="30">Hiện 30 s</option></select>'}</div><select class="gm" style="margin-top:6px;padding:4px 6px;font-size:12px"><option value="">Giờ: theo cài đặt chung</option><option value="corner">Giờ: ở góc</option><option value="center">Giờ: ở giữa</option><option value="none">Giờ: ẩn (chỉ GIF)</option></select><div class="st muted">Chưa nạp</div><div class="prog"><div></div></div>`;
+  el.querySelector('.x').onclick=()=>{gifs.splice(gifs.indexOf(g),1);el.remove();if(g.sent)send({cmd:'gif_del',name:g.name});refreshUsage()};
+  el.querySelector('.gm').onchange=e=>{g.mode=e.target.value;if(g.sent)send({cmd:'gif_opt',name:g.name,clock:g.mode||'default'})};
+  const info=()=>el.querySelector('.info').textContent=(g.isGif?g.frames.length+' khung':'Ảnh tĩnh')+` · gốc ${g.srcW}×${g.srcH} · ~${(g.est/1024).toFixed(0)} KB`;info();
+  const changed=async()=>{await convert(g);info();refreshUsage();if(g.sent){g.sent=false;el.querySelector('.st').textContent='Đã đổi, cần nạp lại';el.querySelector('.st').style.color=''}};
+  el.querySelector('.fit').onchange=e=>{g.fill=e.target.value==='1';changed()};
+  const hs=el.querySelector('.hold');if(hs)hs.onchange=e=>{g.hold=+e.target.value;changed()};
+  g.el=el;$('gifs').append(el);const c=el.querySelector('canvas').getContext('2d');let i=0;
+  (function play(){if(!el.isConnected)return;i%=g.frames.length;c.drawImage(g.frames[i].bmp,0,0);const ms=g.isGif?g.frames[i].ms:1000;i++;setTimeout(play,ms)})()}
+function refreshUsage(){const u=gifs.reduce((a,g)=>a+g.est,0);$('used').textContent=(u/1048576).toFixed(2)+' MB';
+  $('usedBar').style.width=Math.min(100,u/FLASH*100)+'%';$('usedBar').style.background=u>FLASH?'var(--warn)':'';
+  $('btnUpload').disabled=!(port||demo)||!gifs.some(g=>!g.sent)||u>FLASH}
+$('btnUpload').onclick=async()=>{$('btnUpload').disabled=true;
+  for(const g of gifs.filter(g=>!g.sent)){const st=g.el.querySelector('.st'),pb=g.el.querySelector('.prog>div');
+    const CH=2048,parts=Math.ceil(g.est/CH);await send(g.isGif?{cmd:'gif_begin',name:g.name,size:g.est,frames:g.frames.length,clock:g.mode||'default'}:{cmd:'img_begin',name:g.name.replace(/\.\w+$/,'.jpg'),size:g.est,hold:g.hold,clock:g.mode||'default'});
+    for(let k=0;k<parts;k++){if(k===0||k===parts-1)await send({cmd:g.isGif?'gif_data':'img_data',seq:k,b64:'…'+CH+' byte…'});
+      pb.style.width=((k+1)/parts*100)+'%';st.textContent=`Đang nạp ${k+1}/${parts}`;await new Promise(r=>setTimeout(r,demo?15:5))}
+    await send({cmd:g.isGif?'gif_end':'img_end',name:g.isGif?g.name:g.name.replace(/\.\w+$/,'.jpg')});g.sent=true;st.textContent='✓ Đã nạp vào Retro';st.style.color='var(--leaf)'}
+  refreshUsage()};
+
+drawThemes();drawDevs();log('·','Mở bằng Chrome/Edge để dùng USB thật. Bấm "Chạy thử" để xem khi chưa có máy.');
+</script></body></html>

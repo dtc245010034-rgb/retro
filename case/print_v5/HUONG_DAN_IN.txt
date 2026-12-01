@@ -1,0 +1,27 @@
+RETRO v5 "Retro TV + day leo reu" - YEU CAU IN 3D
+====================================================
+Kich thuoc tong: 92 x 76 x ~58 mm (don vi file: mm, KHONG scale)
+
+CACH 1 - IN DA MAU (may co AMS / nhieu dau, vd Bambu Lab)
+  Nap 3 file sau, chon "gop thanh 1 vat the" (Add as part / Assemble), KHONG doi vi tri:
+    dock_v5_body.stl   -> mau TRANG KEM  (#EDE6D3)
+    dock_v5_moss.stl   -> mau XANH NHAT  (#B5CFA0)  - reu
+    dock_v5_leaf.stl   -> mau XANH LA    (#7FA66A)  - day leo + la
+  3 file da khop toa do san, hoa van nam vua hoc chim tren than.
+
+CACH 2 - IN 1 MAU, TU SON
+    dock_v5_body_mono.stl -> 1 mau trang kem, hoa van noi san, son acrylic sau.
+
+Tam day (ca 2 cach):
+    dock_v5_base.stl   -> trang kem dam / be
+
+Thong so:
+  Vat lieu: PETG (moc gai can deo), hoac PLA+
+  Layer 0.16 mm (hoa van noi 0.4-0.8 mm can layer nho de net)
+  Thanh 3 vong, infill 20-25 %, nozzle 0.4
+
+Huong dat:
+  Than: mieng ho (mat day phang) xuong ban, support ben TRONG (tree support), khong support ngoai.
+  Tam day: mat phang co 4 chan xuong ban, khong support.
+
+Vat tu kem: 4 vit M3 x 10 tu ren dau bang (dau chim).
