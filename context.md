@@ -19,7 +19,7 @@ Cập nhật: 2026-12-01. Repo: https://github.com/dtc245010034-rgb/retro
 | `pc_app/index.html` | App PC (bản demo chạy được) |
 | `ui_demo/ui_demo.html` | Demo giao diện màn 160×128 kèm hộp và 3 nút |
 | `WIRING.md` | Sơ đồ nối dây, nguồn 3.3 V, tụ ổn áp, ESP32-H2 |
-| `case/` | Vỏ OpenSCAD (v1 đến v5), STL in trong `print_v5/` |
+| `case/` | Vỏ OpenSCAD (chỉ giữ v5, bản cũ xóa, xem git history), STL in trong `print_v5/` |
 
 ## Phần cứng (đã chốt)
 | Linh kiện | Ghi chú |
@@ -89,10 +89,12 @@ Biên dịch thử bằng arduino-cli với **arduino-esp32 4.0.0**: cả 3 sket
 - **Bản hiện tại `dock_v5.scad`:**
   - Kiểu TV retro mini, khoảng 92×76×58 mm, mặt trước nghiêng 22°.
   - Màn bên trái, 3 nút xếp dọc bên phải. Dây leo, lá, rêu ở mép trái.
-  - Màu: thân #EDE6D3, rêu #B5CFA0, lá #7FA66A, đáy #D9D0B8.
+  - Màu (4 màu in cùng lúc, bám theo ui_demo/pc_app: kem + rêu + lá + nâu ấm; dùng PLA + PETG đều được): thân PLA Lite White, rêu PLA Silk Light Green, lá PETG Green, dây leo PETG Dark Brown; đáy PETG Dark Brown in riêng.
 - **Tấm đáy:** 4 vít M3. ESP32 lật úp có móc gài, USB-C ra mặt sau, khe tản nhiệt.
 - **File in `print_v5/`:**
-  - Đa màu: body + moss + leaf.
+  - Đa màu (AMS 4 slot): body + vine + leaf + moss.
+  - Hoa văn mới: cành dài chạy dọc hông phải (x = W), qua góc bo rồi bò ngang nóc (`vine_w`, `leaf_w`, `vine_r` trong `dock_v5.scad`).
+  - Đã sửa va chạm linh kiện (trụ DHT, trụ đỡ ESP32 sau, trụ vít gần nút), kiểm tra bằng giao thể tích.
   - Một màu: body_mono. Thêm tấm đáy: base.
   - In PETG, layer 0.16.
 - **Tên file:** các file `.scad`/`.stl` vẫn tên `dock_v*` để không lệch đường dẫn. Dòng đầu file đã đổi tên thành Retro.

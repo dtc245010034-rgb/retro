@@ -2,21 +2,25 @@ RETRO v5 "Retro TV + day leo reu" - YEU CAU IN 3D
 ====================================================
 Kich thuoc tong: 92 x 76 x ~58 mm (don vi file: mm, KHONG scale)
 
-CACH 1 - IN DA MAU (may co AMS / nhieu dau, vd Bambu Lab)
-  Nap 3 file sau, chon "gop thanh 1 vat the" (Add as part / Assemble), KHONG doi vi tri:
-    dock_v5_body.stl   -> mau TRANG KEM  (#EDE6D3)
-    dock_v5_moss.stl   -> mau XANH NHAT  (#B5CFA0)  - reu
-    dock_v5_leaf.stl   -> mau XANH LA    (#7FA66A)  - day leo + la
-  3 file da khop toa do san, hoa van nam vua hoc chim tren than.
+CACH 1 - IN 4 MAU CUNG LUC (AMS, 4 slot) - mau bam theo UI: kem / xanh reu / xanh la / nau am
+  Nap 4 file sau, chon "gop thanh 1 vat the" (Add as part / Assemble), KHONG doi vi tri:
+    dock_v5_body.stl   -> PLA Lite White (trang, thay cho kem)  - than
+    dock_v5_moss.stl   -> PLA Silk Light Green (xanh nhat)      - reu
+    dock_v5_leaf.stl   -> PETG Green (xanh la dam)              - la
+    dock_v5_vine.stl   -> PETG Dark Brown (nau)                 - day leo
+  4 file da khop toa do san, hoa van nam vua hoc chim tren than.
+  Luu y: AMS tron PLA + PETG duoc nhung hoa van chi bam 0.4-0.8 mm len than PLA, nen
+  chinh dong "PETG" o slicer ve nhiet do giua; PLA Lite mem hon o >55 do C, dat xa nang/nguon nhiet.
+  Doi mau: sua c_body / c_moss / c_vine / c_leaf / c_base trong dock_v5.scad (chi de xem).
 
-CACH 2 - IN 1 MAU, TU SON
-    dock_v5_body_mono.stl -> 1 mau trang kem, hoa van noi san, son acrylic sau.
+ - IN 1 MAU, TU SON
+    dock_v5_body_mono.stl -> 1 mau, hoa van noi san, son acrylic sau.
 
 Tam day (ca 2 cach):
-    dock_v5_base.stl   -> trang kem dam / be
+    dock_v5_base.stl   -> PETG Dark Brown (nau), in rieng 1 mau (PETG de moc gai + vit chiu luc)
 
 Thong so:
-  Vat lieu: PETG (moc gai can deo), hoac PLA+
+  Vat lieu: than PLA Lite / PETG tuy mau; tam day PETG (moc gai can deo)
   Layer 0.16 mm (hoa van noi 0.4-0.8 mm can layer nho de net)
   Thanh 3 vong, infill 20-25 %, nozzle 0.4
 
@@ -25,3 +29,14 @@ Huong dat:
   Tam day: mat phang co 4 chan xuong ban, khong support.
 
 Vat tu kem: 4 vit M3 x 10 tu ren dau bang (dau chim).
+
+LAP RAP (kiem tra khop bang mo phong giao nhau, 2026-12-02)
+  1. Gan linh kien len TAM DAY truoc: ESP32 lat up vao 4 tru + 2 vau truoc / 2 moc sau (an moc de khoa),
+     DHT11 cam tu tren xuong vao 2 tru co ranh, buzzer up vao khung.
+  2. Than hop: truot man hinh vao ray tu mep duoi, nhet 3 module nut vao 3 o vuong tu ben trong.
+  3. Up tam day vao than, bat 4 vit M3x10.
+  Da sua so voi ban truoc (cac cho nay tung de len linh kien / thanh hop):
+   - Tru DHT11 ben phai: cham goc bo thanh sau va de len than cam bien -> cat theo long than, chua cho cam bien.
+   - 2 tru do PCB phia sau ESP32: nam dung cho 2 cong USB-C -> lui ra truoc 6 mm (y board 42-48).
+   - Tru vit duoi ben phai: vuong module nut duoi cung -> khoet 1 cho cho module nut.
+   - Moi tru do/gia deu duoc cat theo long than (inner(tol)).

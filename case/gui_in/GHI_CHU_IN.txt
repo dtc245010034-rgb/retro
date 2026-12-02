@@ -1,0 +1,52 @@
+YÊU CẦU IN 3D - RETRO (vỏ hộp TV mini để bàn)
+==============================================
+Số lượng: 1 bộ (1 thân nhiều màu + 1 tấm đáy)
+Đơn vị file: mm, KHÔNG scale. Kích thước thân: 92 x 76 x 55 mm.
+
+FILE
+----
+Retro_dock_v5_4mau.3mf  : FILE CHÍNH. Chứa 5 chi tiết, đã đặt sẵn vị trí và gán màu.
+                          4 chi tiết đầu gộp thành 1 vật thể 4 màu (không đổi vị trí).
+                          Tấm đáy nằm riêng bên cạnh, mặt có 4 chân úp xuống bàn.
+Than_body.stl / Reu_moss.stl / La_leaf.stl / DayLeo_vine.stl / TamDay_base.stl
+                        : cùng dữ liệu dạng STL, dùng khi phần mềm không đọc được 3MF.
+                          Nạp 4 file đầu cùng lúc, chọn "gộp thành 1 vật thể" (Assemble),
+                          KHÔNG di chuyển từng file (đã khớp tọa độ).
+Anh_tham_khao_mat_truoc.png, Anh_tham_khao_mat_sau.png : ảnh minh họa thành phẩm (chỉ vỏ, không có linh kiện).
+
+MÀU / VẬT LIỆU (4 màu cùng lúc cho thân + 1 màu cho đáy)
+-------------------------------------------------------
+| Chi tiết      | File           | Màu / nhựa           | Mã màu xem trước |
+|---------------|----------------|----------------------|------------------|
+| Thân hộp      | Than_body      | Trắng, PLA Lite White| #F1EDE0          |
+| Rêu           | Reu_moss       | Xanh nhạt, PLA Silk Light Green | #79A85A |
+| Lá            | La_leaf        | Xanh lá, PETG Green  | #0A9A48          |
+| Dây leo       | DayLeo_vine    | Nâu đậm, PETG Dark Brown | #4A3228      |
+| Tấm đáy       | TamDay_base    | Nâu đậm, PETG Dark Brown | #4A3228      |
+
+- Tên nhựa theo bảng kho của khách. Màu và nhựa tương đương đều được nếu tông gần giống.
+- Nếu máy không trộn được PLA với PETG trong cùng 1 lần in: in thân bằng 1 loại nhựa,
+  giữ nguyên 4 tông màu (vd. cả 4 bằng PETG: trắng/xanh nhạt/xanh lá/nâu) và báo lại trước khi in.
+- Tấm đáy bắt buộc dùng PETG (có móc gài và trụ vít, cần độ dai).
+
+THÔNG SỐ IN GỢI Ý
+-----------------
+- Nozzle 0.4, layer 0.16 mm (hoa văn nổi chỉ dày 0.4-0.8 mm, cần layer nhỏ cho nét)
+- Thành 3 vòng, infill 20-25 %
+- Thân: miệng hộp (mặt đáy phẳng) úp xuống bàn. Support CHỈ bên trong (tree support),
+  không support mặt ngoài / hoa văn.
+- Tấm đáy: mặt phẳng có 4 chân xuống bàn, không support.
+- Họa tiết: dây leo + lá + rêu ở mép trái mặt trước và hông trái; cành cây dài chạy dọc hông phải, nối liền qua góc bo và bò ngang nóc hộp. Chỉ cao 0.4-0.8 mm.
+- Hoa văn (rêu, dây leo, lá) nằm lõm vừa khít trên thân, 4 chi tiết gộp 1 vật thể.
+
+YÊU CẦU HOÀN THIỆN
+------------------
+- Không sơn, không chà bóng. Chỉ gỡ support và cắt tỉa bavia.
+- Không khoan/doa thêm. Các lỗ vít, khe cắm, cổng USB-C đã có trong mô hình.
+- Chú ý: lỗ cổng USB-C (mặt sau), khe tản nhiệt, 3 lỗ nút bấm mặt trước phải thông, không dính support.
+- Kiểm tra: tấm đáy khớp với miệng thân, 4 vít M3x10 (đầu bằng, đầu chìm) bắt được vào 4 trụ.
+
+LƯU Ý
+-----
+- Chỉ in vỏ. Linh kiện điện tử (màn hình, ESP32, cảm biến, nút, vít) khách tự lắp. Vít M3x10 khách tự chuẩn bị.
+- Nếu có vấn đề ở file (lỗi mesh, chi tiết quá mỏng ở máy bên anh/chị), báo lại trước khi in.
