@@ -279,7 +279,7 @@ module buzz_mount() {
 }
 
 // ================= Mo hinh co mau (chi de xem) =================
-ex = 0;// tach roi: 0 = lap xong, ~40 = no tung
+ex = 100;// tach roi: 0 = lap xong, ~40 = no tung
 
 module dummies_face() {
   y_pcb = front_t + tft_glass_t + tol;
@@ -391,7 +391,7 @@ module deco_leaf() {
 module body_print() { difference() { body(); if (deco) { deco_moss(); deco_vine(); deco_leaf(); } } }   // than co hoc chim cho hoa van
 
 fast = true;         // true = XEM NHANH (nap STL san, khong lag). false = tinh lai tu dau (cham, dung khi sua hinh)
-show_parts = true ;   // false = an het linh kien (man, nut, ESP, DHT, buzzer, vit), chi con vo hop
+show_parts = false ;   // false = an het linh kien (man, nut, ESP, DHT, buzzer, vit), chi con vo hop
 part = "view";   // "view" | "body" | "base" | "inside" | "moss" | "vine" | "leaf" | "body_mono"
 if (part == "body") body_print();                       // in da mau: than
 if (part == "moss") deco_moss();                        // in da mau: reu
