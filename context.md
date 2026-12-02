@@ -93,7 +93,7 @@ Biên dịch thử bằng arduino-cli với **arduino-esp32 4.0.0**: cả 3 sket
 - **Tấm đáy:** 4 vít M3. ESP32 lật úp có móc gài, USB-C ra mặt sau, khe tản nhiệt.
 - **File in `print_v5/`:**
   - Đa màu (AMS 4 slot): body + vine + leaf + moss.
-  - Hoa văn mới: cành dài chạy dọc hông phải (x = W), qua góc bo rồi bò ngang nóc (`vine_w`, `leaf_w`, `vine_r` trong `dock_v5.scad`).
+  - Hoa văn: dây leo + lá + rêu ở góc trước-trái và lặp lại đối xứng ở góc sau-phải (`vine_w`, `leaf_w`, `moss_w`, `vine_wc`, `leaf_wc` trong `dock_v5.scad`).
   - Đã sửa va chạm linh kiện (trụ DHT, trụ đỡ ESP32 sau, trụ vít gần nút), kiểm tra bằng giao thể tích.
   - Một màu: body_mono. Thêm tấm đáy: base.
   - In PETG, layer 0.16.

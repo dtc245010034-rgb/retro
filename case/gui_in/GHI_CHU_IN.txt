@@ -36,7 +36,7 @@ THÔNG SỐ IN GỢI Ý
 - Thân: miệng hộp (mặt đáy phẳng) úp xuống bàn. Support CHỈ bên trong (tree support),
   không support mặt ngoài / hoa văn.
 - Tấm đáy: mặt phẳng có 4 chân xuống bàn, không support.
-- Họa tiết: dây leo + lá + rêu ở mép trái mặt trước và hông trái; cành cây dài chạy dọc hông phải, nối liền qua góc bo và bò ngang nóc hộp. Chỉ cao 0.4-0.8 mm.
+- Họa tiết: dây leo + lá + rêu ở mép trái mặt trước + hông trái, và lặp lại ở góc sau + hông phải (cùng kiểu, đối xứng). Chỉ cao 0.4-0.8 mm.
 - Hoa văn (rêu, dây leo, lá) nằm lõm vừa khít trên thân, 4 chi tiết gộp 1 vật thể.
 
 YÊU CẦU HOÀN THIỆN

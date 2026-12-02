@@ -360,39 +360,33 @@ moss_f = [[2, 2, 4.5], [7, 1.5, 3.5], [12, 1.8, 2.8], [16.5, 1.2, 1.8], [3, 7.5,
 vine_s = [[6, 19], [11, 18.5], [16, 20.5], [21, 19], [25, 15.5], [30, 14], [35, 15.5], [39, 18.5], [42, 21]];   // duoi 3 ranh, uon tu nhien
 leaf_s = [[11, 18.5, 20, 5.5], [16, 20.5, -150, 4.5], [21, 19, 35, 5], [25, 15.5, -120, 4], [30, 14, -170, 3.5],
           [35, 15.5, 60, 4.5], [39, 18.5, -100, 3.5], [42, 21, 20, 3]];
-// --- Hong phai (x = W): canh cay mong tren cac ranh, leo len goc tren phia sau ---
-vine_w = [[26, 38.3], [32, 39.2], [38, 38.6], [44, 39.8], [50, 39.3], [56, 40.6], [61, 40.2],      // than canh chay doc duoi mep tren
-          [62.5, 42], [64.5, 44.2], [66.5, 46]];                                                   // leo len goc tren sau
-vine_w2 = [[61, 40.2], [65, 39.6], [69, 40.4]];                                                    // nhanh phu ve phia sau
-leaf_w = [[32, 39.2, 25, 3.6], [38, 38.6, -25, 3.4], [44, 39.8, 30, 3.8], [50, 39.3, -20, 3.4], [56, 40.6, 25, 3.8],
-          [61, 40.2, 70, 3.4], [62.5, 42, -35, 3.6], [64.5, 44.2, 40, 3.8], [66.5, 46, 5, 3.4], [65, 39.6, 80, 3.2], [69, 40.4, 30, 3.2], [29, 38.8, 40, 3]];
-// --- Noc (nhin tu tren, x ngang, y vao trong): canh noi tu hong phai, leo qua goc bo roi bo ngang noc ---
-vine_r = [for (i = [0:21]) let(x = 91 - i * 3.1) [x, 65 - (91 - x) * 0.2 + 2.6 * sin((91 - x) * 7)]];   // duong uon luon nhe
-function dir_ang(p, i) = let(a = p[max(i - 1, 0)], b = p[min(i + 1, len(p) - 1)]) atan2(b[1] - a[1], b[0] - a[0]);
 moss_s = [[3, 2, 4], [8, 1.5, 3.5], [6, 6.5, 2.8], [13, 2.2, 3.2], [18, 1.5, 2.5], [10, 8.5, 2], [23, 1.2, 1.8], [15, 6, 1.6]];
 
+// --- Hong phai (x = W): lap lai goc truoc-trai o goc sau-phai: canh duoi 3 ranh (lat theo y) + than leo doc goc bo sau ---
+vine_w = [for (p = vine_s) [D - p[0], p[1]]];
+leaf_w = [for (l = leaf_s) [D - l[0], l[1], -l[2], l[3]]];
+moss_w = [for (c = moss_s) [D - c[0], c[1], c[2]]];
+vine_wc = [[72.5, 1], [70.5, 6], [72.5, 12], [70.5, 18], [72.5, 25], [70.5, 31], [72.5, 37], [71, 41]];   // than leo doc theo goc bo
+leaf_wc = [[70.5, 6, 70, 4], [72.5, 12, -60, 3.8], [72.5, 25, 60, 3.6], [70.5, 31, -55, 3.8], [72.5, 37, 60, 3.4], [71, 41, 15, 3]];
 module mask_front() { face() translate([0, 3, 0]) rotate([90, 0, 0]) linear_extrude(6) children(); }
 module mask_side() { translate([-3, 0, 0]) rotate([90, 0, 90]) linear_extrude(6) children(); }
-function roof_z(y) = Hf + (Hb - Hf) * (y - Yf) / (D - Yf);                  // do cao mat noc theo y
-roof_band = [[0, roof_z(0) - 3.4], [D, roof_z(D) - 3.4], [D, 100], [0, 100]];   // chi lay lop vo sat mat noc, khong an xuong hong
-module mask_roof() intersection() { translate([0, 0, 20]) linear_extrude(60) children(); translate([-1, 0, 0]) prism(roof_band, W + 2); }
+
 module mask_side_w() { translate([W - 3, 0, 0]) rotate([90, 0, 90]) linear_extrude(6) children(); }
 
 module moss2d_f() { blobs2d(moss_f); }
 module moss2d_s() { blobs2d(moss_s); }
 module vine2d_f() { vine2d(vine_f); }
 module vine2d_s() { vine2d(vine_s); }
-module vine2d_r() { vine2d(vine_r); }
-module leaf2d_r() { for (i = [1:2:len(vine_r) - 1]) translate(vine_r[i]) rotate(dir_ang(vine_r, i) - 90 + (i % 4 == 1 ? 55 : -55)) leaf_shape(4.4 + 0.7 * sin(i * 55)); }
-module vine2d_w() { translate([0, 1.2]) { vine2d(vine_w); vine2d(vine_w2); } }
-module leaf2d_w() { translate([0, 1.2]) for (l = leaf_w) translate([l[0], l[1]]) rotate(l[2]) leaf_shape(l[3] + 0.4); }
+module vine2d_w() { vine2d(vine_w); vine2d(vine_wc); }
+module moss2d_w() { blobs2d(moss_w); }
+module leaf2d_w() { for (l = concat(leaf_w, leaf_wc)) translate([l[0], l[1]]) rotate(l[2]) leaf_shape(l[3]); }
 module leaf2d_f() { for (l = leaf_f) translate([l[0], l[1]]) rotate(l[2]) leaf_shape(l[3]); }
 module leaf2d_s() { for (l = leaf_s) translate([l[0], l[1]]) rotate(l[2]) leaf_shape(l[3]); }
 
-module deco_moss() { intersection() { skin(moss_h); union() { mask_front() moss2d_f(); mask_side() moss2d_s(); } } }
-module deco_vine() { intersection() { skin(vine_h); union() { mask_front() vine2d_f(); mask_side() vine2d_s(); mask_side_w() vine2d_w(); mask_roof() vine2d_r(); } } }
+module deco_moss() { intersection() { skin(moss_h); union() { mask_front() moss2d_f(); mask_side() moss2d_s(); mask_side_w() moss2d_w(); } } }
+module deco_vine() { intersection() { skin(vine_h); union() { mask_front() vine2d_f(); mask_side() vine2d_s(); mask_side_w() vine2d_w(); } } }
 module deco_leaf() {
-  intersection() { skin(leaf_h); union() { mask_front() leaf2d_f(); mask_side() leaf2d_s(); mask_side_w() leaf2d_w(); mask_roof() leaf2d_r(); } }
+  intersection() { skin(leaf_h); union() { mask_front() leaf2d_f(); mask_side() leaf2d_s(); mask_side_w() leaf2d_w(); } }
 }
 module body_print() { difference() { body(); if (deco) { deco_moss(); deco_vine(); deco_leaf(); } } }   // than co hoc chim cho hoa van
 
