@@ -1,6 +1,6 @@
 # Retro (ESP32-C6): bối cảnh dự án
 
-Cập nhật: 2026-12-01. Repo: https://github.com/dtc245010034-rgb/retro
+Cập nhật: 2026-12-02. Repo: https://github.com/dtc245010034-rgb/retro
 
 ## Mục tiêu sản phẩm
 **Retro** là thiết bị để bàn hình TV cổ mini, chạy bằng ESP32-C6. Máy cắm USB liên tục, không có pin, không cần hàn: linh kiện nối bằng dây dupont và đặt vào hộp in 3D.
@@ -88,7 +88,7 @@ Biên dịch thử bằng arduino-cli với **arduino-esp32 4.0.0**: cả 3 sket
 ## Vỏ in 3D (`case/`)
 - **Bản hiện tại `dock_v5.scad`:**
   - Kiểu TV retro mini, khoảng 92×76×58 mm, mặt trước nghiêng 22°.
-  - Màn bên trái, 3 nút xếp dọc bên phải. Dây leo, lá, rêu ở mép trái.
+  - Màn bên trái, 3 nút xếp dọc bên phải. Dây leo, lá, rêu ở góc trước-trái và góc sau-phải (đối xứng).
   - Màu (4 màu in cùng lúc, bám theo ui_demo/pc_app: kem + rêu + lá + nâu ấm; dùng PLA + PETG đều được): thân PLA Lite White, rêu PLA Silk Light Green, lá PETG Green, dây leo PETG Dark Brown; đáy PETG Dark Brown in riêng.
 - **Tấm đáy:** 4 vít M3. ESP32 lật úp có móc gài, USB-C ra mặt sau, khe tản nhiệt.
 - **File in `print_v5/`:**
@@ -97,6 +97,12 @@ Biên dịch thử bằng arduino-cli với **arduino-esp32 4.0.0**: cả 3 sket
   - Đã sửa va chạm linh kiện (trụ DHT, trụ đỡ ESP32 sau, trụ vít gần nút), kiểm tra bằng giao thể tích.
   - Một màu: body_mono. Thêm tấm đáy: base.
   - In PETG, layer 0.16.
+- **Gói gửi nhà in `case/gui_in/` (+ `gui_in.zip`):** chỉ file in, không có linh kiện giả.
+  - `Retro_dock_v5_4mau.3mf` (5 chi tiết đã gán màu) + 5 STL + `GHI_CHU_IN.txt` (ghi chú tiếng Việt cho nhà in) + 2 ảnh vỏ.
+  - Khi đổi thiết kế: xuất lại STL trong `print_v5/`, chép sang `gui_in/` (đổi tên Than_body, Reu_moss, La_leaf, DayLeo_vine, TamDay_base), dựng lại 3MF (gộp 4 chi tiết màu + đáy đặt riêng, mỗi chi tiết một `basematerials`), tạo lại zip.
+  - 3MF chưa mở thử trong slicer. Màu kho nhựa của người dùng: PETG (Gray, Red, Dark Brown, Green, Yellow, Navy Blue, Orange, Black, Misty Blue), PLA Lite (White, Yellow, Gray, Black), PLA Silk (Light Green, Sky Blue, Light Purple...). Không có màu kem, không có xanh rêu nhạt.
+- **Kiểm tra va chạm (làm 2026-12-02):** ghép thân + đáy + linh kiện giả rồi giao thể tích bằng OpenSCAD. Đã sửa 3 lỗi: trụ DHT bên phải đè góc bo và thân cảm biến, 2 trụ đỡ PCB phía sau ESP32 nằm trên cổng USB-C, trụ vít dưới-phải vướng module nút. Hiện không còn va chạm (chỉ vít chui vào lỗ ren, có chủ ý). Chưa thử với linh kiện thật.
+- **Đã thử và bỏ:** cành cây dài chạy dọc hông phải rồi bò qua nóc. Người dùng bảo lùi lại. Có trong git history (commit 71b1412).
 - **Tên file:** các file `.scad`/`.stl` vẫn tên `dock_v*` để không lệch đường dẫn. Dòng đầu file đã đổi tên thành Retro.
 - **Công tắc trong scad:** `fast`, `ex`, `show_parts`, `part` (view/body/base/inside/moss/leaf/body_mono), `deco`, `leaf_icon`, `tilt`, `r`.
 - **Lệnh OpenSCAD:**
@@ -114,7 +120,8 @@ Biên dịch thử bằng arduino-cli với **arduino-esp32 4.0.0**: cả 3 sket
 5. **Wi-Fi:** nhận thông báo từ các máy trong mạng.
 6. **App PC:** nén GIF thật, gửi base64 thật, đọc phản hồi `ok` / tiến độ từ máy.
 7. **Vỏ hộp:**
-   - Thêm chỗ cho breadboard mini 35×47 mm và ESP32-H2.
+   - Thêm chỗ cho breadboard mini 35×47 mm và ESP32-H2. Khoảng trống hiện còn khoảng 19 mm giữa ESP32 và buzzer, không đủ. **Đang chờ người dùng chọn:** nới vỏ thêm ~20 mm, hoặc dời buzzer và xếp lại.
+   - Ý tưởng thêm đã tìm tài liệu (chưa làm): vách chắn nhiệt giữa ESP32 và DHT11 + khe thoát khí (DHT11 dễ đo lệch ~5°C vì nóng lây; cân nhắc BME280), anten cách PCB màn khoảng 7 mm (nên chừa 5–8 mm, thử Wi-Fi/BLE trên bản in thật), hốc dán chân cao su, lỗ treo tường (keyhole), chỗ kẹp dây USB, ống dẫn sáng LED. PETG nở khi nóng nên chừa thêm 0.05–0.1 mm; lỗ vít tự ren ~85% đường kính danh nghĩa.
    - Đo bằng thước kẹp: `usb_z`, `tft_glass_t`, `tft_win_off`, `dht_s_x`.
    - Kiểm tra móc gài ở đầu USB và khe hở giữa PCB màn với vấu giữ ESP32.
    - In thử bằng PLA trước khi in PETG.
