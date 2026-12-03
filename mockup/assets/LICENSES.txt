@@ -1,0 +1,14 @@
+Tài nguyên bên thứ ba dùng trong mockup/. Tất cả được lưu cục bộ, không tải gì khi chạy.
+
+1. forest-mist.jpg  (ảnh nền app.html)
+   Tên gốc : "Misty shroud over a forest (Unsplash).jpg"
+   Tác giả : Jay Mantri (jaymantri, Unsplash)
+   Giấy phép: CC0 1.0 (phạm vi công cộng)  https://creativecommons.org/publicdomain/zero/1.0/
+   Nguồn   : https://commons.wikimedia.org/wiki/File:Misty_shroud_over_a_forest_(Unsplash).jpg
+   Đã sửa  : thu nhỏ còn 1600 px chiều ngang, nén JPEG lại (không đổi nội dung).
+
+2. fonts/BeVietnamPro-{Regular,Medium,SemiBold,Bold}.ttf
+   Be Vietnam Pro, Copyright 2021 The Be Vietnam Pro Project Authors
+   (https://github.com/bettergui/BeVietnamPro)
+   Giấy phép: SIL Open Font License 1.1, toàn văn ở fonts/OFL.txt
+   Nguồn   : https://github.com/google/fonts/tree/main/ofl/bevietnampro

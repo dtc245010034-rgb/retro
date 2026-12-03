@@ -1,0 +1,429 @@
+#!/usr/bin/env python3
+"""Kiểm tra và chụp mockup bằng Chrome headless (hồ sơ tạm, không đụng Chrome của người dùng).
+
+  python3 -I mockup/verify.py dock-check           chữ không tràn ô, không ra ngoài 160x128, không đè nhau, nút bấm
+  python3 -I mockup/verify.py dock-shots  OUT      chụp mọi trang dock x 3 bộ màu
+  python3 -I mockup/verify.py app-check            app.html: không tràn ngang, không chữ bị cắt
+  python3 -I mockup/verify.py app-shots   OUT      chụp 6 màn app ở 1280x800 và 1600x900
+  python3 -I mockup/verify.py text-check          chữ Việt: dạng NFC, đủ glyph Be Vietnam Pro, không emoji
+  python3 -I mockup/verify.py sheets      OUT      ghép dock-sheet.png và app-sheet.png (OUT có dock/ và app/ do dock-shots, app-shots tạo)
+"""
+import json, os, sys, time, unicodedata
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(HERE, 'tools'))
+from cdp import Chrome
+
+DOCK = 'file://' + os.path.join(HERE, 'dock.html')
+APP = 'file://' + os.path.join(HERE, 'app.html')
+D3 = "dock.S.notifs[0].unread=false;"
+DEVS = "[{n:'Đèn bàn',on:true,ok:true,ic:'bulb'},{n:'Quạt mini',on:false,ok:true,ic:'fan'},{n:'Đèn ngủ ở cửa sổ phòng khách',on:false,ok:false,ic:'bulb'},{n:'Ổ cắm bàn làm việc',on:true,ok:true,ic:'plug'}]"
+
+# tên: (nhãn tiếng Việt, mã JS dựng màn hình)
+CASES = {
+ '01-home': ('Trang chủ', "dock.open(0)"),
+ '02-home-dht-loi-pc-tat': ('Trang chủ, DHT lỗi, tắt PC', "dock.go({pc:false,dht:false});dock.open(0)"),
+ '03-home-mat-wifi': ('Trang chủ, mất Wi-Fi', "dock.go({wifi:false});dock.open(0)"),
+ '04-thoitiet': ('Thời tiết', "dock.open(1)"),
+ '05-thoitiet-mat-mang': ('Thời tiết, mất mạng', "dock.go({wifi:false});dock.open(1)"),
+ '06-thongbao-trang': ('Thông báo (chọn trang)', "dock.open(2)"),
+ '07-thongbao-ds': ('Thông báo: danh sách', "dock.open(2,[{id:'list',sel:0}])"),
+ '08-thongbao-chitiet': ('Thông báo: chi tiết', "dock.open(2,[{id:'list',sel:0},{id:'detail',i:0,sc:0}])"),
+ '09-thongbao-dai-dau': ('Thông báo dài: đầu', "dock.notify(dock.LONG_NOTIF)"),
+ '10-thongbao-dai-giua': ('Thông báo dài: giữa', "dock.notify(dock.LONG_NOTIF);dock.S.stack[1].sc=8;dock.render()"),
+ '11-thongbao-dai-cuoi': ('Thông báo dài: cuối', "dock.notify(dock.LONG_NOTIF);dock.S.stack[1].sc=dock.bodyLines(dock.S.notifs[0].body)-3;dock.render()"),
+ '12-thongbao-rong': ('Thông báo: trống', "dock.go({notifs:[]});dock.open(2)"),
+ '13-thietbi': ('Thiết bị', "dock.go({devs:%s});dock.open(3)" % DEVS),
+ '14-thietbi-chon': ('Thiết bị: đang chọn', "dock.go({devs:%s});dock.open(3,[{id:'list',sel:2}])" % DEVS),
+ '15-thietbi-rong': ('Thiết bị: trống', "dock.go({devs:[]});dock.open(3)"),
+ '16-caidat': ('Cài đặt', "dock.open(4)"),
+ '17-caidat-menu': ('Cài đặt: đang chọn', "dock.open(4,[{id:'menu',sel:1}])"),
+ '18-manhinh': ('Cài đặt: Màn hình', "dock.open(4,[{id:'menu',sel:0},{id:'display',sel:0}])"),
+ '19-wifi': ('Cài đặt: Wi-Fi', "dock.open(4,[{id:'menu',sel:1},{id:'wifi',sel:1}])"),
+ '20-wifi-cuoi': ('Wi-Fi: cuối danh sách', "dock.open(4,[{id:'menu',sel:1},{id:'wifi',sel:6}])"),
+ '21-wifi-daluu': ('Wi-Fi: mạng đã lưu', "dock.open(4,[{id:'menu',sel:1},{id:'wifi',sel:5},{id:'saved',sel:0}])"),
+ '22-wifi-quen': ('Wi-Fi: quên mạng (hỏi lại)', "dock.open(4,[{id:'menu',sel:1},{id:'wifi',sel:6},{id:'confirm',what:'forget',sel:0}])"),
+ '23-doianh': ('Đổi ảnh qua điện thoại', "dock.open(4,[{id:'menu',sel:2},{id:'ble',sel:0}])"),
+ '24-doianh-ma': ('Đổi ảnh: mã 6 số', "dock.go({bleLeft:178});dock.open(4,[{id:'menu',sel:2},{id:'ble',sel:0},{id:'blecode'}])"),
+ '25-zigbee': ('Zigbee', "dock.open(4,[{id:'menu',sel:3},{id:'zigbee',sel:3}])"),
+ '26-zigbee-ghep': ('Zigbee: đang ghép 3 phút', "dock.go({pairLeft:171,pairFound:false});dock.open(4,[{id:'menu',sel:3},{id:'zigbee',sel:3},{id:'pair'}])"),
+ '27-zigbee-ghep-xong': ('Zigbee: ghép xong', "dock.go({pairFound:true});dock.open(4,[{id:'menu',sel:3},{id:'zigbee',sel:3},{id:'pair'}])"),
+ '28-thongtin': ('Thông tin thiết bị', "dock.open(4,[{id:'menu',sel:4},{id:'device',sel:0}])"),
+ '29-thongtin-cuoi': ('Thông tin: cuối danh sách', "dock.open(4,[{id:'menu',sel:4},{id:'device',sel:6}])"),
+ '30-khoiphuc': ('Khôi phục gốc (hỏi lại)', "dock.open(4,[{id:'menu',sel:4},{id:'device',sel:6},{id:'confirm',what:'reset',sel:1}])"),
+ '31-cho-la': ('Chờ: đồng hồ lá rơi', "dock.go({idleKind:'leaves',idle:true})"),
+ '32-cho-anh-goc': ('Chờ: ảnh, giờ ở góc', "dock.go({idleKind:'corner',idle:true})"),
+ '33-cho-anh-giua': ('Chờ: ảnh, giờ ở giữa', "dock.go({idleKind:'center',idle:true})"),
+ '34-cho-anh-an-gio': ('Chờ: ảnh, ẩn giờ', "dock.go({idleKind:'none',idle:true})"),
+}
+# trường hợp xấu nhất, chỉ để kiểm tra (không chụp vào bảng)
+STRESS = {
+ 'xau-home-so-dai': "dock.go({city:'Thành phố Hồ Chí Minh',temp:'38,8',hum:'90%',clk24:false});dock.open(0)",
+ 'xau-home-12h-mat-mang': "dock.go({clk24:false,wifi:false});dock.open(1)",
+ 'xau-ds-thongbao-dai': "dock.go({notifs:[dock.LONG_NOTIF].concat(dock.S.notifs)});dock.open(2,[{id:'list',sel:0}])",
+ 'xau-trang-thongbao-dai': "dock.go({notifs:[dock.LONG_NOTIF].concat(dock.S.notifs)});dock.open(2)",
+ 'xau-thietbi-ten-dai': "dock.go({devs:%s});dock.open(3,[{id:'list',sel:2}])" % DEVS,
+ 'xau-wifi-12h': "dock.go({clk24:false});dock.open(4,[{id:'menu',sel:1},{id:'wifi',sel:2}])",
+ 'xau-quen-mang-dai': "dock.go({net:'Mang_nha_hang_xom_rat_dai_2.4G'});dock.open(4,[{id:'menu',sel:1},{id:'wifi',sel:6},{id:'confirm',what:'forget',sel:1}])",
+ 'xau-chi-tiet-ngan': "dock.go({notifs:[{app:'A',from:'B',time:'1',unread:true,body:'Ngắn.'}]});dock.open(2,[{id:'list',sel:0},{id:'detail',i:0,sc:0}])",
+}
+
+CHECK_JS = r"""(()=>{
+ const scr=document.getElementById('scr'),F=scr.getBoundingClientRect();
+ const R=e=>{const r=e.getBoundingClientRect();return {l:r.left-F.left,t:r.top-F.top,r:r.right-F.left,b:r.bottom-F.top}};
+ const inter=(a,b)=>({l:Math.max(a.l,b.l),t:Math.max(a.t,b.t),r:Math.min(a.r,b.r),b:Math.min(a.b,b.b)});
+ const area=a=>Math.max(0,a.r-a.l)*Math.max(0,a.b-a.t);
+ const inside=(a,b,e=.6)=>a.l>=b.l-e&&a.t>=b.t-e&&a.r<=b.r+e&&a.b<=b.b+e;
+ const cv=document.createElement('canvas').getContext('2d');
+ const out={over:[],outside:[],overlap:[],straddle:[],trunc:[],mq:[],lines:[],clipped:[]};
+ const texts=[...scr.querySelectorAll('.t')].filter(e=>e.textContent.trim()).map(e=>{
+   const box=R(e),rg=document.createRange();rg.selectNodeContents(e);
+   const rr=rg.getBoundingClientRect(),cs=getComputedStyle(e);
+   let ink;
+   if(e.classList.contains('nbody'))ink={l:box.l,t:box.t,r:box.r,b:box.b};
+   else{ // khung mực thật của các ký tự: đỉnh dấu đến chân chữ, theo số đo font
+     cv.font=cs.fontWeight+' '+cs.fontSize+' BVP';const m=cv.measureText(e.textContent),base=rr.top-F.top+m.fontBoundingBoxAscent;
+     ink={l:rr.left-F.left,r:rr.right-F.left,t:base-m.actualBoundingBoxAscent,b:base+m.actualBoundingBoxDescent};
+     ink.l=Math.max(ink.l,box.l);ink.r=Math.min(ink.r,box.r);
+     // chữ có bị khung .t cắt theo chiều dọc không (khung có đệm đủ để dấu chồng không bị cắt)
+     if(ink.t<box.t-.5||ink.b>box.b+.5)out.clipped.push(e.textContent.trim().slice(0,30)+' mực '+ink.t.toFixed(1)+'..'+ink.b.toFixed(1)+' khung '+box.t.toFixed(1)+'..'+box.b.toFixed(1))}
+   return {e,box,ink,txt:e.textContent.trim().slice(0,40)}}).filter(o=>o.txt);
+ for(const o of texts){const e=o.e;
+   if(!inside(o.ink,{l:0,t:0,r:160,b:128},.01))out.outside.push(o.txt+' '+JSON.stringify(o.ink));
+   if(e.scrollWidth>e.clientWidth+.5){ if(e.classList.contains('mq'))out.mq.push(o.txt); else if(e.classList.contains('ell'))out.trunc.push(o.txt); else out.over.push('rộng: '+o.txt+' '+e.scrollWidth+'>'+e.clientWidth)}
+   if(!e.classList.contains('nbody')&&!e.classList.contains('mq')&&e.scrollHeight>e.clientHeight+.5)out.over.push('cao: '+o.txt+' '+e.scrollHeight+'>'+e.clientHeight);
+   if(e.classList.contains('nbody')){const inner=e.firstElementChild,lh=17;
+     if(e.clientHeight%lh!==0)out.lines.push('khung nội dung không chia hết dòng');
+     const tr=new DOMMatrix(getComputedStyle(inner).transform).m42;if(Math.abs(tr%lh)>.01)out.lines.push('cuộn lệch dòng '+tr);
+     const rg=document.createRange();rg.selectNodeContents(inner);
+     for(const q of rg.getClientRects()){const t=q.top-F.top,b=q.bottom-F.top,B=o.box;
+       if((t<B.t-.5&&b>B.t+.5)||(t<B.b-.5&&b>B.b+.5))out.lines.push('dòng bị cắt nửa '+Math.round(t)+'-'+Math.round(b))}}}
+ for(let i=0;i<texts.length;i++)for(let j=i+1;j<texts.length;j++){const a=texts[i].ink,b=texts[j].ink;
+   const x=inter(a,b);if(x.r-x.l>.3&&x.b-x.t>1.2)out.overlap.push(texts[i].txt+' / '+texts[j].txt)}
+ const panels=[...scr.querySelectorAll('.p,.btn,.sel')].map(e=>R(e));
+ for(const o of texts)for(const P of panels){const x=inter(o.ink,P);if(area(x)>.3&&!inside(o.ink,P,.6))out.straddle.push(o.txt)}
+ return out})()"""
+
+CLIP_JS = r"""(()=>{ // khung dòng + đệm có đủ chỗ cho dấu chồng của chữ Việt không (khoảng trống >= 0)
+ const caps='ẤẦẨẪẬẮẰẲẴẶẾỀỂỄỆỐỒỔỖỘỚỜỞỠỢỨỪỬỮỰỲỴỶỸ',low='áạảãấầẩẫậắằẳẵặéẹẻẽếềểễệíịỉĩóọỏõốồổỗộớờởỡợúụủũứừửữựýỳỵỷỹ gjpqy,;()[]',num='0123456789:,.°-%/';
+ const c=document.createElement('canvas').getContext('2d'),res=[];
+ for(const [sz,lh,ext,w,S,tag] of [[11,14,3,500,caps+low,'chữ'],[11,14,3,600,caps+low,'chữ'],[14,18,4,600,caps+low,'chữ'],[28,32,2,700,num,'số'],[11,17,0,500,caps+low,'nội dung thông báo']]){
+   c.font=w+' '+sz+'px BVP';const m=c.measureText(S);
+   const base=ext+(lh-(m.fontBoundingBoxAscent+m.fontBoundingBoxDescent))/2+m.fontBoundingBoxAscent;
+   res.push({sz,lh,w,tag,above:+(base-m.actualBoundingBoxAscent).toFixed(2),below:+((ext+lh-(base-ext))-m.actualBoundingBoxDescent).toFixed(2)})}
+ return res})()"""
+
+
+def dock_page(c, scale=1):
+    c.size(1280, 800)
+    c.goto(DOCK + '?still&scale=%d' % scale)
+
+
+def run_case(c, th, js):
+    c.js("dock.reset();dock.go({theme:%d,idleAfter:3});1" % th)
+    c.js(js + ";1")
+    time.sleep(.08)
+
+
+def dock_check():
+    c = Chrome(); bad = 0; n = 0
+    try:
+        dock_page(c, 1)
+        print('Cỡ chữ và dấu chồng (khoảng trống trên/dưới trong khung chữ, phải >= 0):')
+        for r in c.js(CLIP_JS):
+            body = r['tag'] == 'nội dung thông báo'
+            ok = r['above'] >= (-1.6 if body else -0.01) and r['below'] >= -0.01
+            print('  %2dpx dòng %2d w%d %-20s chừa trên %5.2f dưới %5.2f px  %s' % (r['sz'], r['lh'], r['w'], r['tag'], r['above'], r['below'], ('ok' if r['above'] >= 0 else 'ok, dấu cao nhất của Ẳ/Ấ… hụt %.1f px ở dòng đầu khung cuộn' % -r['above']) if ok else 'CẮT'))
+            bad += (not ok)
+        allc = [(k, v[1]) for k, v in CASES.items()] + list(STRESS.items())
+        trunc = {}
+        for th in range(3):
+            for name, js in allc:
+                run_case(c, th, js); n += 1
+                r = c.js(CHECK_JS)
+                for k in ('over', 'outside', 'overlap', 'straddle', 'lines', 'clipped'):
+                    for m in r[k]:
+                        bad += 1; print('LỖI [%s | bộ màu %d] %s: %s' % (name, th, k, m))
+                for m in r['trunc']: trunc.setdefault(m, set()).add(name)
+        # cuộn từng bước trong thông báo dài: không dòng nào bị cắt nửa
+        for th in range(3):
+            run_case(c, th, "dock.notify(dock.LONG_NOTIF)")
+            total = c.js("dock.bodyLines(dock.S.notifs[0].body)")
+            steps = 0
+            while True:
+                r = c.js(CHECK_JS); n += 1; steps += 1
+                for k in ('over', 'outside', 'overlap', 'straddle', 'lines', 'clipped'):
+                    for m in r[k]:
+                        bad += 1; print('LỖI [cuộn bước %d | bộ màu %d] %s: %s' % (steps, th, k, m))
+                before = c.js("dock.S.stack[1].sc"); c.js("dock.press(2)")
+                if c.js("dock.S.stack[1].i") != 0 or c.js("dock.S.stack[1].sc") == before and steps > 40: break
+                if c.js("dock.S.stack[1].sc") == before: break
+            print('Thông báo dài: %d dòng, %d bước cuộn, bộ màu %d' % (total, steps, th))
+        print('\nChữ bị cắt thành “…” (chủ ý, là nội dung người dùng hoặc tên dài):')
+        for m, w in sorted(trunc.items()): print('  %-44s (%d tình huống)' % (m, len(w)))
+        # nút bấm
+        bad += buttons_test(c)
+        print('\nJS lỗi:', c.errors or 'không'); bad += len(c.errors)
+        print('Đã kiểm tra %d màn, %d lỗi' % (n, bad))
+    finally:
+        c.close()
+    return bad
+
+
+def buttons_test(c):
+    bad = 0
+    def S(e): return c.js(e)
+    def check(cond, msg):
+        nonlocal bad
+        print('  %s %s' % ('ok  ' if cond else 'LỖI', msg)); bad += (not cond)
+    print('\nNút bấm (sự kiện bàn phím thật, và chuột lên nút trên hộp):')
+    c.js("dock.reset()")
+    c.key('ArrowDown'); check(S("dock.S.page") == 1, '▼ ở màn Trang chủ chuyển sang Thời tiết')
+    c.key('ArrowUp'); check(S("dock.S.page") == 0, '▲ quay về Trang chủ')
+    c.key('ArrowUp'); check(S("dock.S.page") == 4, '▲ từ Trang chủ vòng sang Cài đặt (5 trang xoay vòng)')
+    c.key('Enter'); check(S("dock.S.focus") is True and S("dock.S.stack.length") == 1, 'OK ở Cài đặt vào menu')
+    c.key('ArrowDown'); check(S("dock.S.stack[0].sel") == 1, '▼ trong menu di chuyển xuống Wi-Fi')
+    c.key('Enter'); check(S("dock.S.stack.length") == 2 and S("dock.S.stack[1].id") == 'wifi', 'OK vào Wi-Fi')
+    c.key('Enter', down=True, up=False); time.sleep(.8); c.key('Enter', down=False, up=True); time.sleep(.1)
+    check(S("dock.S.stack.length") == 1, 'giữ OK 0,8 giây = quay lại một cấp (về menu)')
+    check(S("dock.S.stack[0].sel") == 1, '… và nhớ vị trí đã chọn')
+    c.key('Enter', down=True, up=False); time.sleep(.8); c.key('Enter', down=False, up=True); time.sleep(.1)
+    check(S("dock.S.focus") is False and S("dock.S.page") == 4, 'giữ OK lần nữa = thoát về chọn trang, vẫn ở Cài đặt')
+    c.js("dock.reset();dock.open(4,[{id:'menu',sel:0},{id:'display',sel:0}])")
+    b0 = S("dock.S.bright"); c.key('Enter'); check(S("dock.S.bright") == b0 % 5 + 1, 'OK ở dòng Độ sáng đổi độ sáng')
+    c.key('Enter', down=True, up=False); time.sleep(.3); c.key('Enter', down=False, up=True)
+    check(S("dock.S.stack.length") == 2, 'OK bấm ngắn (nhả trước 0,6 giây) không bị tính là giữ')
+    c.js("dock.reset();dock.open(4,[{id:'menu',sel:0},{id:'display',sel:1}])")
+    t0 = S("dock.S.theme"); c.key('Enter'); check(S("dock.S.theme") == (t0 + 1) % 3, 'OK ở dòng Bộ màu đổi bộ màu')
+    # màn chờ: lần bấm đầu chỉ đánh thức
+    c.js("dock.reset();dock.go({idle:true})"); p0 = S("dock.S.page")
+    c.key('ArrowDown'); check(S("dock.S.idle") is False and S("dock.S.page") == p0, 'đang chờ: bấm ▼ lần đầu chỉ đánh thức, chưa đổi trang')
+    c.key('ArrowDown'); check(S("dock.S.page") == p0 + 1, '… bấm lần hai mới đổi trang')
+    c.js("dock.reset();dock.go({idle:true})"); c.key('Enter', down=True, up=False); time.sleep(.8); c.key('Enter', down=False, up=True)
+    check(S("dock.S.idle") is False and S("dock.S.focus") is False, 'đang chờ: giữ OK cũng chỉ đánh thức')
+    # nút trên hộp bằng chuột
+    c.js("dock.reset()"); r = c.js("(()=>{const e=document.querySelector('[data-b=\"2\"]').getBoundingClientRect();return [e.x+e.width/2,e.y+e.height/2]})()")
+    c.send('Input.dispatchMouseEvent', type='mousePressed', x=r[0], y=r[1], button='left', clickCount=1)
+    c.send('Input.dispatchMouseEvent', type='mouseReleased', x=r[0], y=r[1], button='left', clickCount=1)
+    check(S("dock.S.page") == 1, 'bấm chuột vào nút ▼ trên hộp chuyển trang')
+    r = c.js("(()=>{const e=document.querySelector('[data-b=\"1\"]').getBoundingClientRect();return [e.x+e.width/2,e.y+e.height/2]})()")
+    c.js("dock.reset();dock.open(4,[{id:'menu',sel:0},{id:'display',sel:0}])")
+    c.send('Input.dispatchMouseEvent', type='mousePressed', x=r[0], y=r[1], button='left', clickCount=1); time.sleep(.8)
+    c.send('Input.dispatchMouseEvent', type='mouseReleased', x=r[0], y=r[1], button='left', clickCount=1)
+    check(S("dock.S.stack.length") == 1, 'giữ chuột 0,8 giây trên nút OK = quay lại')
+    # thiết bị: bật/tắt có xác nhận, thiết bị mất liên lạc không giả vờ bật
+    c.js("dock.reset();dock.open(3,[{id:'list',sel:0}])"); on0 = S("dock.S.devs[0].on")
+    c.key('Enter'); check(S("dock.S.devs[0].pend") is True and S("dock.S.devs[0].on") == on0, 'bấm OK trên thiết bị: hiện “Đang gửi…”, chưa đổi trạng thái')
+    time.sleep(1); check(S("dock.S.devs[0].on") == (not on0), '… sau khi có phản hồi mới đổi')
+    c.js("dock.open(3,[{id:'list',sel:2}])"); on2 = S("dock.S.devs[2].on"); c.key('Enter'); time.sleep(1.4)
+    check(S("dock.S.devs[2].on") == on2 and S("dock.S.devs[2].ok") is False, 'thiết bị không phản hồi: không đổi trạng thái giả')
+    # thông báo mới: tự hiện, đánh thức, đánh dấu đã đọc
+    c.js("dock.reset();dock.go({idle:true});document.getElementById('sNotif').click()")
+    check(S("dock.S.idle") is False and S("dock.PAGES[dock.S.page].id") == 'notif' and S("dock.S.stack[1].id") == 'detail', 'thông báo mới: thoát chờ và tự hiện nội dung')
+    return bad
+
+
+# ---------------------------------------------------------------- ảnh chụp
+def dock_shots(out):
+    os.makedirs(out, exist_ok=True)
+    c = Chrome()
+    try:
+        c.size(1280, 800); c.goto(DOCK + '?still')
+        rect = c.js("(()=>{const r=document.getElementById('lcd').getBoundingClientRect();return [r.x,r.y,r.width,r.height]})()")
+        for th in range(3):
+            for name, (lab, js) in CASES.items():
+                run_case(c, th, js); time.sleep(.1)
+                c.shot('%s/t%d-%s.png' % (out, th, name), clip=rect)
+        # bản 1x (điểm ảnh thật) của vài trang, để xem chữ 11 px có đọc được không
+        c.goto(DOCK + '?still&scale=1')
+        r1 = c.js("(()=>{const r=document.getElementById('lcd').getBoundingClientRect();return [r.x,r.y,r.width,r.height]})()")
+        for name in ('08-thongbao-chitiet', '19-wifi', '01-home'):
+            run_case(c, 0, CASES[name][1]); c.shot('%s/px1-%s.png' % (out, name), clip=r1)
+        # chụp cả vỏ TV
+        c.goto(DOCK + '?still'); run_case(c, 0, CASES['01-home'][1]); c.shot(out + '/tv-full.png')
+        print('JS lỗi:', c.errors or 'không')
+    finally:
+        c.close()
+
+
+
+# ---------------------------------------------------------------- app.html
+APP_PAGES = ['tong-quan', 'thong-bao', 'thoi-tiet', 'man-cho', 'thiet-bi', 'cai-dat']
+APP_NAMES = {'tong-quan': 'Tổng quan', 'thong-bao': 'Thông báo', 'thoi-tiet': 'Thời tiết', 'man-cho': 'Màn chờ', 'thiet-bi': 'Thiết bị', 'cai-dat': 'Cài đặt'}
+APP_CHECK_JS = r"""(()=>{
+ const main=document.getElementById('main'),page=document.querySelector('.page.on');
+ const out={hscroll:[],clipped:[],overlap:[],outside:[],trunc:[],fields:[]};
+ if(document.documentElement.scrollWidth>innerWidth+1)out.hscroll.push('trang '+document.documentElement.scrollWidth+'>'+innerWidth);
+ if(main.scrollWidth>main.clientWidth+1)out.hscroll.push('khung nội dung '+main.scrollWidth+'>'+main.clientWidth);
+ const hid=e=>e.closest('[hidden]')||getComputedStyle(e).visibility==='hidden'||getComputedStyle(e).display==='none';
+ const boxes=['.card','.drop','.chip','.badge','.btn','.seg button','.days','.lcd','.net','.swatch button','.note','.log','.thumb','.mono-ic','.name-in','.res button'];
+ const rects=[],walker=document.createTreeWalker(page,NodeFilter.SHOW_TEXT);let n;
+ while(n=walker.nextNode()){if(!n.textContent.trim())continue;const el=n.parentElement;if(hid(el))continue;
+  const r=document.createRange();r.selectNodeContents(n);const rs=[...r.getClientRects()].filter(q=>q.width>0.5&&q.height>0.5);if(!rs.length)continue;
+  const ell=el.closest('.ell');
+  if(ell&&ell.scrollWidth>ell.clientWidth+.5){out.trunc.push(n.textContent.trim().slice(0,50));continue}
+  const b=r.getBoundingClientRect();
+  let host=null;for(const sel of boxes){const h=el.closest(sel);if(h&&(!host||host.contains(h)))host=h}
+  if(host){const H=host.getBoundingClientRect();if(b.left<H.left-1||b.right>H.right+1||b.top<H.top-1||b.bottom>H.bottom+1)out.outside.push(n.textContent.trim().slice(0,40)+' ngoài '+(host.className||host.tagName))}
+  if(!el.closest('.log')&&(b.left<0||b.right>innerWidth+1))out.outside.push('ngoài cửa sổ: '+n.textContent.trim().slice(0,40));
+  for(const q of rs)rects.push({q,t:n.textContent.trim().slice(0,30),el})}
+ for(let i=0;i<rects.length;i++)for(let j=i+1;j<rects.length;j++){const a=rects[i].q,b=rects[j].q;
+  if(rects[i].el===rects[j].el)continue;
+  const w=Math.min(a.right,b.right)-Math.max(a.left,b.left),h=Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top);
+  if(w>1&&h>3)out.overlap.push(rects[i].t+' / '+rects[j].t)}
+ for(const e of page.querySelectorAll('*')){if(hid(e))continue;const cs=getComputedStyle(e);
+  if(e.matches('input:not([type=checkbox]):not([type=range]),select,textarea')){ if(e.scrollWidth>e.clientWidth+1&&!e.matches('textarea'))out.fields.push((e.id||e.name||e.tagName)+' chữ dài hơn ô')}
+  if(/(hidden|clip)/.test(cs.overflowX+cs.overflowY)&&!e.matches('.ell,.bar,.bar i,.lcd,.thumb,.seg,.days,.wifi,.sw,html,body')&&(e.scrollWidth>e.clientWidth+1||e.scrollHeight>e.clientHeight+1))out.clipped.push((e.className||e.tagName)+' '+e.scrollWidth+'x'+e.scrollHeight+' trong '+e.clientWidth+'x'+e.clientHeight)}
+ return out})()"""
+
+
+def app_check():
+    c = Chrome(); bad = 0; n = 0
+    try:
+        for (w, h) in ((1280, 800), (1600, 900)):
+            c.size(w, h)
+            for pg in APP_PAGES:
+                c.goto(APP + '#' + pg, wait=.7); time.sleep(.3); n += 1
+                r = c.js(APP_CHECK_JS)
+                for k in ('hscroll', 'clipped', 'overlap', 'outside', 'fields'):
+                    for m in r[k]:
+                        bad += 1; print('LỖI [%s %dx%d] %s: %s' % (pg, w, h, k, m))
+                for m in sorted(set(r['trunc'])): print('  cắt “…” có chủ ý [%s %d]: %s' % (pg, w, m))
+        # mở các trạng thái ẩn: ghép Zigbee, nhập mật khẩu Wi-Fi, thông báo gửi thử
+        c.size(1280, 800)
+        for pg, js in (('thiet-bi', "document.getElementById('dv-pairbtn').click()"),
+                       ('cai-dat', "document.querySelector('#wf-list button[data-i=\"1\"]').click()"),
+                       ('thong-bao', "document.getElementById('t-send').click()")):
+            c.goto(APP + '#' + pg, wait=.7); c.js(js); time.sleep(.2); n += 1
+            r = c.js(APP_CHECK_JS)
+            for k in ('hscroll', 'clipped', 'overlap', 'outside', 'fields'):
+                for m in r[k]: bad += 1; print('LỖI [%s, trạng thái mở] %s: %s' % (pg, k, m))
+        # cửa sổ hẹp (cửa sổ app thu nhỏ)
+        for w, h in ((1024, 700),):
+            c.size(w, h)
+            for pg in APP_PAGES:
+                c.goto(APP + '#' + pg, wait=.7); n += 1
+                r = c.js(APP_CHECK_JS)
+                for k in ('hscroll', 'clipped', 'overlap', 'outside', 'fields'):
+                    for m in r[k]: bad += 1; print('LỖI [%s %dx%d] %s: %s' % (pg, w, h, k, m))
+        # nút và công tắc hoạt động
+        c.size(1280, 800); c.goto(APP + '#thong-bao', wait=.6)
+        on0 = c.js("DATA.apps[2].on"); c.js("document.querySelector('#tb-apps input[data-i=\"2\"]').click()")
+        ok = c.js("DATA.apps[2].on") == (not on0); print('  %s công tắc app bật/tắt' % ('ok  ' if ok else 'LỖI')); bad += (not ok)
+        c.js("document.querySelector('#nav a[data-p=\"cai-dat\"]').click()"); time.sleep(.2)
+        ok = c.js("document.querySelector('.page.on').id") == 'p-cai-dat'; print('  %s thanh bên chuyển màn' % ('ok  ' if ok else 'LỖI')); bad += (not ok)
+        print('JS lỗi:', c.errors or 'không'); bad += len(c.errors)
+        print('Đã kiểm tra %d lượt màn, %d lỗi' % (n, bad))
+    finally:
+        c.close()
+    return bad
+
+
+def app_shots(out):
+    os.makedirs(out, exist_ok=True)
+    c = Chrome()
+    try:
+        for (w, h) in ((1280, 800), (1600, 900)):
+            c.size(w, h)
+            for pg in APP_PAGES:
+                c.goto(APP + '#' + pg, wait=.8); time.sleep(.5)
+                c.shot('%s/%d-%s.png' % (out, w, pg))
+        # ảnh toàn trang (cuộn trong khung nội dung) để xem phần dưới màn hình
+        for pg in APP_PAGES:
+            c.size(1280, 800); c.goto(APP + '#' + pg, wait=.8)
+            sh = c.js("document.getElementById('main').scrollHeight")
+            if sh > 800:
+                c.size(1280, sh); time.sleep(.5); c.shot('%s/full-1280-%s.png' % (out, pg))
+        # trạng thái mở
+        c.size(1280, 800)
+        for name, pg, js in (('ghep-zigbee', 'thiet-bi', "document.getElementById('dv-pairbtn').click()"),
+                             ('wifi-mat-khau', 'cai-dat', "document.querySelector('#wf-list button[data-i=\"1\"]').click();document.getElementById('main').scrollTop=170")):
+            c.goto(APP + '#' + pg, wait=.8); c.js(js); time.sleep(.4); c.shot('%s/state-%s.png' % (out, name))
+        print('JS lỗi:', c.errors or 'không')
+    finally:
+        c.close()
+
+
+# ---------------------------------------------------------------- chữ Việt: NFC và đủ glyph
+def text_check():
+    from fontTools.ttLib import TTFont
+    bad = 0
+    for f in ('dock.html', 'app.html', 'assets/LICENSES.txt'):
+        t = open(os.path.join(HERE, f), encoding='utf-8').read()
+        ok = unicodedata.is_normalized('NFC', t); print('  %s %s ở dạng NFC' % ('ok  ' if ok else 'LỖI', f)); bad += (not ok)
+    cmaps = [TTFont(os.path.join(HERE, 'assets/fonts/BeVietnamPro-%s.ttf' % w)).getBestCmap() for w in ('Regular', 'Medium', 'SemiBold', 'Bold')]
+    c = Chrome(); chars = {}
+    try:
+        c.size(1280, 800)
+        c.goto(DOCK + '?still&scale=1')
+        for name, (lab, js) in CASES.items():
+            run_case(c, 0, js)
+            for ch in set(c.js("document.getElementById('scr').innerText + document.getElementById('scr').textContent")): chars.setdefault(ch, 'dock ' + name)
+        for pg in APP_PAGES:
+            c.goto(APP + '#' + pg, wait=.6)
+            for ch in set(c.js("document.querySelector('.page.on').innerText")): chars.setdefault(ch, 'app ' + pg)
+    finally:
+        c.close()
+    miss = [(ch, w) for ch, w in chars.items() if ch not in ' \n\t ' and not all(ord(ch) in cm for cm in cmaps)]
+    for ch, w in miss: print('LỖI  ký tự U+%04X %r không có trong Be Vietnam Pro (%s)' % (ord(ch), ch, w)); bad += 1
+    emo = [ch for ch in chars if ord(ch) >= 0x1F000 or 0x2600 <= ord(ch) <= 0x27BF]
+    for ch in emo: print('LỖI  ký tự giống emoji/biểu tượng: U+%04X' % ord(ch)); bad += 1
+    print('  %s %d ký tự khác nhau trong mọi màn, đều có glyph, không emoji' % ('ok  ' if not miss and not emo else 'LỖI', len(chars)))
+    return bad
+
+
+# ---------------------------------------------------------------- bảng tổng hợp
+def sheets(src, out):
+    from PIL import Image, ImageDraw, ImageFont
+    font = lambda sz: ImageFont.truetype(os.path.join(HERE, 'assets/fonts/BeVietnamPro-SemiBold.ttf'), sz)
+    BG, FG = (237, 230, 211), (47, 58, 41)
+    # ---- dock: mỗi dòng một màn, 3 bộ màu cạnh nhau, 2x (320x256)
+    key = ['01-home', '02-home-dht-loi-pc-tat', '04-thoitiet', '07-thongbao-ds', '08-thongbao-chitiet', '09-thongbao-dai-dau',
+           '13-thietbi', '17-caidat-menu', '19-wifi', '24-doianh-ma', '26-zigbee-ghep', '30-khoiphuc', '31-cho-la', '32-cho-anh-goc']
+    rest = [k for k in CASES if k not in key]
+    cw, ch, pad, head = 320, 256, 10, 30
+    names = ['Rêu đêm', 'Kem sáng', 'Hoàng hôn']
+    W = 3 * cw + 4 * pad
+    rows1 = len(key); rows2 = (len(rest) + 2) // 3
+    H = 70 + rows1 * (ch + head + pad) + 60 + rows2 * (ch + 24 + pad) + pad
+    M = Image.new('RGB', (W, H), BG); d = ImageDraw.Draw(M)
+    d.text((pad, 14), 'Retro dock 160×128, phóng 2 lần. Cột: Rêu đêm, Kem sáng, Hoàng hôn', font=font(20), fill=FG)
+    y = 60
+    for k in key:
+        d.text((pad, y), CASES[k][0], font=font(18), fill=FG); y += head
+        for t in range(3):
+            im = Image.open('%s/t%d-%s.png' % (src, t, k)).convert('RGB').resize((cw, ch), Image.LANCZOS)
+            M.paste(im, (pad + t * (cw + pad), y))
+        y += ch + pad
+    d.text((pad, y + 10), 'Các trạng thái còn lại, bộ màu Rêu đêm', font=font(20), fill=FG); y += 50
+    for i in range(0, len(rest), 3):
+        row = rest[i:i + 3]
+        for j, k in enumerate(row):
+            d.text((pad + j * (cw + pad), y), CASES[k][0], font=font(14), fill=FG)
+        y += 24
+        for j, k in enumerate(row):
+            im = Image.open('%s/t0-%s.png' % (src, k)).convert('RGB').resize((cw, ch), Image.LANCZOS)
+            M.paste(im, (pad + j * (cw + pad), y))
+        y += ch + pad
+    M.crop((0, 0, W, y)).save(os.path.join(out, 'dock-sheet.png'), optimize=True)
+    # ---- app: 1 cột, 1280x800 thu còn 1000 rộng
+    aw = 1000; ah = 625
+    M = Image.new('RGB', (aw + 2 * pad, 60 + 6 * (ah + head + pad)), BG); d = ImageDraw.Draw(M)
+    d.text((pad, 14), 'Retro app máy tính, cửa sổ 1280×800', font=font(20), fill=FG)
+    y = 60
+    for pg in APP_PAGES:
+        d.text((pad, y), APP_NAMES[pg], font=font(18), fill=FG); y += head
+        im = Image.open('%s/1280-%s.png' % (src.replace('/dock', '/app'), pg)).convert('RGB').resize((aw, ah), Image.LANCZOS)
+        M.paste(im, (pad, y)); y += ah + pad
+    M.crop((0, 0, aw + 2 * pad, y)).save(os.path.join(out, 'app-sheet.png'), optimize=True)
+
+
+if __name__ == '__main__':
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ''
+    if cmd == 'dock-check': sys.exit(1 if dock_check() else 0)
+    elif cmd == 'dock-shots': dock_shots(sys.argv[2])
+    elif cmd == 'app-check': sys.exit(1 if app_check() else 0)
+    elif cmd == 'app-shots': app_shots(sys.argv[2])
+    elif cmd == 'text-check': sys.exit(1 if text_check() else 0)
+    elif cmd == 'sheets': sheets(sys.argv[2] + '/dock', sys.argv[2])
+    else: print(__doc__); sys.exit(2)
