@@ -12,7 +12,7 @@ Cập nhật: 2026-12-03. Repo: https://github.com/dtc245010034-rgb/retro
 ## Cấu trúc thư mục
 | Đường dẫn | Nội dung |
 |---|---|
-| `firmware/retro/retro.ino` | Firmware C6 chính (bản 0.2) |
+| `firmware/retro/retro.ino` | Firmware C6 chính (bản 0.3) |
 | `pc_app/index.html` | App PC (bản demo chạy được) |
 | `ui_demo/ui_demo.html` | Demo giao diện màn 160×128 kèm hộp và 3 nút |
 | `WIRING.md` | Sơ đồ nối dây, nguồn 3.3 V, tụ ổn áp |
@@ -111,14 +111,33 @@ Biên dịch thử bằng arduino-cli với **arduino-esp32 4.0.0**: `retro.ino`
    - In thử bằng PLA trước khi in PETG.
 8. **Kiểm tra trên board:** mã IC LDO của board C6, transistor của module buzzer (S8550 thì lúc nghỉ phải để mức HIGH).
 
+## Làm tiếp từ đây (lưu tối 2026-12-03)
+Nhánh `retro-dock` (chưa push; `main` cũng đang trước origin 4 commit). Cách chạy: subagent Sonnet 5.5 làm từng task, một agent khác soát, Claude kiểm tra; commit sau mỗi việc; xem hạn 5 giờ và tuần trước mỗi task (không giao khi 5 giờ ≥ 75% hoặc tuần ≥ 85%). Sổ chi tiết trên máy này, không vào git: `.superpowers/sdd/2026-12-03-retro-dock-plan/progress.md`.
+
+| Task | Trạng thái |
+|---|---|
+| 1. Thử sức chứa radio | **Xong**, đạt ngưỡng (số đo ở mục dưới) |
+| 2. Mockup `mockup/dock.html`, `mockup/app.html` | Làm xong (6b30c7b), soát **chưa đạt**, người dùng **chưa duyệt** |
+| 3. `cleanText` / 4. `Model` | Chưa làm, không phải chờ duyệt mockup |
+| 5. Giao diện LVGL | Chưa làm, **chờ người dùng duyệt mockup** |
+| 6. Ghép board, cài đặt, fw 0.4 | Chưa làm |
+| Chặng 3–8 | Mới có lộ trình, chưa có kế hoạch chi tiết |
+
+**Bước tiếp theo:**
+1. Sửa mockup lần 1: tên người gửi dài xuống dòng đủ, nằm đầu vùng cuộn của màn chi tiết; tên app dài chạy một chiều kiểu LVGL `SCROLL_CIRCULAR`; chữ hoa có dấu (Ấ, Ổ) không hụt 1,5 px ở dòng đầu; chừa khe giữa tên app và giờ; `verify.py` kiểm cả đoạn cuối của chữ chạy. Gộp ý kiến của người dùng, soát lại.
+2. Hỏi người dùng: duyệt mockup chưa, nền rừng trong app đúng ý chưa (nửa trên đang là sương kem), bấm OK vào danh sách và giữ OK quay lại có ổn không.
+3. Task 3, rồi Task 4.
+
+**Nhớ khi viết firmware thật:** bật Zigbee trước, rồi Wi-Fi, rồi BLE; gọi `esp_coex_wifi_i154_enable()`; xóa NVS namespace `spike`.
+
 ## Hướng hiện tại (2026-12-03)
-- Bản thiết kế: `docs/superpowers/specs/2026-12-03-retro-dock-design.md`, **đã duyệt**. Kế hoạch: `docs/superpowers/plans/2026-12-03-retro-dock-plan.md`, chờ duyệt. Bản này thay các mục cũ khi có mâu thuẫn.
+- Bản thiết kế: `docs/superpowers/specs/2026-12-03-retro-dock-design.md`, **đã duyệt**. Kế hoạch: `docs/superpowers/plans/2026-12-03-retro-dock-plan.md`, **đã duyệt**. Bản này thay các mục cũ khi có mâu thuẫn.
 - Zigbee quay lại phạm vi: C6 tự làm coordinator, không cần H2. Code Zigbee cũ đã gỡ, còn trong git (commit a266deb).
-- Board đã đấu dây, đang chạy `retro` fw 0.3 (bản gốc lưu ở `~/retro-backup/`). DHT11 đọc tốt; người dùng xác nhận màn, 3 nút, buzzer ổn.
+- Board đã đấu dây và đã chạy tốt `retro` fw 0.3; hiện đang nạp `spike_radio` (bản thử). DHT11 đọc tốt; người dùng xác nhận màn, 3 nút, buzzer ổn.
 - LED màn nối thẳng GPIO 22 (người dùng bỏ điện trở vì sáng hơn). Chỉnh sáng đã xác nhận bằng mắt. Chưa đo dòng; nếu chân hỏng hoặc màn chập chờn thì nghĩ tới đây trước, thêm transistor.
 
 ## Thử sức chứa Wi-Fi + BLE + Zigbee + LVGL + HTTPS (Task 1, 2026-12-03)
-Code ở `firmware/spike_radio/` (sketch, `lv_conf.h`, `partitions.csv`, `build.sh`, `measure.py`, `wifi_setup.py`). Bảng phân vùng (đã sửa, xem dưới) chép vào `firmware/retro/partitions.csv` (chưa dùng cho `retro.ino`). Board đang chạy `spike_radio`, **không phải** `retro`: bản `retro` gốc ở `~/retro-backup/desk-dock-0.1-20261203.bin`, vùng ffat cũ đã sao lưu ở `~/retro-backup/ffat-20261203.bin` (đúng 0x9F0000 byte).
+Code ở `firmware/spike_radio/` (sketch, `lv_conf.h`, `partitions.csv`, `build.sh`, `measure.py`, `wifi_setup.py`). Bảng phân vùng (đã sửa, xem dưới) chép vào `firmware/retro/partitions.csv` (chưa dùng cho `retro.ino`). Board đang chạy `spike_radio`, **không phải** `retro`: bản đầu tiên trên board (desk-dock 0.1) ở `~/retro-backup/desk-dock-0.1-20261203.bin`, fw 0.3 thì biên dịch lại từ `firmware/retro`, vùng ffat cũ đã sao lưu ở `~/retro-backup/ffat-20261203.bin` (đúng 0x9F0000 byte).
 
 **Đã đo (thật, trên board, bản không log):**
 - App 2.348.607 byte, 56% của phân vùng 4 MiB (đạt "dưới 4 MB"). RAM tĩnh 67.648 byte.
