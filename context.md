@@ -131,9 +131,10 @@ Code ở `firmware/spike_radio/` (sketch, `lv_conf.h`, `partitions.csv`, `build.
 - Core không gọi `esp_coex_wifi_i154_enable()`. Thiếu lệnh này, khi Zigbee đã chạy thì Wi-Fi quét thấy 0 mạng. Gọi lệnh này thì quét thấy lại 7–9 mạng, nhưng mỗi lần quét chậm khoảng gấp đôi (~10 s so với ~5 s).
 - Dữ liệu Zigbee nằm trong phân vùng `nvs`, **không** dùng `zb_storage`/`zb_fct` (core 4.0.0). **Đã sửa bảng phân vùng:** bỏ `nvs` 20 KB ở 0x9000, `zb_storage`, `zb_fct`; thêm `nvs,data,nvs,0xFD0000,0x20000` (128 KB). Khoảng trống 0x9000 để không dùng. Cả hai file `partitions.csv` đã cập nhật; số đo sau khi đổi ở mục "Sửa lần 1" trong báo cáo Task 1.
 
-**CHƯA đo (cần Wi-Fi thật, người dùng chạy `wifi_setup.py` rồi `measure.py --minutes 30`):**
-- Wi-Fi kết nối, DHCP, đồng bộ giờ NTP, HTTPS tới Open-Meteo (kiểm tra chứng chỉ bằng bộ CA của core, code đã biên dịch nhưng **chưa chạy lần nào**). Chưa có số heap lúc TLS, tỉ lệ thành công HTTPS, cũng chưa chạy đủ 30 phút.
-- Chưa thử: điện thoại kết nối BLE, ghép thiết bị Zigbee (chưa có board thứ hai), thử lâu hơn 10 phút.
-- Chưa chạy Step 5 đủ nên tiêu chí `min ≥ 40960` mới chắc cho phần không có TLS; phần TLS cần số đo thật.
+**CHƯA đo:** điện thoại kết nối BLE, ghép thiết bị Zigbee (chưa có board thứ hai), chạy lâu hơn 30 phút, giao diện thật 5 trang.
 
 **Sửa lần 1 (bảng phân vùng mới, đo lại 2 phút):** `nvs` 128 KB ở 0xFD0000 (không còn `zb_storage`/`zb_fct`, khoảng 0x9000 bỏ trống). Zigbee lập mạng bình thường (zb=1), NVS tổng 4032 ô, đã dùng 84 sau khi lập mạng 0 thiết bị. Trạng thái Zigbee (cùng PAN) và Preferences còn nguyên sau khởi động lại. Heap tối thiểu mới 130.764, khối liền nhỏ nhất 114.676, 0 reset. `measure.py` nay thêm tiêu chí zb==1, ble==1 và không có `evt:error`. HTTPS và 30 phút vẫn **chưa đo**.
+
+**Đo 30 phút với Wi-Fi thật (2026-12-03): ĐẠT.** LVGL 29 fps + BLE quảng bá + Zigbee coordinator + Wi-Fi, HTTPS Open-Meteo mỗi 30 s: 59/59 thành công (có kiểm tra chứng chỉ), trung vị 2,9 s, lâu nhất 5,9 s; `min` heap 76.884 (ngưỡng 40.960), khối liền nhỏ nhất 63.476, 0 reset, Wi-Fi không rớt sau khi nối. Không thấy heap giảm dần.
+
+**Còn nghi vấn Wi-Fi:** lần nhập đầu ở mạng WPA1/WPA2 báo thất bại (mã 0, rồi 36 = tự board ngắt) và ở mạng WPA2 thứ hai có 23 lần ngắt trước khi nối được; sau khởi động lại thì nối trong 10 s. Chưa biết do mật khẩu, do mạng hay do chia sóng với Zigbee. Chặng 3 phải ghi mã lý do thật, không báo lỗi sớm ở 25 s, và thử lại mạng WPA1/WPA2. Trước khi nạp firmware thật phải xóa namespace `spike` trong NVS (có mật khẩu dạng thường).
