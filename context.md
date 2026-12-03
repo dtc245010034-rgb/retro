@@ -118,20 +118,22 @@ Biên dịch thử bằng arduino-cli với **arduino-esp32 4.0.0**: `retro.ino`
 - LED màn nối thẳng GPIO 22 (người dùng bỏ điện trở vì sáng hơn). Chỉnh sáng đã xác nhận bằng mắt. Chưa đo dòng; nếu chân hỏng hoặc màn chập chờn thì nghĩ tới đây trước, thêm transistor.
 
 ## Thử sức chứa Wi-Fi + BLE + Zigbee + LVGL + HTTPS (Task 1, 2026-12-03)
-Code ở `firmware/spike_radio/` (sketch, `lv_conf.h`, `partitions.csv`, `build.sh`, `measure.py`, `wifi_setup.py`). Bảng phân vùng mới chép vào `firmware/retro/partitions.csv` (chưa dùng cho `retro.ino`). Board đang chạy `spike_radio`, **không phải** `retro`: bản `retro` gốc ở `~/retro-backup/desk-dock-0.1-20261203.bin`, vùng ffat cũ đã sao lưu ở `~/retro-backup/ffat-20261203.bin` (đúng 0x9F0000 byte).
+Code ở `firmware/spike_radio/` (sketch, `lv_conf.h`, `partitions.csv`, `build.sh`, `measure.py`, `wifi_setup.py`). Bảng phân vùng (đã sửa, xem dưới) chép vào `firmware/retro/partitions.csv` (chưa dùng cho `retro.ino`). Board đang chạy `spike_radio`, **không phải** `retro`: bản `retro` gốc ở `~/retro-backup/desk-dock-0.1-20261203.bin`, vùng ffat cũ đã sao lưu ở `~/retro-backup/ffat-20261203.bin` (đúng 0x9F0000 byte).
 
 **Đã đo (thật, trên board, bản không log):**
 - App 2.348.607 byte, 56% của phân vùng 4 MiB (đạt "dưới 4 MB"). RAM tĩnh 67.648 byte.
 - Chạy 10 phút với LVGL 29 fps (2 bộ đệm 160×16), BLE quảng bá "Retro" (host thấy tên), Zigbee coordinator đã lập mạng kênh 25, Wi-Fi STA quét liên tục (56 lần quét, 5–9 mạng thấy, 0 lỗi): heap trống 141.604–142.728, `min` 132.856, khối liền nhỏ nhất 116.724, 0 lần khởi động lại, 0 panic, Serial không im quá 12 s. Ngăn xếp tối thiểu còn: LVGL 4.572, loop 6.092, https 11.984 byte.
 - Heap theo giai đoạn (trống): lúc đầu 320.860; sau LVGL 302.244; sau Zigbee 245.840; sau Wi-Fi 193.044; sau BLE (NimBLE) và task HTTPS 132.884.
-- NVS 20 KB: 201/630 ô đã dùng sau khi Zigbee lập mạng 0 thiết bị.
+- NVS cũ 20 KB: 201/630 ô đã dùng sau khi Zigbee lập mạng 0 thiết bị (số này là của bảng phân vùng cũ, xem mục sửa bên dưới).
 
 **Phát hiện (core 4.0.0), ảnh hưởng thiết kế:**
 - Zigbee lập mạng **treo 30 s rồi lỗi** nếu BLE hoặc Wi-Fi đã khởi động trước. Chỉ chạy được khi Zigbee khởi động trước, rồi mới Wi-Fi và BLE (đã đo: Zigbee+BLE, Zigbee+Wi-Fi, cả ba).
 - Core không gọi `esp_coex_wifi_i154_enable()`. Thiếu lệnh này, khi Zigbee đã chạy thì Wi-Fi quét thấy 0 mạng. Gọi lệnh này thì quét thấy lại 7–9 mạng, nhưng mỗi lần quét chậm khoảng gấp đôi (~10 s so với ~5 s).
-- Dữ liệu Zigbee nằm trong phân vùng `nvs` (20 KB), **không** dùng `zb_storage`/`zb_fct` như bảng phân vùng trong kế hoạch. Hai phân vùng đó vô dụng với core này; nên cân nhắc nới `nvs` trước khi lưu 10 thiết bị.
+- Dữ liệu Zigbee nằm trong phân vùng `nvs`, **không** dùng `zb_storage`/`zb_fct` (core 4.0.0). **Đã sửa bảng phân vùng:** bỏ `nvs` 20 KB ở 0x9000, `zb_storage`, `zb_fct`; thêm `nvs,data,nvs,0xFD0000,0x20000` (128 KB). Khoảng trống 0x9000 để không dùng. Cả hai file `partitions.csv` đã cập nhật; số đo sau khi đổi ở mục "Sửa lần 1" trong báo cáo Task 1.
 
 **CHƯA đo (cần Wi-Fi thật, người dùng chạy `wifi_setup.py` rồi `measure.py --minutes 30`):**
 - Wi-Fi kết nối, DHCP, đồng bộ giờ NTP, HTTPS tới Open-Meteo (kiểm tra chứng chỉ bằng bộ CA của core, code đã biên dịch nhưng **chưa chạy lần nào**). Chưa có số heap lúc TLS, tỉ lệ thành công HTTPS, cũng chưa chạy đủ 30 phút.
 - Chưa thử: điện thoại kết nối BLE, ghép thiết bị Zigbee (chưa có board thứ hai), thử lâu hơn 10 phút.
 - Chưa chạy Step 5 đủ nên tiêu chí `min ≥ 40960` mới chắc cho phần không có TLS; phần TLS cần số đo thật.
+
+**Sửa lần 1 (bảng phân vùng mới, đo lại 2 phút):** `nvs` 128 KB ở 0xFD0000 (không còn `zb_storage`/`zb_fct`, khoảng 0x9000 bỏ trống). Zigbee lập mạng bình thường (zb=1), NVS tổng 4032 ô, đã dùng 84 sau khi lập mạng 0 thiết bị. Trạng thái Zigbee (cùng PAN) và Preferences còn nguyên sau khởi động lại. Heap tối thiểu mới 130.764, khối liền nhỏ nhất 114.676, 0 reset. `measure.py` nay thêm tiêu chí zb==1, ble==1 và không có `evt:error`. HTTPS và 30 phút vẫn **chưa đo**.

@@ -7,6 +7,7 @@ Nguong (task-1-brief):
   - min (heap thap nhat tu luc khoi dong) >= 40960
   - khong co khoi dong lai moi (dong 'rst:', 'hello' moi, hoac 'up' giam) sau khi bat dau do
   - HTTPS thanh cong >= 95%
+  - sau thoi gian cho moi dong heap co zb == 1 va ble == 1 (2 = loi khoi tao), va khong co evt:error nao tu board
 Ket qua:
   PASS          dat het, Wi-Fi da ket noi, du thoi gian, du so lan HTTPS
   FAIL          vi pham mot nguong, hoac board treo/mat cong
@@ -78,6 +79,8 @@ def main():
     https_events = []              # dong evt https
     stage_lines = []
     errors = []
+    zb_bad = []                    # (giay, gia tri zb) cua dong heap co zb != 1
+    ble_bad = []
     serial_lost = None
     buf = b""
     interrupted = False
@@ -160,6 +163,10 @@ def main():
                         mark_reset(ts, f"up {prev_up}->{up}")
                     prev_up = up
                     last = m
+                    if m.get("zb") != 1:
+                        zb_bad.append((round(ts - t0, 1), m.get("zb")))
+                    if m.get("ble") != 1:
+                        ble_bad.append((round(ts - t0, 1), m.get("ble")))
                     heaps.append((m.get("min"), m.get("heap"), m.get("block")))
                     if m.get("wifi") == "up":
                         wifi_up_ever = True
@@ -207,6 +214,19 @@ def main():
         crit["no_reset"] = ("PASS" if nrst == 0 else "FAIL", f"{nrst} khoi dong lai moi sau khi bat dau do (bo qua {reset_at_open} luc mo cong)")
         if nrst:
             reasons_fail.append(f"{nrst} reset")
+    if t0 is not None:
+        if zb_bad or ble_bad:
+            crit["radios"] = (
+                "FAIL",
+                f"sau thoi gian cho, zb != 1 o {len(zb_bad)} dong heap (dau tien {zb_bad[:1]}), "
+                f"ble != 1 o {len(ble_bad)} dong (dau tien {ble_bad[:1]}); 2 = loi khoi tao",
+            )
+            reasons_fail.append("Zigbee/BLE khong chay (zb/ble != 1)")
+        else:
+            crit["radios"] = ("PASS", "moi dong heap deu zb=1 va ble=1")
+    if errors:
+        crit["init_errors"] = ("FAIL", f"{len(errors)} su kien evt:error tu board: {errors[:3]}")
+        reasons_fail.append("board bao evt:error")
     if reset_at_open > 3:
         crit["boot_loop"] = ("FAIL", f"{reset_at_open} lan khoi dong lai truoc khi on dinh (boot loop?)")
         reasons_fail.append("boot loop")
@@ -281,6 +301,8 @@ def main():
         "https_attempts": attempts,
         "https_events_logged": len(https_events),
         "errors": errors,
+        "zb_bad": zb_bad[:5],
+        "ble_bad": ble_bad[:5],
         "non_json_lines": other_lines,
         "last_line": last,
         "stages": stage_lines,

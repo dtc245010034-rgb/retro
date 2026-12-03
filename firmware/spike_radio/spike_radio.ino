@@ -452,7 +452,7 @@ static void zbStart() {
 // ---------------------------------------------------------------- lenh Serial
 static void statusLine(const char *evt) {
   nvs_stats_t ns = {};
-  nvs_get_stats(nullptr, &ns);  // phan vung "nvs" 20 KB: Zigbee (core 4.0.0) va Preferences dung chung
+  nvs_get_stats(nullptr, &ns);  // phan vung "nvs" (128 KB o 0xFD0000): Zigbee (core 4.0.0) va Preferences dung chung
   emit("{\"evt\":\"nvs\",\"used\":%u,\"free\":%u,\"total\":%u}", (unsigned)ns.used_entries, (unsigned)ns.free_entries, (unsigned)ns.total_entries);
 #if SPIKE_WIFI
   emit("{\"evt\":\"%s\",\"wifi\":\"%s\",\"rssi\":%d,\"time\":%d,\"hok\":%u,\"hfail\":%u,\"cred\":%d}", evt, wifiName(),

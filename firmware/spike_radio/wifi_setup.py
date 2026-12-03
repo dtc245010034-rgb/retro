@@ -22,6 +22,10 @@ except ImportError:
     sys.exit("Can pyserial: pip install pyserial")
 
 
+# Loi ma board tra cho chinh lenh {"cmd":"wifi"} (khong gom loi khoi tao radio).
+WIFI_CMD_ERRORS = ("bad json", "line too long", "ssid/pass khong hop le")
+
+
 class Reader:
     """Doc cac dong JSON tu cong, giu bo dem giua cac lan goi."""
 
@@ -95,7 +99,11 @@ def main():
     result = None
     for msg in rd.lines(args.timeout):
         if msg.get("evt") == "error":
-            sys.exit("Board bao loi: " + str(msg.get("msg")))
+            if msg.get("msg") in WIFI_CMD_ERRORS:
+                sys.exit("Board tu choi lenh Wi-Fi: " + str(msg.get("msg")))
+            # loi khac (vd khoi tao BLE/Zigbee) khong thuoc lenh wifi: in ra roi tiep tuc cho
+            print("Board bao loi khac (bo qua, van cho ket qua Wi-Fi): " + str(msg.get("msg")), flush=True)
+            continue
         if msg.get("evt") == "wifi" and msg.get("state") in ("connected", "failed"):
             result = msg
             break

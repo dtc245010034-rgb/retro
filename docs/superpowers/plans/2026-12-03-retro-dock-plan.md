@@ -52,15 +52,13 @@ Spec gồm nhiều phần độc lập. File này viết **chi tiết chặng 0�
 
 **Interfaces:** Produces: `partitions.csv` và bảng số đo ghi vào `context.md`.
 
-- [ ] **Step 1:** Viết `partitions.csv`:
+- [ ] **Step 1:** Viết `partitions.csv` (đã sửa sau Task 1: `nvs` 128 KB đặt cuối, bỏ `zb_storage`/`zb_fct` vì core 4.0.0 lưu Zigbee trong `nvs`; khoảng trống 0x9000 để không dùng):
 ```
-nvs,data,nvs,0x9000,0x5000
 otadata,data,ota,0xe000,0x2000
 app0,app,ota_0,0x10000,0x400000
 app1,app,ota_1,0x410000,0x400000
 storage,data,littlefs,0x810000,0x7C0000
-zb_storage,data,fat,0xFD0000,0x4000
-zb_fct,data,fat,0xFD4000,0x1000
+nvs,data,nvs,0xFD0000,0x20000
 coredump,data,coredump,0xFF0000,0x10000
 ```
 - [ ] **Step 2:** Sao lưu cả vùng 10 MB `ffat` đang có trên board (`read-flash 0x610000 0x9F0000`), vì phân vùng mới sẽ ghi đè nó. Báo người dùng trước khi ghi.
