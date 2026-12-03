@@ -112,7 +112,7 @@ Biên dịch thử bằng arduino-cli với **arduino-esp32 4.0.0**: `retro.ino`
 8. **Kiểm tra trên board:** mã IC LDO của board C6, transistor của module buzzer (S8550 thì lúc nghỉ phải để mức HIGH).
 
 ## Làm tiếp từ đây (lưu tối 2026-12-03)
-Nhánh `retro-dock` (chưa push; `main` cũng đang trước origin 4 commit). Cách chạy: subagent Sonnet 5.5 làm từng task, một agent khác soát, Claude kiểm tra; commit sau mỗi việc; xem hạn 5 giờ và tuần trước mỗi task (không giao khi 5 giờ ≥ 75% hoặc tuần ≥ 85%). Sổ chi tiết trên máy này, không vào git: `.superpowers/sdd/2026-12-03-retro-dock-plan/progress.md`.
+Nhánh `retro-dock` (đã push tối 2026-12-03; `main` trên GitHub vẫn là bản cũ). Cách chạy: subagent Sonnet 5.5 làm từng task, một agent khác soát, Claude kiểm tra; commit sau mỗi việc; xem hạn 5 giờ và tuần trước mỗi task (không giao khi 5 giờ ≥ 75% hoặc tuần ≥ 85%). Sổ chi tiết trên máy này, không vào git: `.superpowers/sdd/2026-12-03-retro-dock-plan/progress.md`.
 
 | Task | Trạng thái |
 |---|---|
@@ -129,6 +129,16 @@ Nhánh `retro-dock` (chưa push; `main` cũng đang trước origin 4 commit). C
 3. Task 3, rồi Task 4.
 
 **Nhớ khi viết firmware thật:** bật Zigbee trước, rồi Wi-Fi, rồi BLE; gọi `esp_coex_wifi_i154_enable()`; xóa NVS namespace `spike`.
+
+### Sang máy khác (Windows)
+Bộ nhớ của Claude và thư mục `.superpowers/` không đi theo git, nên phiên mới đọc: file này, spec, kế hoạch, và `docs/superpowers/progress/2026-12-03-retro-dock-progress.md` (bản sao sổ tiến độ).
+- Lấy code: `git clone -b retro-dock https://github.com/dtc245010034-rgb/retro.git` (nhánh `main` trên GitHub là bản cũ).
+- Nạp board cần: driver CH343, Python 3 + `pyserial`, arduino-cli với core `esp32:esp32` 4.0.0, thư viện `lvgl` 9.6.0, Adafruit ST7735/GFX và các thư viện trong phần `#include`. Cổng là `COMx`, không phải `/dev/ttyACM0`. `build.sh` cần Git Bash và sửa đường dẫn arduino-cli. Chưa thử trên Windows.
+- Việc không cần board: sửa mockup, Task 3, Task 4 (test chạy trên máy, cần trình biên dịch C++).
+- App thông báo Windows (chặng 8) cần đúng máy Windows để thử.
+- Sao lưu board `~/retro-backup/` chỉ có trên máy Linux, không đưa lên git.
+- Cách làm việc người dùng chốt: trả lời tiếng Việt; subagent Sonnet 5.5 làm, Claude soát; commit sau mỗi việc; xem hạn 5 giờ và tuần trước mỗi task; push thì hỏi trước; không thêm dòng ghi công; không chạm mật khẩu Wi-Fi; ghét "AI slop".
+- Hai máy: `git pull` trước khi làm, push khi xong, đừng sửa song song.
 
 ## Hướng hiện tại (2026-12-03)
 - Bản thiết kế: `docs/superpowers/specs/2026-12-03-retro-dock-design.md`, **đã duyệt**. Kế hoạch: `docs/superpowers/plans/2026-12-03-retro-dock-plan.md`, **đã duyệt**. Bản này thay các mục cũ khi có mâu thuẫn.
