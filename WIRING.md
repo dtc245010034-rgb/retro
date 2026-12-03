@@ -13,7 +13,7 @@ Sơ đồ chân khớp với `firmware/retro/retro.ino`.
 | Tụ hóa **470 µF 10 V** | 1 | Loại 220 µF cũng được. Đường kính khoảng 8 mm |
 | Dây dupont cái–đực, cái–cái | khoảng 25 sợi | **Đỏ = 3V3, đen = GND**, các màu khác dùng cho tín hiệu |
 
-**Trước khi nối, bắt buộc làm:** nối tắt jumper **J1** trên PCB màn TFT, để màn nhận thẳng 3.3 V. Sau đó dán nhãn "3V3 ONLY" lên màn và không bao giờ cấp 5 V cho nó nữa.
+**Jumper J1 trên màn TFT: để hở, không cần hàn.** Màn đã chạy tốt với VCC = 3.3 V. Nếu sau này có nối J1 thì tuyệt đối không cấp 5 V cho màn.
 
 ---
 
@@ -24,7 +24,7 @@ ESP32 chỉ có ít chân 3V3, mà có 4 module cần lấy nguồn. Vì vậy t
 ```
                          BREADBOARD MINI
 ESP32 3V3 ──đỏ──►  ┌─────────────────────────────┐
-                   │ Hàng A (3V3): ● ● ● ● ● ●   │──► TFT VCC, TFT LED,
+                   │ Hàng A (3V3): ● ● ● ● ● ●   │──► TFT VCC,         
                    │                │            │    DHT11 VCC, Buzzer VCC
                    │             ┌──┴──┐         │
                    │             │ TỤ  │ 470µF   │
@@ -51,9 +51,9 @@ ESP32 5V  ──► ĐỂ TRỐNG, không nối gì
 ```
  ESP32-C6 (MUSE LAB)                              MODULE
  ───────────────────                              ──────
-                         ┌──────── TFT ST7735 1.8" (J1 đã nối) ────────┐
+                         ┌──────── TFT ST7735 1.8" (J1 để hở) ─────────┐
  3V3 (qua breadboard) ───┤ VCC                                         │
- 3V3 (qua breadboard) ───┤ LED                                         │
+ GPIO 22 ────────────────┤ LED                                         │
  GND (qua breadboard) ───┤ GND                                         │
  GPIO 18 ────────────────┤ CS                                          │
  GPIO 7  ────────────────┤ RESET                                       │
@@ -90,7 +90,7 @@ ESP32 5V  ──► ĐỂ TRỐNG, không nối gì
 - Nối thêm một đoạn dupont cái–cái ngay trên header của màn, từ SDA sang SD_MOSI và từ SCK sang SD_SCK.
 - Hoặc kéo cả hai dây về cùng một hàng trên breadboard rồi nối một dây duy nhất về ESP32.
 
-Nếu chưa dùng thẻ SD, chỉ cần nối **SD_CS → GPIO 5** (firmware giữ chân này ở mức HIGH để thẻ không chiếm bus). Ba chân SD còn lại để trống.
+**Dock này không dùng thẻ SD** (hàng chân SD chưa hàn): bỏ qua cả 4 dây SD.
 
 ---
 
@@ -98,7 +98,8 @@ Nếu chưa dùng thẻ SD, chỉ cần nối **SD_CS → GPIO 5** (firmware gi�
 
 | Module | Chân module | ESP32-C6 | Màu dây gợi ý |
 |---|---|---|---|
-| TFT | VCC, LED | 3V3 | đỏ |
+| TFT | VCC | 3V3 | đỏ |
+| TFT | LED (đèn nền) | GPIO 22 nối thẳng (đã thử, sáng tốt) | |
 | TFT | GND | GND | đen |
 | TFT | CS | GPIO 18 | vàng |
 | TFT | RESET | GPIO 7 | cam |
@@ -126,42 +127,3 @@ Nếu chưa dùng thẻ SD, chỉ cần nối **SD_CS → GPIO 5** (firmware gi�
 5. Sau 5 phút chạy, sờ thử tụ và IC ổn áp trên board ESP32: chỉ ấm nhẹ là ổn.
 
 **Tránh các chân sau:** GPIO 12/13 (USB), 16/17 (UART0), 8/9/15 (strapping), 24–30 (flash).
-
----
-
-## 6. (Tùy chọn) Thêm ESP32 thứ hai chỉ lo Zigbee
-
-ESP32-C6 chỉ có một bộ phát 2.4 GHz cho cả Wi-Fi, BLE và Zigbee, nên ba sóng phải chia lượt nhau dùng. Thêm một board thứ hai chuyên chạy Zigbee thì:
-- Zigbee luôn bật, không bị Wi-Fi tranh lượt, nên ghép thiết bị và nhận báo cửa mở ổn định hơn.
-- C6 chính được rảnh tay cho Wi-Fi, BLE, màn hình và phát GIF.
-- Hai board nói chuyện với nhau qua **UART**, chỉ cần 2 dây tín hiệu.
-
-**Nên dùng:** **ESP32-H2 SuperMini** (khoảng 22×18 mm, chỉ có Zigbee/Thread và BLE, rẻ, ít tốn điện). Một con ESP32-C6 thứ hai cũng dùng được, nhưng to và tốn điện hơn.
-
-### Nối dây (vẫn chỉ dùng 3.3 V)
-
-```
-ESP32-C6 (chính)                ESP32-H2 (Zigbee)
-────────────────                ─────────────────
-3V3 (breadboard) ─────đỏ─────►  3V3
-GND (breadboard) ─────đen────►  GND
-GPIO 1  (TX) ─────────────────►  RX  (GPIO 23 trên H2 SuperMini)
-GPIO 0  (RX) ◄─────────────────  TX  (GPIO 24 trên H2 SuperMini)
-GPIO 14 ──────────────────────►  EN / RST   (tùy chọn: để C6 khởi động lại H2 khi bị treo)
-```
-
-- **TX nối chéo sang RX, RX nối chéo sang TX.**
-- **Chỉ dùng một nguồn:** H2 lấy nguồn 3V3 từ breadboard. **Không cắm USB vào H2** khi đã nối dây 3V3, trừ lúc nạp code (khi đó rút dây 3V3 ra trước).
-- **Dòng điện:** H2 thêm khoảng 30–90 mA. Tổng dòng vẫn nằm trong khả năng của LDO trên board C6, nhưng vẫn nên kiểm tra mã IC LDO (mục 1).
-- **Chọn chân:** GPIO 0, 1 và 14 trên C6 đang rảnh, không đụng chân USB, strapping hay flash. Số chân TX/RX của H2 phụ thuộc board, nên **xem lại sơ đồ chân in trên board H2 bạn mua**.
-
-### Phân việc
-| Board | Làm gì |
-|---|---|
-| C6 chính | Wi-Fi, BLE, màn hình, nút, buzzer, USB nối app PC. Chuyển lệnh Zigbee sang H2 |
-| H2 | Coordinator Zigbee: lập mạng, ghép thiết bị, gửi lệnh bật/tắt, nhận báo trạng thái rồi gửi về C6 |
-
-Hai board gửi cho nhau các dòng JSON qua UART 115200, cùng kiểu lệnh app PC đang dùng. Ví dụ C6 gửi `{"cmd":"zb","id":0,"on":true}`, H2 trả về `{"evt":"zb","id":2,"open":true}` khi cửa mở.
-
-### Chỗ đặt trong hộp
-H2 SuperMini nhỏ, có thể dán băng keo 2 mặt lên tấm đáy, cạnh breadboard. Anten của H2 nên quay ra xa ESP32-C6 và xa dây nguồn để hai anten không che sóng nhau.

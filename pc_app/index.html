@@ -28,10 +28,6 @@ label{display:block;margin:8px 0 4px;font-size:12px;color:var(--dim)}
 .themes{display:flex;gap:10px}
 .th{flex:1;border-radius:12px;padding:10px;cursor:pointer;border:2px solid transparent;font-size:12px}
 .th.sel{border-color:var(--leaf)}.th i{display:block;height:5px;border-radius:3px;margin:4px 0}
-.dev{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px dashed #e6dfcb}
-.sw{width:40px;height:22px;border-radius:11px;background:#d6cfb9;position:relative;cursor:pointer}
-.sw:after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:.15s}
-.sw.on{background:var(--leaf)}.sw.on:after{left:21px}
 .drop{border:2px dashed var(--sand);border-radius:14px;padding:18px;text-align:center;color:var(--dim);cursor:pointer}
 .drop.hover{border-color:var(--leaf);background:#b5cfa022}
 .gifs{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;margin-top:14px}
@@ -72,10 +68,6 @@ label{display:block;margin:8px 0 4px;font-size:12px;color:var(--dim)}
     <select id="clkSel"><option value="corner" selected>Giờ nhỏ ở góc</option><option value="center">Giờ lớn ở giữa</option><option value="none">Chỉ GIF</option></select>
     <label>Vào chế độ chờ sau</label>
     <select id="idleSel"><option value="30">30 giây</option><option value="60" selected>1 phút</option><option value="300">5 phút</option><option value="0">Không bao giờ</option></select>
-  </section>
-
-  <section class="card"><h2>Thiết bị Zigbee</h2><div id="devs"></div>
-    <div class="row" style="margin-top:10px"><button class="ghost" id="btnPair">+ Ghép thiết bị mới</button></div>
   </section>
 
   <section class="card wide"><h2>Ảnh &amp; GIF màn hình chờ</h2>
@@ -132,7 +124,6 @@ async function imgTo160(blob,fill=false,ms=8000){const im=await createImageBitma
 const $=id=>document.getElementById(id);
 const THEMES=[{n:'Rêu đêm',bg:'#1f2a1c',a:'#B5CFA0',b:'#7FA66A',t:'#EDE6D3'},{n:'Kem sáng',bg:'#EDE6D3',a:'#4f7a3e',b:'#7FA66A',t:'#2f3a29'},{n:'Hoàng hôn',bg:'#2a1f1c',a:'#E8B07A',b:'#B5CFA0',t:'#F2E3CF'}];
 let port=null,writer=null,demo=false,theme=0;
-let devs=[{n:'Đèn bàn',on:true},{n:'Ổ cắm quạt',on:false},{n:'Cảm biến cửa',on:false,ro:true},{n:'Rèm',on:true}];
 const gifs=[];const FLASH=8*1024*1024;
 
 function log(dir,s){const l=$('log');l.textContent+=`${new Date().toTimeString().slice(0,8)} ${dir} ${s}\n`;l.scrollTop=1e9}
@@ -170,10 +161,6 @@ $('clkSel').onchange=e=>send({cmd:'idle_clock',mode:e.target.value});
 $('idleSel').onchange=e=>send({cmd:'idle',sec:+e.target.value});
 function drawThemes(){$('themes').innerHTML='';THEMES.forEach((t,i)=>{const d=document.createElement('div');d.className='th'+(i===theme?' sel':'');d.style.background=t.bg;d.style.color=t.t;
   d.innerHTML=`<b>${t.n}</b><i style="background:${t.a};width:50%"></i><i style="background:${t.b};width:75%"></i>`;d.onclick=()=>{theme=i;drawThemes();send({cmd:'theme',value:i})};$('themes').append(d)})}
-function drawDevs(){$('devs').innerHTML='';devs.forEach((d,i)=>{const r=document.createElement('div');r.className='dev';
-  r.innerHTML=`<span>${d.n}</span>`+(d.ro?`<span class="muted">${d.on?'MỞ':'ĐÓNG'}</span>`:`<div class="sw${d.on?' on':''}"></div>`);
-  if(!d.ro)r.querySelector('.sw').onclick=()=>{d.on=!d.on;drawDevs();send({cmd:'zb',id:i,on:d.on})};$('devs').append(r)})}
-$('btnPair').onclick=()=>send({cmd:'zb_permit',sec:60});
 
 // ---- GIF: giải mã, thu về 160x128, xem trước, ước tính dung lượng, nạp theo từng gói ----
 const drop=$('drop');drop.onclick=()=>$('fileIn').click();
@@ -211,5 +198,5 @@ $('btnUpload').onclick=async()=>{$('btnUpload').disabled=true;
     await send({cmd:g.isGif?'gif_end':'img_end',name:g.isGif?g.name:g.name.replace(/\.\w+$/,'.jpg')});g.sent=true;st.textContent='✓ Đã nạp vào Retro';st.style.color='var(--leaf)'}
   refreshUsage()};
 
-drawThemes();drawDevs();log('·','Mở bằng Chrome/Edge để dùng USB thật. Bấm "Chạy thử" để xem khi chưa có máy.');
+drawThemes();log('·','Mở bằng Chrome/Edge để dùng USB thật. Bấm "Chạy thử" để xem khi chưa có máy.');
 </script></body></html>

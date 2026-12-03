@@ -1,12 +1,11 @@
 # Retro (ESP32-C6): bối cảnh dự án
 
-Cập nhật: 2026-12-02. Repo: https://github.com/dtc245010034-rgb/retro
+Cập nhật: 2026-12-03. Repo: https://github.com/dtc245010034-rgb/retro
 
 ## Mục tiêu sản phẩm
 **Retro** là thiết bị để bàn hình TV cổ mini, chạy bằng ESP32-C6. Máy cắm USB liên tục, không có pin, không cần hàn: linh kiện nối bằng dây dupont và đặt vào hộp in 3D.
 - **Wi-Fi:** nhận thông báo từ các máy trong mạng, kêu báo.
 - **BLE:** kết nối điện thoại hoặc PC để đẩy nội dung lên màn và đổi giao diện.
-- **Zigbee:** làm coordinator (hub), điều khiển đèn, ổ cắm, cảm biến. Có thể chạy trên một ESP32-H2 riêng.
 - **App PC** (web, Web Serial qua USB): điều khiển máy, gửi thông báo, nạp ảnh/GIF cho màn hình chờ.
 - **Màn hình chờ:** phát ảnh/GIF do người dùng nạp, có hiện giờ.
 
@@ -14,59 +13,44 @@ Cập nhật: 2026-12-02. Repo: https://github.com/dtc245010034-rgb/retro
 | Đường dẫn | Nội dung |
 |---|---|
 | `firmware/retro/retro.ino` | Firmware C6 chính (bản 0.2) |
-| `firmware/retro_zigbee_h2/retro_zigbee_h2.ino` | Firmware H2: Zigbee coordinator + cầu UART |
-| `firmware/zigbee_led_light/zigbee_led_light.ino` | Đèn LED Zigbee giả lập, để test khi chưa có đèn thật |
 | `pc_app/index.html` | App PC (bản demo chạy được) |
 | `ui_demo/ui_demo.html` | Demo giao diện màn 160×128 kèm hộp và 3 nút |
-| `WIRING.md` | Sơ đồ nối dây, nguồn 3.3 V, tụ ổn áp, ESP32-H2 |
+| `WIRING.md` | Sơ đồ nối dây, nguồn 3.3 V, tụ ổn áp |
 | `case/` | Vỏ OpenSCAD (chỉ giữ v5, bản cũ xóa, xem git history), STL in trong `print_v5/` |
 
 ## Phần cứng (đã chốt)
 | Linh kiện | Ghi chú |
 |---|---|
 | ESP32-C6 N16, MUSE LAB, 2 cổng USB-C (CH343 + native) | Đo được 54×27 mm. Anten lồi khỏi mép PCB khoảng 7 mm |
-| TFT 1.8" ST7735 128×160, PCB đỏ V1.1, có khe SD | Khoảng 58×35 mm. **Phải nối tắt J1** để chạy thẳng 3.3 V |
+| TFT 1.8" ST7735 128×160, PCB đỏ V1.1, có khe SD | Khoảng 58×35 mm. J1 để hở, chạy tốt ở 3.3 V. Không dùng SD |
 | DHT11 module | 32×14 mm |
 | 3 nút 12×12×7.3 | Chân dẹt, cắm dupont dễ lỏng. Dùng 2 chân chéo nhau |
 | Buzzer **thụ động** dạng module | Phát bằng `tone()` ở 2.7 kHz |
 | Breadboard mini 170 lỗ + tụ hóa 470 µF 10 V | Làm điểm chia 3V3/GND. Tụ ổn áp khi Wi-Fi phát xung |
-| (Tùy chọn) ESP32-H2 SuperMini | Board riêng chỉ lo Zigbee, nối với C6 qua UART |
 
 ### Nguồn: **chỉ dùng 3.3 V**
 - USB 5 V đi vào LDO trên board C6, ra 3V3, rồi cấp cho tất cả module. Chân 5V để trống.
 - Dòng đỉnh khoảng 550 mA, tất cả đi qua LDO. **Cần đọc mã IC LDO** trên board để biết nó chịu được bao nhiêu.
-- Biện pháp bảo vệ bắt buộc: nối J1 trên TFT, chân 5V để trống. Nên có: tụ 470 µF, phân màu dây (đỏ 3V3, đen GND). Không dùng cầu chì PTC vì làm sụt áp đường 3.3 V.
+- Biện pháp bảo vệ bắt buộc: chân 5V để trống. Nên có: tụ 470 µF, phân màu dây (đỏ 3V3, đen GND). Không dùng cầu chì PTC vì làm sụt áp đường 3.3 V.
 
 ### Sơ đồ chân C6 (khớp với `retro.ino`)
-- SPI: SCK 21, MOSI 19, MISO 20. TFT: CS 18, DC 6, RST 7. SD_CS 5.
+- SPI: SCK 21, MOSI 19, MISO 20. TFT: CS 18, DC 6, RST 7. Đèn nền 22 (PWM, nối thẳng). SD không dùng.
 - Nút: 2, 3, 11 (trên / OK / dưới, vì nút xếp dọc trên vỏ), kéo xuống GND, dùng INPUT_PULLUP.
-- Buzzer: 4. DHT: 10. I2C để dành: 22, 23.
-- UART sang H2: C6 GPIO 1 (TX) nối H2 RX GPIO 23, C6 GPIO 0 (RX) nối H2 TX GPIO 24. GPIO 14 để reset H2 (tùy chọn).
+- Buzzer: 4. DHT: 10. 
+- Còn trống: 0, 1, 23. GPIO 14 không được đưa ra chân trên C6 dùng flash ngoài (N16).
 - Tránh: GPIO 12/13 (USB), 16/17 (UART0), 8/9/15 (strapping), 24–30 (flash).
 
 ## Firmware
-Biên dịch thử bằng arduino-cli với **arduino-esp32 4.0.0**: cả 3 sketch đều biên dịch được. **Chưa chạy thử trên phần cứng.**
+Biên dịch thử bằng arduino-cli với **arduino-esp32 4.0.0**: `retro.ino` biên dịch được. **Chưa chạy thử trên phần cứng.**
 - **`retro.ino` (C6, fw 0.2):**
   - Giao diện vẽ bằng Adafruit_ST7735, gồm 3 trang Home / Thông báo / Info.
   - Nhận lệnh JSON qua USB: `notify`, `page`, `brightness`, `beep`, `status`.
-  - Chuyển các lệnh `zb*`, `led`, `ping` sang H2 qua UART1 (115200). Sự kiện `{"evt":...}` từ H2 được chuyển nguyên về PC. Trang Info hiện sự kiện Zigbee gần nhất.
   - Đã sửa `beep()` sang `tone(PIN_BUZZER, 2700, ms)` cho buzzer thụ động.
-- **`retro_zigbee_h2.ino`:**
-  - Tools: Zigbee mode = **ZCZR**, Partition = **Zigbee ZCZR 4MB**, USB CDC On Boot = Enabled.
-  - Chạy coordinator trên kênh 25, dùng `ZigbeeSwitch` để điều khiển nhiều đèn đã bind.
-  - Lệnh: `ping`, `led`, `zb_permit`, `zb_list`, `zb`, `zb_toggle`, `zb_all`.
-  - Nhận lệnh qua cả UART lẫn Serial Monitor của chính H2, nên test được mà không cần C6.
-  - Mở cửa ghép 180 s mỗi lần khởi động, hoặc giữ nút BOOT 3 s. LED (GPIO 13) nhấp nháy khi đang chờ ghép.
-  - Với core 4.x phải gọi `Zigbee.role(ZIGBEE_COORDINATOR)` trước, rồi mới gọi `Zigbee.begin()`.
-- **`zigbee_led_light.ino`:**
-  - Tools: Zigbee mode = **ED**, Partition = **Zigbee 4MB**.
-  - Nạp vào một board C6/H2 thứ ba để làm bóng đèn Zigbee. Giữ BOOT 3 s để xóa mạng.
-- **Cách test H2:** bật H2, rồi bật board đèn. Gõ vào Serial Monitor của H2: `{"cmd":"zb_list"}`, sau đó `{"cmd":"zb_toggle","id":0}`.
 
 ## Giao diện màn hình (thiết kế trong `ui_demo`)
 - **Phong cách:** giống vỏ hộp, màu kem/rêu/lá, nền xanh rêu tối kiểu CRT, dây leo nhỏ ở mép trái, icon lá trên thanh tiêu đề.
 - **3 bộ màu:** Rêu đêm (mặc định), Kem sáng, Hoàng hôn. Đổi qua BLE, qua app, hoặc bấm OK ở trang Bluetooth.
-- **5 trang:** Trang chủ (nhiệt độ, độ ẩm, Wi-Fi, thông báo), Thông báo, Bluetooth, Zigbee hub, Thông tin. Điều hướng bằng ▲ / OK / ▼.
+- **4 trang:** Trang chủ (nhiệt độ, độ ẩm, Wi-Fi, thông báo), Thông báo, Bluetooth, Thông tin. Điều hướng bằng ▲ / OK / ▼.
 - **Màn hình chờ:**
   - Sau một khoảng thời gian không bấm nút thì vào chế độ chờ (app chỉnh được 30 s / 1 / 5 phút / tắt).
   - Chưa nạp gì thì hiện đồng hồ lá rơi. Đã nạp thì phát lần lượt ảnh và GIF.
@@ -76,12 +60,12 @@ Biên dịch thử bằng arduino-cli với **arduino-esp32 4.0.0**: cả 3 sket
 
 ## App PC (`pc_app/index.html`)
 - Chạy bằng Chrome/Edge (cần Web Serial). Có nút "Chạy thử không cần máy" để giả lập.
-- **Các phần:** Tổng quan, Gửi thông báo, Giao diện (bộ màu, độ sáng, cách hiện giờ, thời gian chờ), Thiết bị Zigbee, Ảnh & GIF, Nhật ký.
+- **Các phần:** Tổng quan, Gửi thông báo, Giao diện (bộ màu, độ sáng, cách hiện giờ, thời gian chờ), Ảnh & GIF, Nhật ký.
 - **Ảnh & GIF:**
   - Kéo thả GIF/PNG/JPG/WebP. App thu về 160×128, chọn Vừa khung hoặc Lấp đầy. Ảnh tĩnh chọn được thời gian hiện 5/8/15/30 s.
   - Có thanh dung lượng tính trên 8 MB flash. Có bộ giải mã GIF tự viết, không phụ thuộc `ImageDecoder`.
 - **Giao thức (JSON mỗi dòng):**
-  - Đã có trong firmware: `notify`, `page`, `beep`, `status`, `zb*`.
+  - Đã có trong firmware: `notify`, `page`, `beep`, `status`.
   - **Firmware chưa có:** `theme`, `bright`, `idle`, `idle_clock`, `gif_begin` / `gif_data` / `gif_end` / `gif_del` / `gif_opt`, `img_begin` / `img_data` / `img_end`.
   - Dung lượng hiện chỉ là ước tính. Khi làm thật, app cần nén lại GIF ở 160×128 (ví dụ bằng gifenc) và gửi base64 thật.
 
@@ -110,8 +94,8 @@ Biên dịch thử bằng arduino-cli với **arduino-esp32 4.0.0**: cả 3 sket
   - Xuất STL: `openscad -D 'part="body"' -o x.stl dock_v5.scad`
 
 ## Việc còn mở
-1. **Test phần cứng:** nạp 3 firmware, test cầu UART C6↔H2, test ghép đèn Zigbee.
-2. **Đưa giao diện mới vào `retro.ino`:** 5 trang, 3 bộ màu, font tiếng Việt (cân nhắc LVGL với buffer vẽ từng phần).
+1. **Test phần cứng:** nạp `retro.ino`, test từng module (nguồn, màn, nút, DHT11, buzzer).
+2. **Đưa giao diện mới vào `retro.ino`:** 4 trang, 3 bộ màu, font tiếng Việt (cân nhắc LVGL với buffer vẽ từng phần).
 3. **Firmware lưu và phát ảnh/GIF:**
    - Lưu vào LittleFS, dùng thư viện AnimatedGIF và TJpg_Decoder.
    - Ghép giờ vào từng dòng ảnh để màn không nháy.
@@ -120,9 +104,15 @@ Biên dịch thử bằng arduino-cli với **arduino-esp32 4.0.0**: cả 3 sket
 5. **Wi-Fi:** nhận thông báo từ các máy trong mạng.
 6. **App PC:** nén GIF thật, gửi base64 thật, đọc phản hồi `ok` / tiến độ từ máy.
 7. **Vỏ hộp:**
-   - Thêm chỗ cho breadboard mini 35×47 mm và ESP32-H2. Khoảng trống hiện còn khoảng 19 mm giữa ESP32 và buzzer, không đủ. **Đang chờ người dùng chọn:** nới vỏ thêm ~20 mm, hoặc dời buzzer và xếp lại.
+   - Thêm chỗ cho breadboard mini 35×47 mm. Khoảng trống hiện còn khoảng 19 mm giữa ESP32 và buzzer, không đủ. **Đang chờ người dùng chọn:** nới vỏ thêm ~20 mm, hoặc dời buzzer và xếp lại.
    - Ý tưởng thêm đã tìm tài liệu (chưa làm): vách chắn nhiệt giữa ESP32 và DHT11 + khe thoát khí (DHT11 dễ đo lệch ~5°C vì nóng lây; cân nhắc BME280), anten cách PCB màn khoảng 7 mm (nên chừa 5–8 mm, thử Wi-Fi/BLE trên bản in thật), hốc dán chân cao su, lỗ treo tường (keyhole), chỗ kẹp dây USB, ống dẫn sáng LED. PETG nở khi nóng nên chừa thêm 0.05–0.1 mm; lỗ vít tự ren ~85% đường kính danh nghĩa.
    - Đo bằng thước kẹp: `usb_z`, `tft_glass_t`, `tft_win_off`, `dht_s_x`.
    - Kiểm tra móc gài ở đầu USB và khe hở giữa PCB màn với vấu giữ ESP32.
    - In thử bằng PLA trước khi in PETG.
-8. **Kiểm tra trên board:** mã IC LDO của board C6, chân TX/RX và LED thật của H2 SuperMini đang dùng.
+8. **Kiểm tra trên board:** mã IC LDO của board C6, transistor của module buzzer (S8550 thì lúc nghỉ phải để mức HIGH).
+
+## Hướng hiện tại (2026-12-03)
+- Bản thiết kế: `docs/superpowers/specs/2026-12-03-retro-dock-design.md`, **đã duyệt**. Kế hoạch: `docs/superpowers/plans/2026-12-03-retro-dock-plan.md`, chờ duyệt. Bản này thay các mục cũ khi có mâu thuẫn.
+- Zigbee quay lại phạm vi: C6 tự làm coordinator, không cần H2. Code Zigbee cũ đã gỡ, còn trong git (commit a266deb).
+- Board đã đấu dây, đang chạy `retro` fw 0.3 (bản gốc lưu ở `~/retro-backup/`). DHT11 đọc tốt; người dùng xác nhận màn, 3 nút, buzzer ổn.
+- LED màn nối thẳng GPIO 22 (người dùng bỏ điện trở vì sáng hơn). Chỉnh sáng đã xác nhận bằng mắt. Chưa đo dòng; nếu chân hỏng hoặc màn chập chờn thì nghĩ tới đây trước, thêm transistor.

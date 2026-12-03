@@ -17,7 +17,7 @@
   .sim button{margin:3px 4px;padding:6px 12px;border-radius:8px;border:1px solid #b5cfa0;background:#fff;cursor:pointer}
 </style></head><body>
 <div class="dock">
-  <div class="sim"><button id="sNotif">Giả lập thông báo</button><button id="sZb">Giả lập Zigbee mở cửa</button><br><span style="font-size:12px">BLE:</span><button id="sBle">Điện thoại kết nối / ngắt</button><button id="sPush">Đẩy nội dung</button><button id="sTheme">Đổi giao diện</button><br><span style="font-size:12px">Chờ:</span><button id="sIdle">Vào chế độ chờ ngay</button><select id="clkSel" style="margin:0 4px"><option value="corner">Giờ ở góc</option><option value="center">Giờ ở giữa</option><option value="none">Chỉ GIF</option></select><label style="font-size:12px;margin-left:6px">Nạp GIF/ảnh <input type="file" id="gifIn" accept="image/*" multiple style="width:180px"></label></div>
+  <div class="sim"><button id="sNotif">Giả lập thông báo</button><br><span style="font-size:12px">BLE:</span><button id="sBle">Điện thoại kết nối / ngắt</button><button id="sPush">Đẩy nội dung</button><button id="sTheme">Đổi giao diện</button><br><span style="font-size:12px">Chờ:</span><button id="sIdle">Vào chế độ chờ ngay</button><select id="clkSel" style="margin:0 4px"><option value="corner">Giờ ở góc</option><option value="center">Giờ ở giữa</option><option value="none">Chỉ GIF</option></select><label style="font-size:12px;margin-left:6px">Nạp GIF/ảnh <input type="file" id="gifIn" accept="image/*" multiple style="width:180px"></label></div>
   <div class="bezel"><canvas id="c" width="160" height="128"></canvas></div>
   <div class="btns"><button data-b="0">▲</button><button data-b="1">OK</button><button data-b="2">▼</button></div>
   <div class="help">Bấm nút trên hộp, hoặc phím <kbd>↑</kbd> <kbd>Enter</kbd> <kbd>↓</kbd>. Canvas 160×128 đúng độ phân giải màn ST7735.</div>
@@ -89,9 +89,8 @@ function tick(){if(!idle&&Date.now()-lastInput>IDLE_MS){idle=true;fi=0;nextAt=0}
   if(idle){idleDraw();g.fillStyle='rgba(0,0,0,.08)';for(let y=0;y<128;y+=2)g.fillRect(0,y,160,1)}requestAnimationFrame(tick)}const C={...THEMES[0]};
 let ble={on:false,dev:'Điện thoại',rssi:-58,last:'—',msgs:0};
 const cv=document.getElementById('c'),g=cv.getContext('2d');g.imageSmoothingEnabled=false;
-const PAGES=['home','notify','ble','zigbee','info'];let page=0,sel=0,t0=Date.now(),unread=true,bright=3;
+const PAGES=['home','notify','ble','info'];let page=0,t0=Date.now(),unread=true,bright=3;
 let notif={app:'Discord',title:'Tin nhắn mới',body:'Nam: tối nay họp nhóm lúc 8h nhé!',time:'09:41'};
-let devs=[{n:'Đèn bàn',on:true,ic:'💡'},{n:'Ổ cắm quạt',on:false,ic:'🔌'},{n:'Cảm biến cửa',on:false,ic:'🚪',ro:true},{n:'Rèm',on:true,ic:'🪟'}];
 function txt(s,x,y,sz,col,al='left',w='600'){g.font=`${w} ${sz}px ui-monospace,monospace`;g.fillStyle=col;g.textAlign=al;g.textBaseline='top';g.fillText(s,x,y)}
 function fit(s,sz,w,wt='600'){g.font=`${wt} ${sz}px ui-monospace,monospace`;if(g.measureText(s).width<=w)return s;while(s.length&&g.measureText(s+'…').width>w)s=s.slice(0,-1);return s+'…'}
 function rr(x,y,w,h,r,col){g.fillStyle=col;g.beginPath();g.roundRect(x,y,w,h,r);g.fill()}
@@ -123,13 +122,6 @@ function notify(){
   g.font='500 8px ui-monospace,monospace';const words=notif.body.split(' ');let line='',y=62;
   for(const w of words){if(g.measureText(line+w).width>124){txt(line,20,y,8,C.sand,'left','500');y+=11;line=''}line+=w+' '}txt(line,20,y,8,C.sand,'left','500');
   txt('OK: đã đọc',146,106,7,C.dim,'right')}
-function zigbee(){
-  header('Zigbee hub');vine();
-  devs.forEach((d,i)=>{const y=21+i*24,on=d.on,act=i==sel;
-    rr(14,y,138,21,6,act?C.sel:C.panel);if(act){g.strokeStyle=C.moss;g.lineWidth=1;g.beginPath();g.roundRect(14.5,y+.5,137,20,6);g.stroke()}
-    txt(d.ic,19,y+5,10,C.cream);txt(fit(d.n,8,84),34,y+6,8,C.cream);
-    if(d.ro)txt(on?'MỞ':'ĐÓNG',146,y+6,8,on?C.warn:C.moss,'right','700');
-    else{rr(124,y+6,22,10,5,on?C.leaf:C.off);g.fillStyle=C.cream;g.beginPath();g.arc(on?141:129,y+11,3.5,0,7);g.fill()}})}
 function blePage(){
   header('Bluetooth');vine();
   rr(14,22,138,40,8,C.panel);
@@ -147,27 +139,24 @@ function blePage(){
 function applyTheme(i){theme=i;Object.assign(C,THEMES[i]);document.querySelector('.dock').style.setProperty('--x',i)}
 function info(){
   header('Thiết bị');vine();rr(14,22,138,96,8,C.panel);
-  [['Chip','ESP32-C6'],['Flash','16 MB'],['RAM trống','287 KB'],['Wi-Fi','Nha-tro-5G'],['Zigbee','kênh 25'],['IP','192.168.1.42']].forEach(([k,v],i)=>{txt(k,20,27+i*12,8,C.dim);txt(v,146,27+i*12,8,C.cream,'right')});
+  [['Chip','ESP32-C6'],['Flash','16 MB'],['RAM trống','287 KB'],['Wi-Fi','Nha-tro-5G'],['IP','192.168.1.42']].forEach(([k,v],i)=>{txt(k,20,27+i*12,8,C.dim);txt(v,146,27+i*12,8,C.cream,'right')});
   txt('Sáng',20,101,8,C.dim);for(let i=0;i<5;i++)rr(58+i*14,102,11,7,2,i<bright?C.moss:C.off);txt('OK',146,101,8,C.leaf,'right')}
-function draw(){if(idle)return;g.fillStyle=C.bg;g.fillRect(0,0,160,128);[home,notify,blePage,zigbee,info][page]();
+function draw(){if(idle)return;g.fillStyle=C.bg;g.fillRect(0,0,160,128);[home,notify,blePage,info][page]();
   // hiệu ứng CRT nhẹ: chỉ có trong demo, firmware không cần
   g.fillStyle='rgba(0,0,0,.08)';for(let y=0;y<128;y+=2)g.fillRect(0,y,160,1);
   cv.style.filter=`brightness(${.6+bright*.1})`}
 function press(b){lastInput=Date.now();if(idle){idle=false;return draw()}const p=PAGES[page];
-  if(p==='zigbee'){ if(b===1){const d=devs[sel];if(!d.ro)d.on=!d.on;return draw()}
-    if(b===0&&sel>0){sel--;return draw()} if(b===2&&sel<devs.length-1){sel++;return draw()} }
   if(b===1){if(p==='notify')unread=false;if(p==='info')bright=bright%5+1;if(p==='ble')applyTheme((theme+1)%THEMES.length);if(p==='home'&&unread)page=1}
   else page=(page+(b===2?1:PAGES.length-1))%PAGES.length;
-  if(PAGES[page]==='zigbee')sel=b===0?devs.length-1:0;draw()}
+  draw()}
 document.querySelectorAll('[data-b]').forEach(e=>e.onclick=()=>press(+e.dataset.b));
 addEventListener('keydown',e=>{const m={ArrowUp:0,Enter:1,ArrowDown:2}[e.key];if(m!==undefined){e.preventDefault();press(m)}});
 sNotif.onclick=()=>{notif={app:'Gmail',title:'Thư mới',body:'Thầy: nộp báo cáo đồ án trước thứ Sáu.',time:new Date().toTimeString().slice(0,5)};unread=true;page=1;draw()};
-sZb.onclick=()=>{devs[2].on=!devs[2].on;page=2;sel=2;draw()};
 sBle.onclick=()=>{ble.on=!ble.on;page=2;draw()};
 sPush.onclick=()=>{if(!ble.on){ble.on=true}ble.msgs++;notif={app:'Điện thoại',title:'Nội dung từ BLE',body:'Lịch hôm nay: 14h học Vi xử lý, 19h chạy bộ.',time:new Date().toTimeString().slice(0,5)};unread=true;page=1;draw()};
 sTheme.onclick=()=>{if(!ble.on)ble.on=true;ble.msgs++;applyTheme((theme+1)%THEMES.length);page=2;draw()};
 setInterval(draw,500);requestAnimationFrame(tick);
 sIdle.onclick=()=>{lastInput=0};clkSel.onchange=e=>{clockMode=e.target.value;lastInput=0};
 gifIn.onchange=async e=>{for(const f of e.target.files)await loadGif(f);gi=gifs.length-1;fi=0;lastInput=0};
-for(const b of [sNotif,sZb,sBle,sPush,sTheme])b.addEventListener('click',()=>{lastInput=Date.now();idle=false;draw()});draw();
+for(const b of [sNotif,sBle,sPush,sTheme])b.addEventListener('click',()=>{lastInput=Date.now();idle=false;draw()});draw();
 </script></body></html>

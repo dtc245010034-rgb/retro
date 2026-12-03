@@ -1,6 +1,4 @@
 // Retro - giai doan 1: man hinh + 3 nut + buzzer + DHT11 + giao tiep PC qua USB (JSON moi dong)
-// + cau UART sang board Zigbee ESP32-H2 (firmware/retro_zigbee_h2): lenh zb*/led/ping chuyen tiep sang H2,
-//   su kien {"evt":...} tu H2 chuyen nguyen ve PC.
 #include <Arduino.h>
 #include <SPI.h>
 #include <Adafruit_GFX.h>
@@ -9,13 +7,12 @@
 #include <ArduinoJson.h>
 
 // ---- Chan ----
-// SPI mac dinh cua ESP32-C6: SCK 21, MOSI 19, MISO 20, CS 18. LED man hinh noi thang 3V3.
+// SPI mac dinh cua ESP32-C6: SCK 21, MOSI 19, MISO 20, CS 18. LED man hinh: GPIO 22 noi thang (PWM).
 constexpr int PIN_SCK = 21, PIN_MOSI = 19, PIN_MISO = 20, PIN_TFT_CS = 18, PIN_TFT_DC = 6, PIN_TFT_RST = 7, PIN_SD_CS = 5;
 constexpr int PIN_BTN[3] = {2, 3, 11};   // trai / OK / phai, noi xuong GND
 constexpr int PIN_BUZZER = 4;            // qua transistor S8050
-constexpr int PIN_DHT = 10;   // 22/23 de danh cho I2C (AHT20 sau nay)
-constexpr int PIN_ZB_RX = 0, PIN_ZB_TX = 1;   // UART1 sang ESP32-H2 (xem WIRING.md muc 6)
-HardwareSerial ZbLink(1);
+constexpr int PIN_DHT = 10;   
+constexpr int PIN_BL = 22;    // den nen man hinh, PWM
 
 Adafruit_ST7735 tft(PIN_TFT_CS, PIN_TFT_DC, PIN_TFT_RST);
 DHT dht(PIN_DHT, DHT11);
@@ -27,11 +24,10 @@ float tempC = NAN, hum = NAN;
 String notifTitle = "Chua co", notifBody = "thong bao nao";
 bool notifUnread = false;
 uint8_t brightness = 200;
-String zbLast = "chua co H2";
 
 // Buzzer THU DONG: phai phat song vuong (tone), 2.7 kHz la tan so keu to nhat
 void beep(uint16_t ms) { if (ms) tone(PIN_BUZZER, 2700, ms); }
-void setBacklight(uint8_t v) { brightness = v; } // LED noi 3V3: chua chinh duoc do sang
+void setBacklight(int v) { brightness = constrain(v, 5, 255); ledcWrite(PIN_BL, brightness); }
 
 void sendStatus() {
   JsonDocument d;
@@ -71,8 +67,8 @@ void draw() {
     case PAGE_INFO:
       drawHeader("THONG TIN");
       tft.setTextSize(1); tft.setTextColor(ST77XX_WHITE); tft.setCursor(4, 24);
-      tft.printf("Chip: %s\nFlash: %lu MB\nRAM trong: %lu KB\nDo sang: %u\nZigbee: %s\n\nOK: doi do sang",
-                 ESP.getChipModel(), ESP.getFlashChipSize() >> 20, ESP.getFreeHeap() >> 10, brightness, zbLast.c_str());
+      tft.printf("Chip: %s\nFlash: %lu MB\nRAM trong: %lu KB\nDo sang: %u\n\nOK: doi do sang",
+                 ESP.getChipModel(), ESP.getFlashChipSize() >> 20, ESP.getFreeHeap() >> 10, brightness);
       break;
   }
 }
@@ -85,13 +81,9 @@ void handleCommand(const String &line) {
     notifTitle = d["title"] | "Thong bao"; notifBody = d["body"] | "";
     notifUnread = true; page = PAGE_NOTIFY; beep(d["beep"] | 150); dirty = true;
   } else if (!strcmp(cmd, "page")) { page = constrain((int)(d["value"] | 0), 0, PAGE_COUNT - 1); dirty = true; }
-  else if (!strcmp(cmd, "brightness")) { setBacklight(d["value"] | 200); dirty = true; }
+  else if (!strcmp(cmd, "brightness") || !strcmp(cmd, "bright")) { setBacklight(d["value"] | 200); dirty = true; }
   else if (!strcmp(cmd, "beep")) beep(d["ms"] | 100);
   else if (!strcmp(cmd, "status")) { /* chi tra ve status */ }
-  else if (!strncmp(cmd, "zb", 2) || !strcmp(cmd, "led") || !strcmp(cmd, "ping")) {
-    ZbLink.println(line);   // chuyen nguyen lenh sang H2, H2 tu tra loi
-    return;
-  }
   else { Serial.println("{\"type\":\"error\",\"msg\":\"unknown cmd\"}"); return; }
   sendStatus();
 }
@@ -104,10 +96,11 @@ void setup() {
   SPI.begin(PIN_SCK, PIN_MISO, PIN_MOSI);
   tft.initR(INITR_BLACKTAB);   // neu mau/le bi lech thi thu INITR_GREENTAB
   tft.setRotation(1);          // ngang 160x128
+  if (!ledcAttach(PIN_BL, 5000, 8)) Serial.println("{\"type\":\"error\",\"msg\":\"backlight pwm\"}");
+  setBacklight(brightness);
   dht.begin();
-  ZbLink.begin(115200, SERIAL_8N1, PIN_ZB_RX, PIN_ZB_TX);
   beep(80);
-  Serial.println("{\"type\":\"hello\",\"device\":\"retro\",\"fw\":\"0.2\"}");
+  Serial.println("{\"type\":\"hello\",\"device\":\"retro\",\"fw\":\"0.3\"}");
 }
 
 void loop() {
@@ -116,21 +109,6 @@ void loop() {
     char c = Serial.read();
     if (c == '\n') { rx.trim(); if (rx.length()) handleCommand(rx); rx = ""; }
     else if (rx.length() < 512) rx += c;
-  }
-
-  // Su kien tu H2: chuyen ve PC, ghi lai su kien cuoi de hien o trang THONG TIN
-  static String zrx;
-  while (ZbLink.available()) {
-    char c = ZbLink.read();
-    if (c == '\n') {
-      zrx.trim();
-      if (zrx.length()) {
-        Serial.println(zrx);
-        JsonDocument z;
-        if (!deserializeJson(z, zrx)) { zbLast = String(z["evt"] | "?"); if (page == PAGE_INFO) dirty = true; }
-      }
-      zrx = "";
-    } else if (zrx.length() < 512) zrx += c;
   }
 
   // Nut bam: chong doi 30 ms, bat suon nhan
