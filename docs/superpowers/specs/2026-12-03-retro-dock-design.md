@@ -79,6 +79,7 @@ Một chương trình Python chạy nền giữ cổng USB, tự kết nối l�
 **Các màn:**
 - **Tổng quan:** hình dock xem trước trực tiếp, nhiệt độ phòng, thời tiết, trạng thái kết nối.
 - **Thông báo:** danh sách app đã từng gửi, công tắc cho từng app, chọn kêu hay im, ô gửi thử. Mặc định **tắt hết**, người dùng tự chọn. Nội dung không lưu ra đĩa.
+  - Thêm app trước khi nó gửi: chọn từ danh sách app đã cài hoặc nhập tên; app mới gửi lần đầu cũng tự hiện, mặc định tắt.
 - **Thời tiết:** tìm và chọn khu vực.
 - **Màn chờ:** kéo thả ảnh/GIF, cắt khung, xem trước đúng 160×128, sắp thứ tự, dung lượng còn lại thật.
 - **Thiết bị:** ghép ESP32 Zigbee, đặt tên, bật/tắt, gỡ.

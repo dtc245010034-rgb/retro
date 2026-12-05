@@ -121,6 +121,11 @@ select{appearance:none;background:rgba(255,255,255,.58) url("data:image/svg+xml,
 /* thông báo */
 .apps li{padding:12px 6px;margin:0 -6px;border-radius:var(--r2)}
 .apps li:hover{background:rgba(255,255,255,.26)}
+.addp{background:rgba(255,255,255,.4);border-radius:var(--r2);padding:16px 18px 14px;margin:0 0 14px}
+.inst{list-style:none;margin:10px 0 0;padding:0;max-height:210px;overflow:auto;scrollbar-width:thin}
+.inst li{display:flex;align-items:center;gap:12px;padding:6px 0}
+.inst b{font-weight:600}
+.av{width:30px;height:30px;border-radius:var(--r3);background:rgba(31,42,28,.12);display:grid;place-items:center;font:700 14px/1 BVP;color:var(--ink2);flex:none}
 .apps b{font-weight:600;display:block;line-height:1.35}
 .apps .sub{font-size:13px;color:var(--muted);line-height:1.4}
 /* thời tiết */
@@ -228,7 +233,17 @@ input[type=color]{width:44px;height:30px;padding:0;border:1.5px solid rgba(31,42
    <div class="head"><h1 id="h-tb">Thông báo</h1></div>
    <div class="cols">
     <div class="pane pad">
-     <p class="small muted" style="margin-bottom:8px">Mặc định tắt hết, bạn tự bật. <span id="tb-count"></span></p>
+     <div class="row sp wrap" style="margin-bottom:4px"><h2 style="margin:0">App đã từng gửi thông báo</h2><button class="lnk" id="tb-add" type="button" aria-expanded="false" aria-controls="tb-addp">Thêm app…</button></div>
+     <p class="small muted" style="margin-bottom:10px">Mặc định tắt hết, bạn tự bật. App mới gửi thông báo lần đầu cũng tự hiện ở đây. <span id="tb-count" style="white-space:nowrap"></span></p>
+     <div class="addp" id="tb-addp" hidden>
+      <label class="f" for="tb-q">Chọn từ app đã cài</label>
+      <input type="search" id="tb-q" placeholder="Tìm app" autocomplete="off">
+      <ul class="inst" id="tb-inst"></ul>
+      <p class="small muted" style="margin-top:8px">Linux đọc danh sách app từ menu ứng dụng, Windows từ menu Start.</p>
+      <label class="f" for="tb-name" style="margin-top:16px">Không thấy app? Nhập tên đúng như app gửi:</label>
+      <div class="row"><input type="text" id="tb-name" class="grow" maxlength="40" autocomplete="off" placeholder="Tên app"><button class="btn" id="tb-name-go" type="button">Thêm</button></div>
+      <p class="toast" id="tb-msg" role="status"></p>
+     </div>
      <ul class="list apps rule" id="tb-apps"></ul>
     </div>
     <div class="pane pad">
@@ -375,6 +390,7 @@ const DATA={
   {n:'Trình duyệt',on:false,sound:false,last:'Hôm qua',cnt:7},
   {n:'Cập nhật hệ thống',on:false,sound:false,last:'3 ngày trước',cnt:1},
   {n:'Ứng dụng học tập trực tuyến của trường',on:false,sound:true,last:'4 ngày trước',cnt:2}],
+ installed:['Firefox','Thunderbird','Telegram','Zalo','Slack','Spotify','VLC','LibreOffice Writer','Steam','Signal','Microsoft Teams','Zoom','Trình đọc sách'],
  places:[
   {n:'Đà Lạt',r:'Lâm Đồng, Việt Nam',lat:'11,94',lon:'108,44',tz:'UTC+7'},
   {n:'Đà Nẵng',r:'Đà Nẵng, Việt Nam',lat:'16,07',lon:'108,22',tz:'UTC+7'},
@@ -429,14 +445,29 @@ addEventListener('hashchange',show);
  $('#ov-log').innerHTML=DATA.log.map(([t,x])=>`<li><time class="mono">${t}</time><span class="brk">${esc(x)}</span></li>`).join('')}
 
 // ---- 2. thông báo ----
-function renderApps(){const a=DATA.apps;$('#tb-count').textContent=`${a.filter(x=>x.on).length} trên ${a.length} app đang bật.`;
+function renderApps(){const a=DATA.apps;$('#tb-count').textContent=`${a.filter(x=>x.on).length} trên ${a.length} app đang bật.`;renderInst();
  $('#tb-apps').innerHTML=a.map((x,i)=>`<li>
-  <div class="grow"><b class="brk">${esc(x.n)}</b><span class="sub">${x.cnt} thông báo, lần cuối ${esc(x.last)}</span></div>
+  <div class="grow"><b class="brk">${esc(x.n)}</b><span class="sub">${x.cnt?`${x.cnt} thông báo, lần cuối ${esc(x.last)}`:'chưa gửi thông báo nào'}</span></div>
   <div class="tog ${x.on?'':'sd'}" role="group" aria-label="Âm báo của ${esc(x.n)}" data-i="${i}"><button aria-pressed="${x.sound}" data-s="1">Kêu</button><button aria-pressed="${!x.sound}" data-s="0">Im</button></div>
-  <label class="sw"><input type="checkbox" ${x.on?'checked':''} data-i="${i}" aria-label="Gửi thông báo của ${esc(x.n)} lên dock"><span></span></label></li>`).join('')}
+  <label class="sw"><input type="checkbox" ${x.on?'checked':''} data-i="${i}" aria-label="Gửi thông báo của ${esc(x.n)} lên dock"><span></span></label>
+  <button class="lnk dim" data-rm="${i}" aria-label="Bỏ ${esc(x.n)} khỏi danh sách">Bỏ</button></li>`).join('')}
+const nfc=t=>String(t).normalize('NFC').replace(/[\u0000-\u001f\u007f]/g,'').replace(/\s+/g,' ').trim().slice(0,40);
+const hasApp=n=>DATA.apps.some(x=>x.n.toLowerCase()===n.toLowerCase());
+function renderInst(){const q=nfc($('#tb-q').value).toLowerCase(),L=DATA.installed.filter(n=>!hasApp(n)&&n.toLowerCase().includes(q));
+ $('#tb-inst').innerHTML=L.length?L.map(n=>`<li><span class="av" aria-hidden="true">${esc(n[0])}</span><b class="grow brk">${esc(n)}</b><button class="lnk" data-add="${esc(n)}" aria-label="Thêm ${esc(n)}">Thêm</button></li>`).join(''):`<li class="small muted">${q?'Không có app nào khớp.':'Mọi app đã cài đều đã có trong danh sách.'}</li>`}
+function addApp(raw){const n=nfc(raw),m=$('#tb-msg');m.classList.add('on');
+ if(!n){m.textContent='Nhập tên app trước.';return false}
+ if(hasApp(n)){m.textContent=`${n} đã có trong danh sách.`;return false}
+ DATA.apps.unshift({n:n,on:true,sound:true,last:'',cnt:0});m.textContent=`Đã thêm ${n}, đang bật, kêu.`;renderApps();return true}
 renderApps();
+$('#tb-add').onclick=()=>{const o=$('#tb-addp').hidden;$('#tb-addp').hidden=!o;$('#tb-add').setAttribute('aria-expanded',o);$('#tb-add').textContent=o?'Đóng':'Thêm app…';$('#tb-msg').classList.remove('on');if(o)$('#tb-q').focus()};
+$('#tb-q').addEventListener('input',renderInst);
+$('#tb-inst').addEventListener('click',e=>{const b=e.target.closest('button[data-add]');if(b)addApp(b.dataset.add)});
+$('#tb-name-go').onclick=()=>{if(addApp($('#tb-name').value))$('#tb-name').value=''};
+$('#tb-name').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('#tb-name-go').click()}});
 $('#tb-apps').addEventListener('change',e=>{if(e.target.matches('input')){DATA.apps[+e.target.dataset.i].on=e.target.checked;renderApps()}});
-$('#tb-apps').addEventListener('click',e=>{const b=e.target.closest('.tog button');if(b){DATA.apps[+b.parentNode.dataset.i].sound=b.dataset.s==='1';renderApps()}});
+$('#tb-apps').addEventListener('click',e=>{const b=e.target.closest('.tog button');if(b){DATA.apps[+b.parentNode.dataset.i].sound=b.dataset.s==='1';renderApps()}
+ const r=e.target.closest('button[data-rm]');if(r){DATA.apps.splice(+r.dataset.rm,1);renderApps()}});
 $('#t-send').onclick=()=>{$('#t-ok').classList.add('on')};
 
 // ---- 3. thời tiết ----

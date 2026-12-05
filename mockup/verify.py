@@ -301,6 +301,7 @@ APP_CHECK_JS = r"""(()=>{
  const rects=[],walker=document.createTreeWalker(page,NodeFilter.SHOW_TEXT);let n;
  while(n=walker.nextNode()){if(!n.textContent.trim())continue;const el=n.parentElement;if(hid(el))continue;
   const r=document.createRange();r.selectNodeContents(n);const rs=[...r.getClientRects()].filter(q=>q.width>0.5&&q.height>0.5);if(!rs.length)continue;
+  const sc=el.closest('.inst');if(sc){const R=sc.getBoundingClientRect(),q=r.getBoundingClientRect();if(q.top<R.top-1||q.bottom>R.bottom+1)continue}
   const ell=el.closest('.ell');
   if(ell&&ell.scrollWidth>ell.clientWidth+.5){out.trunc.push(n.textContent.trim().slice(0,50));continue}
   const b=r.getBoundingClientRect();
@@ -314,7 +315,7 @@ APP_CHECK_JS = r"""(()=>{
   if(w>1&&h>3)out.overlap.push(rects[i].t+' / '+rects[j].t)}
  for(const e of page.querySelectorAll('*')){if(hid(e))continue;const cs=getComputedStyle(e);
   if(e.matches('input:not([type=checkbox]):not([type=range]),select,textarea')){ if(e.scrollWidth>e.clientWidth+1&&!e.matches('textarea'))out.fields.push((e.id||e.name||e.tagName)+' chữ dài hơn ô')}
-  if(/(hidden|clip)/.test(cs.overflowX+cs.overflowY)&&!e.matches('.ell,.bar,.bar i,.lcd,.thumb,.sw,.pane,html,body')&&(e.scrollWidth>e.clientWidth+1||e.scrollHeight>e.clientHeight+1))out.clipped.push((e.className||e.tagName)+' '+e.scrollWidth+'x'+e.scrollHeight+' trong '+e.clientWidth+'x'+e.clientHeight)}
+  if(/(hidden|clip)/.test(cs.overflowX+cs.overflowY)&&!e.matches('.ell,.bar,.bar i,.lcd,.thumb,.sw,.pane,.inst,html,body')&&(e.scrollWidth>e.clientWidth+1||e.scrollHeight>e.clientHeight+1))out.clipped.push((e.className||e.tagName)+' '+e.scrollWidth+'x'+e.scrollHeight+' trong '+e.clientWidth+'x'+e.clientHeight)}
  return out})()"""
 
 
@@ -465,8 +466,10 @@ def app_check():
         c.size(1280, 800)
         for pg, js in (('thiet-bi', "document.getElementById('dv-pairbtn').click()"),
                        ('cai-dat', "document.querySelector('#wf-list button[data-i=\"1\"]').click()"),
-                       ('thong-bao', "document.getElementById('t-send').click()")):
-            c.goto(APP + '#' + pg, wait=.7); c.js(js); time.sleep(.2); n += 1
+                       ('thong-bao', "document.getElementById('t-send').click()"),
+                       ('thong-bao', "document.getElementById('tb-add').click()"),
+                       ('thong-bao', "document.getElementById('tb-add').click();document.querySelector('#tb-inst button[data-add=Firefox]').click();document.getElementById('tb-name').value='Trình ghi chú rất dài của một nhóm học tập';document.getElementById('tb-name-go').click()")):
+            c.goto('about:blank', wait=.1); c.goto(APP + '#' + pg, wait=.7); c.js(js); time.sleep(.2); n += 1
             r = c.js(APP_CHECK_JS)
             for k in ('hscroll', 'clipped', 'overlap', 'outside', 'fields'):
                 for m in r[k]: bad += 1; print('LỖI [%s, trạng thái mở] %s: %s' % (pg, k, m))
@@ -486,6 +489,18 @@ def app_check():
         ok = c.js("DATA.apps[2].on") == (not on0); print('  %s công tắc app bật/tắt' % ('ok  ' if ok else 'LỖI')); bad += (not ok)
         c.js("document.querySelector('#nav a[data-p=\"cai-dat\"]').click()"); time.sleep(.2)
         ok = c.js("document.querySelector('.page.on').id") == 'p-cai-dat'; print('  %s thanh bên chuyển màn' % ('ok  ' if ok else 'LỖI')); bad += (not ok)
+        # thêm app trước khi nó gửi thông báo
+        c.goto('about:blank', wait=.1); c.goto(APP + '#thong-bao', wait=.6)
+        r = c.js("""(()=>{const q=s=>document.querySelector(s),n0=DATA.apps.length;q('#tb-add').click();
+         q('#tb-inst button[data-add=Firefox]').click();const a=DATA.apps[0];
+         const r1=a.n==='Firefox'&&a.on&&a.sound&&a.cnt===0&&document.querySelector('#tb-apps li .sub').textContent==='chưa gửi thông báo nào'&&!q('#tb-inst button[data-add=Firefox]');
+         q('#tb-name').value='firefox';q('#tb-name-go').click();const r2=DATA.apps.length===n0+1;
+         q('#tb-name').value='  Ghi   chú  ';q('#tb-name-go').click();const r3=DATA.apps[0].n==='Ghi chú'&&DATA.apps.length===n0+2;
+         q('#tb-q').value='zoo';q('#tb-q').dispatchEvent(new Event('input'));const r4=document.querySelectorAll('#tb-inst button[data-add]').length===1;
+         q('#tb-apps button[data-rm=\"0\"]').click();const r5=DATA.apps.length===n0+1&&DATA.apps[0].n==='Firefox';
+         return [r1,r2,r3,r4,r5]})()""")
+        for nm, ok in zip(('thêm từ danh sách app đã cài (bật, kêu, chưa gửi gì)', 'không thêm trùng', 'thêm tay, gọn khoảng trắng', 'tìm trong danh sách app đã cài', 'bỏ app khỏi danh sách'), r):
+            print('  %s %s' % ('ok  ' if ok else 'LỖI', nm)); bad += (not ok)
         print('JS lỗi:', c.errors or 'không'); bad += len(c.errors)
         bad += app_bg_check(c)
         print('Tương phản chữ (WCAG AA, đo trên điểm ảnh đã vẽ): %d dòng chữ ở %d lượt màn, thấp nhất %.2f (cần >= %.1f, chữ lớn >= %.1f)' % (sum(k for _, k in cstat), len(cstat), min(lo for lo, _ in cstat), CONTRAST_MIN, CONTRAST_MIN_LARGE))
@@ -515,6 +530,9 @@ def app_shots(out):
         for name, pg, js in (('ghep-zigbee', 'thiet-bi', "document.getElementById('dv-pairbtn').click()"),
                              ('wifi-mat-khau', 'cai-dat', "document.querySelector('#wf-list button[data-i=\"1\"]').click()")):
             c.goto(APP + '#' + pg, wait=.8); c.js(js); time.sleep(.4); c.shot('%s/state-%s.png' % (out, name))
+        for name, js in (('them-app', "document.getElementById('tb-add').click()"),
+                         ('them-app-da-them', "document.getElementById('tb-add').click();document.querySelector('#tb-inst button[data-add=Firefox]').click();document.getElementById('tb-name').value='Ghi chú nhanh';document.getElementById('tb-name-go').click();document.getElementById('tb-add').click()")):
+            c.goto('about:blank', wait=.1); c.goto(APP + '#thong-bao', wait=.8); c.js(js); time.sleep(.4); c.shot('%s/state-%s.png' % (out, name))
         # phần Ảnh nền và mỗi nền có sẵn (nhớ xóa localStorage để không dính sang ảnh khác)
         for name, pg, js in (('anh-nen', 'cai-dat', "document.getElementById('main').scrollTop=document.getElementById('bg-pane').offsetTop-24"),
                              ('bg-nui-ho', 'tong-quan', "RetroBg.set({k:'img',i:1})"),
@@ -595,6 +613,7 @@ def sheets(src, out):
     app = src.replace('/dock', '/app')
     shots = [('%s/1280-%s.png' % (app, pg), APP_NAMES[pg]) for pg in APP_PAGES]
     shots += [('%s/state-ghep-zigbee.png' % app, 'Thiết bị: đang ghép Zigbee'), ('%s/state-wifi-mat-khau.png' % app, 'Cài đặt: chọn mạng Wi-Fi, nhập mật khẩu'),
+              ('%s/state-them-app.png' % app, 'Thông báo: Thêm app, chọn từ app đã cài hoặc nhập tên'), ('%s/state-them-app-da-them.png' % app, 'Thông báo: sau khi thêm Firefox và Ghi chú nhanh'),
               ('%s/state-anh-nen.png' % app, 'Cài đặt: Ảnh nền (nền Rừng sương)'), ('%s/state-bg-cai-dat-nui-ho.png' % app, 'Cài đặt: Ảnh nền, đã chọn Núi và hồ'),
               ('%s/state-bg-nui-ho.png' % app, 'Tổng quan trên nền Núi và hồ'), ('%s/state-bg-suon-nui.png' % app, 'Màn chờ trên nền Sườn núi'),
               ('%s/state-bg-mau-tron.png' % app, 'Thông báo trên màu trơn')]
