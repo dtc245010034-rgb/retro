@@ -3,8 +3,8 @@
 
   python3 -I mockup/verify.py dock-check           chữ không tràn ô, không ra ngoài 160x128, không đè nhau, nút bấm
   python3 -I mockup/verify.py dock-shots  OUT      chụp mọi trang dock x 3 bộ màu
-  python3 -I mockup/verify.py app-check            app.html: không tràn ngang, không chữ bị cắt
-  python3 -I mockup/verify.py app-shots   OUT      chụp 6 màn app ở 1280x800 và 1600x900
+  python3 -I mockup/verify.py app-check            app.html: không tràn ngang, không chữ bị cắt, tương phản chữ >= AA trên điểm ảnh đã vẽ
+  python3 -I mockup/verify.py app-shots   OUT      chụp 6 màn app ở 1280x800, 1600x900, 1024x700
   python3 -I mockup/verify.py text-check          chữ Việt: dạng NFC, đủ glyph Be Vietnam Pro, không emoji
   python3 -I mockup/verify.py sheets      OUT      ghép dock-sheet.png và app-sheet.png (OUT có dock/ và app/ do dock-shots, app-shots tạo)
 """
@@ -292,12 +292,12 @@ def dock_shots(out):
 APP_PAGES = ['tong-quan', 'thong-bao', 'thoi-tiet', 'man-cho', 'thiet-bi', 'cai-dat']
 APP_NAMES = {'tong-quan': 'Tổng quan', 'thong-bao': 'Thông báo', 'thoi-tiet': 'Thời tiết', 'man-cho': 'Màn chờ', 'thiet-bi': 'Thiết bị', 'cai-dat': 'Cài đặt'}
 APP_CHECK_JS = r"""(()=>{
- const main=document.getElementById('main'),page=document.querySelector('.page.on');
+ const main=document.getElementById('main'),page=document.querySelector('.page.on');const side=document.querySelector('aside');
  const out={hscroll:[],clipped:[],overlap:[],outside:[],trunc:[],fields:[]};
  if(document.documentElement.scrollWidth>innerWidth+1)out.hscroll.push('trang '+document.documentElement.scrollWidth+'>'+innerWidth);
  if(main.scrollWidth>main.clientWidth+1)out.hscroll.push('khung nội dung '+main.scrollWidth+'>'+main.clientWidth);
  const hid=e=>e.closest('[hidden]')||getComputedStyle(e).visibility==='hidden'||getComputedStyle(e).display==='none';
- const boxes=['.card','.drop','.chip','.badge','.btn','.seg button','.days','.lcd','.net','.swatch button','.note','.log','.thumb','.mono-ic','.name-in','.res button'];
+ const boxes=['.pane','.drop','.btn','.tog button','.lcd','.net','.swatch button','.log','.thumb','.name-in','.res button'];
  const rects=[],walker=document.createTreeWalker(page,NodeFilter.SHOW_TEXT);let n;
  while(n=walker.nextNode()){if(!n.textContent.trim())continue;const el=n.parentElement;if(hid(el))continue;
   const r=document.createRange();r.selectNodeContents(n);const rs=[...r.getClientRects()].filter(q=>q.width>0.5&&q.height>0.5);if(!rs.length)continue;
@@ -314,12 +314,84 @@ APP_CHECK_JS = r"""(()=>{
   if(w>1&&h>3)out.overlap.push(rects[i].t+' / '+rects[j].t)}
  for(const e of page.querySelectorAll('*')){if(hid(e))continue;const cs=getComputedStyle(e);
   if(e.matches('input:not([type=checkbox]):not([type=range]),select,textarea')){ if(e.scrollWidth>e.clientWidth+1&&!e.matches('textarea'))out.fields.push((e.id||e.name||e.tagName)+' chữ dài hơn ô')}
-  if(/(hidden|clip)/.test(cs.overflowX+cs.overflowY)&&!e.matches('.ell,.bar,.bar i,.lcd,.thumb,.seg,.days,.wifi,.sw,html,body')&&(e.scrollWidth>e.clientWidth+1||e.scrollHeight>e.clientHeight+1))out.clipped.push((e.className||e.tagName)+' '+e.scrollWidth+'x'+e.scrollHeight+' trong '+e.clientWidth+'x'+e.clientHeight)}
+  if(/(hidden|clip)/.test(cs.overflowX+cs.overflowY)&&!e.matches('.ell,.bar,.bar i,.lcd,.thumb,.sw,.pane,html,body')&&(e.scrollWidth>e.clientWidth+1||e.scrollHeight>e.clientHeight+1))out.clipped.push((e.className||e.tagName)+' '+e.scrollWidth+'x'+e.scrollHeight+' trong '+e.clientWidth+'x'+e.clientHeight)}
  return out})()"""
 
 
+# ---- tương phản chữ trên nền mờ: đo trên điểm ảnh đã vẽ (ảnh rừng + kính mờ), điểm xấu nhất dưới từng dòng chữ ----
+APP_TEXT_JS = r"""(()=>{
+ const items=[],roots=[document.querySelector('aside'),document.querySelector('.page.on')];
+ const hid=e=>e.closest('[hidden]')||getComputedStyle(e).visibility==='hidden'||getComputedStyle(e).display==='none';
+ const col=c=>{const m=c.match(/rgba?\(([^)]+)\)/)[1].split(',').map(parseFloat);return [m[0],m[1],m[2],m.length>3?m[3]:1]};
+ const eff=el=>{let o=1;for(let e=el;e&&e!==document.documentElement;e=e.parentElement)o*=parseFloat(getComputedStyle(e).opacity);return o};
+ const clipped=(el,b)=>{for(let e=el.parentElement;e&&e!==document.body;e=e.parentElement){const cs=getComputedStyle(e);
+   if(/(hidden|auto|scroll|clip)/.test(cs.overflowX+cs.overflowY)){const r=e.getBoundingClientRect();
+     if(b.left<r.left-1||b.right>r.right+1||b.top<r.top-1||b.bottom>r.bottom+1)return true}}return false};
+ const fixed=root=>root===document.querySelector('aside');
+ const add=(t,el,b,c,fs,fw,fx)=>{if(b.width<1||b.height<1)return;if(b.top<0||b.bottom>innerHeight||b.left<0||b.right>innerWidth)return;if(clipped(el,b))return;
+   items.push({t:t.slice(0,40),x:b.left,y:b.top,w:b.width,h:b.height,ay:fx?b.top:b.top+document.getElementById('main').scrollTop,c:c,o:eff(el),fs:fs,fw:fw})};
+ for(const root of roots){
+  const wk=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;
+  while(n=wk.nextNode()){if(!n.textContent.trim())continue;const el=n.parentElement;if(hid(el))continue;
+   const cs=getComputedStyle(el),r=document.createRange();r.selectNodeContents(n);
+   for(const q of r.getClientRects())add(n.textContent.trim(),el,q,col(cs.color),parseFloat(cs.fontSize),parseInt(cs.fontWeight),fixed(root))}
+  for(const e of root.querySelectorAll('input:not([type=checkbox]):not([type=range]),select,textarea')){if(hid(e))continue;
+   const cs=getComputedStyle(e),b=e.getBoundingClientRect(),pl=parseFloat(cs.paddingLeft)+parseFloat(cs.borderLeftWidth),pt=parseFloat(cs.paddingTop)+parseFloat(cs.borderTopWidth);
+   const has=e.tagName==='SELECT'||e.value;let c=col(cs.color);if(!has){c=col(getComputedStyle(e,'::placeholder').color)}
+   const fs=parseFloat(cs.fontSize);
+   add((e.value||e.placeholder||e.tagName).slice(0,30),e,{left:b.left+pl,right:Math.min(b.right-pl-(e.tagName==='SELECT'?24:0),b.left+pl+Math.min(60,b.width/3)),top:b.top+pt+1,bottom:b.top+pt+fs*1.1,width:1,height:1},c,fs,parseInt(cs.fontWeight))}}
+ return items})()"""
+HIDE_TEXT_JS = "(()=>{const s=document.createElement('style');s.id='hide-text';s.textContent='*{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important}::placeholder{color:transparent!important}';document.head.appendChild(s)})()"
+SHOW_TEXT_JS = "(()=>{const s=document.getElementById('hide-text');if(s)s.remove()})()"
+CONTRAST_MIN, CONTRAST_MIN_LARGE = 4.5, 3.0
+
+
+def _lum(a):
+    import numpy as np
+    a = a / 255.0
+    a = np.where(a <= 0.03928, a / 12.92, ((a + 0.055) / 1.055) ** 2.4)
+    return 0.2126 * a[..., 0] + 0.7152 * a[..., 1] + 0.0722 * a[..., 2]
+
+
+def contrast_page(c, tag, verbose=False):
+    """Trả về (số lỗi, tỉ lệ thấp nhất, số dòng chữ đã đo). Cuộn khung nội dung từng bước để đo cả phần dưới."""
+    import numpy as np, tempfile
+    from PIL import Image
+    H = c.js('innerHeight'); sh = c.js("document.getElementById('main').scrollHeight"); ch = c.js("document.getElementById('main').clientHeight")
+    seen = set(); bad = 0; worst = (99, ''); n = 0
+    top = 0
+    while True:
+        c.js("document.getElementById('main').scrollTop=%d" % top); time.sleep(.25)
+        items = c.js(APP_TEXT_JS)
+        c.js(HIDE_TEXT_JS); time.sleep(.1)
+        f = tempfile.mktemp(suffix='.png'); c.shot(f); c.js(SHOW_TEXT_JS)
+        im = np.asarray(Image.open(f).convert('RGB')).astype(float); os.remove(f)
+        for it in items:
+            key = (it['t'], round(it['x']), round(it['ay']))
+            if key in seen: continue
+            seen.add(key)
+            x0, x1 = max(0, int(it['x'])), min(im.shape[1], int(it['x'] + it['w']) + 1)
+            y0, y1 = max(0, int(it['y'])), min(im.shape[0], int(it['y'] + it['h']) + 1)
+            if x1 <= x0 or y1 <= y0: continue
+            bg = im[y0:y1, x0:x1].reshape(-1, 3)
+            r, g, b, al = it['c']; a = al * it['o']
+            fg = a * np.array([r, g, b]) + (1 - a) * bg
+            L1, L2 = _lum(fg), _lum(bg)
+            ratio = (np.maximum(L1, L2) + .05) / (np.minimum(L1, L2) + .05)
+            m = float(ratio.min()); n += 1
+            need = CONTRAST_MIN_LARGE if (it['fs'] >= 24 or (it['fs'] >= 18.66 and it['fw'] >= 700)) else CONTRAST_MIN
+            if m < worst[0]: worst = (m, it['t'])
+            if m < need:
+                bad += 1; print('LỖI [%s] tương phản %.2f < %.1f: “%s” (%gpx w%d)' % (tag, m, need, it['t'], it['fs'], it['fw']))
+        if top + ch >= sh - 1: break
+        top += max(200, ch - 140)
+    c.js("document.getElementById('main').scrollTop=0")
+    if verbose: print('  tương phản [%s] %d dòng chữ, thấp nhất %.2f (“%s”)' % (tag, n, worst[0], worst[1]))
+    return bad, worst[0], n
+
+
 def app_check():
-    c = Chrome(); bad = 0; n = 0
+    c = Chrome(); bad = 0; n = 0; cstat = []
     try:
         for (w, h) in ((1280, 800), (1600, 900)):
             c.size(w, h)
@@ -330,6 +402,7 @@ def app_check():
                     for m in r[k]:
                         bad += 1; print('LỖI [%s %dx%d] %s: %s' % (pg, w, h, k, m))
                 for m in sorted(set(r['trunc'])): print('  cắt “…” có chủ ý [%s %d]: %s' % (pg, w, m))
+                b, lo, k = contrast_page(c, '%s %dx%d' % (pg, w, h)); bad += b; cstat.append((lo, k))
         # mở các trạng thái ẩn: ghép Zigbee, nhập mật khẩu Wi-Fi, thông báo gửi thử
         c.size(1280, 800)
         for pg, js in (('thiet-bi', "document.getElementById('dv-pairbtn').click()"),
@@ -339,6 +412,7 @@ def app_check():
             r = c.js(APP_CHECK_JS)
             for k in ('hscroll', 'clipped', 'overlap', 'outside', 'fields'):
                 for m in r[k]: bad += 1; print('LỖI [%s, trạng thái mở] %s: %s' % (pg, k, m))
+            b, lo, k = contrast_page(c, '%s, trạng thái mở' % pg); bad += b; cstat.append((lo, k))
         # cửa sổ hẹp (cửa sổ app thu nhỏ)
         for w, h in ((1024, 700),):
             c.size(w, h)
@@ -347,6 +421,7 @@ def app_check():
                 r = c.js(APP_CHECK_JS)
                 for k in ('hscroll', 'clipped', 'overlap', 'outside', 'fields'):
                     for m in r[k]: bad += 1; print('LỖI [%s %dx%d] %s: %s' % (pg, w, h, k, m))
+                b, lo, k = contrast_page(c, '%s %dx%d' % (pg, w, h)); bad += b; cstat.append((lo, k))
         # nút và công tắc hoạt động
         c.size(1280, 800); c.goto(APP + '#thong-bao', wait=.6)
         on0 = c.js("DATA.apps[2].on"); c.js("document.querySelector('#tb-apps input[data-i=\"2\"]').click()")
@@ -354,6 +429,7 @@ def app_check():
         c.js("document.querySelector('#nav a[data-p=\"cai-dat\"]').click()"); time.sleep(.2)
         ok = c.js("document.querySelector('.page.on').id") == 'p-cai-dat'; print('  %s thanh bên chuyển màn' % ('ok  ' if ok else 'LỖI')); bad += (not ok)
         print('JS lỗi:', c.errors or 'không'); bad += len(c.errors)
+        print('Tương phản chữ (WCAG AA, đo trên điểm ảnh đã vẽ): %d dòng chữ ở %d lượt màn, thấp nhất %.2f (cần >= %.1f, chữ lớn >= %.1f)' % (sum(k for _, k in cstat), len(cstat), min(lo for lo, _ in cstat), CONTRAST_MIN, CONTRAST_MIN_LARGE))
         print('Đã kiểm tra %d lượt màn, %d lỗi' % (n, bad))
     finally:
         c.close()
@@ -364,7 +440,7 @@ def app_shots(out):
     os.makedirs(out, exist_ok=True)
     c = Chrome()
     try:
-        for (w, h) in ((1280, 800), (1600, 900)):
+        for (w, h) in ((1280, 800), (1600, 900), (1024, 700)):
             c.size(w, h)
             for pg in APP_PAGES:
                 c.goto(APP + '#' + pg, wait=.8); time.sleep(.5)
@@ -378,7 +454,7 @@ def app_shots(out):
         # trạng thái mở
         c.size(1280, 800)
         for name, pg, js in (('ghep-zigbee', 'thiet-bi', "document.getElementById('dv-pairbtn').click()"),
-                             ('wifi-mat-khau', 'cai-dat', "document.querySelector('#wf-list button[data-i=\"1\"]').click();document.getElementById('main').scrollTop=170")):
+                             ('wifi-mat-khau', 'cai-dat', "document.querySelector('#wf-list button[data-i=\"1\"]').click()")):
             c.goto(APP + '#' + pg, wait=.8); c.js(js); time.sleep(.4); c.shot('%s/state-%s.png' % (out, name))
         print('JS lỗi:', c.errors or 'không')
     finally:
@@ -447,15 +523,17 @@ def sheets(src, out):
             M.paste(im, (pad + j * (cw + pad), y))
         y += ch + pad
     M.crop((0, 0, W, y)).save(os.path.join(out, 'dock-sheet.png'), optimize=True)
-    # ---- app: 1 cột, 1280x800 thu còn 1000 rộng
-    aw = 1000; ah = 625
-    M = Image.new('RGB', (aw + 2 * pad, 60 + 6 * (ah + head + pad)), BG); d = ImageDraw.Draw(M)
-    d.text((pad, 14), 'Retro app máy tính, cửa sổ 1280×800', font=font(20), fill=FG)
+    # ---- app: một cột, 1280x800 giữ nguyên cỡ (đọc được trên điện thoại khi phóng), 6 màn rồi 2 trạng thái mở
+    aw, ah = 1280, 800
+    app = src.replace('/dock', '/app')
+    shots = [('%s/1280-%s.png' % (app, pg), APP_NAMES[pg]) for pg in APP_PAGES]
+    shots += [('%s/state-ghep-zigbee.png' % app, 'Thiết bị: đang ghép Zigbee'), ('%s/state-wifi-mat-khau.png' % app, 'Cài đặt: chọn mạng Wi-Fi, nhập mật khẩu')]
+    M = Image.new('RGB', (aw + 2 * pad, 60 + len(shots) * (ah + head + pad)), BG); d = ImageDraw.Draw(M)
+    d.text((pad, 14), 'Retro app máy tính, cửa sổ 1280×800', font=font(24), fill=FG)
     y = 60
-    for pg in APP_PAGES:
-        d.text((pad, y), APP_NAMES[pg], font=font(18), fill=FG); y += head
-        im = Image.open('%s/1280-%s.png' % (src.replace('/dock', '/app'), pg)).convert('RGB').resize((aw, ah), Image.LANCZOS)
-        M.paste(im, (pad, y)); y += ah + pad
+    for f, name in shots:
+        d.text((pad, y), name, font=font(22), fill=FG); y += head
+        M.paste(Image.open(f).convert('RGB'), (pad, y)); y += ah + pad
     M.crop((0, 0, aw + 2 * pad, y)).save(os.path.join(out, 'app-sheet.png'), optimize=True)
 
 
