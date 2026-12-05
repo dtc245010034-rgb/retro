@@ -95,7 +95,7 @@ void setup() {
   pinMode(PIN_SD_CS, OUTPUT); digitalWrite(PIN_SD_CS, HIGH); // nha bus cho the SD
   SPI.begin(PIN_SCK, PIN_MISO, PIN_MOSI);
   tft.initR(INITR_BLACKTAB);   // neu mau/le bi lech thi thu INITR_GREENTAB
-  tft.setRotation(1);          // ngang 160x128
+  tft.setRotation(3);          // ngang 160x128, xoay 180 do (man lap nguoc trong vo)
   if (!ledcAttach(PIN_BL, 5000, 8)) Serial.println("{\"type\":\"error\",\"msg\":\"backlight pwm\"}");
   setBacklight(brightness);
   dht.begin();

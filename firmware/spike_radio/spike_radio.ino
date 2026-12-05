@@ -240,7 +240,7 @@ static void lvTask(void *) {
 static void lvStart() {
   SPI.begin(PIN_SCK, PIN_MISO, PIN_MOSI);
   tft.initR(INITR_BLACKTAB);
-  tft.setRotation(1);  // ngang 160x128
+  tft.setRotation(3);  // ngang 160x128, xoay 180 do (man lap nguoc trong vo)
   tft.fillScreen(ST77XX_BLACK);
   ledcAttach(PIN_BL, 5000, 8);
   ledcWrite(PIN_BL, BL_LEVEL);

@@ -128,7 +128,7 @@ Nhánh `retro-dock` (đã push tối 2026-12-03; `main` trên GitHub vẫn là b
 2. Hỏi người dùng: duyệt mockup chưa, nền rừng trong app đúng ý chưa (nửa trên đang là sương kem), bấm OK vào danh sách và giữ OK quay lại có ổn không.
 3. Task 3, rồi Task 4.
 
-**Nhớ khi viết firmware thật:** bật Zigbee trước, rồi Wi-Fi, rồi BLE; gọi `esp_coex_wifi_i154_enable()`; xóa NVS namespace `spike`.
+**Nhớ khi viết firmware thật:** màn lắp ngược nên dùng `tft.setRotation(3)` (đã đổi trong `retro.ino` và `spike_radio.ino` ngày 2026-12-05); bật Zigbee trước, rồi Wi-Fi, rồi BLE; gọi `esp_coex_wifi_i154_enable()`; xóa NVS namespace `spike`.
 
 ### Sang máy khác (Windows)
 Bộ nhớ của Claude và thư mục `.superpowers/` không đi theo git, nên phiên mới đọc: file này, spec, kế hoạch, và `docs/superpowers/progress/2026-12-03-retro-dock-progress.md` (bản sao sổ tiến độ).
