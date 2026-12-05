@@ -48,3 +48,6 @@ Task 2: minor (deferred): thong bao "Anh lon" sai cho loi giai ma; test escape c
 Task 5: implementer xong c108945 (render 12326 kiem tra 0 loi, font 46 KB, compile board ok, chua nap). CHUA SOAT: 5h 71% -> dung, cho lam moi (12:30 gio VN 2026-12-05). Diff de soat: review-task5.diff (b310421..c108945, firmware+tests; nhieu dong la font).
 Task 5 luu y cho Task 6: uiSync(Model&) khong const; Model them detail/scroll/scrollMax/Env; Notification.at = phut trong ngay; m.temp la so DHT tho (UI cong tempOffset); flush RGB565 swap la viec Task 6; UI dung lai ca cay khi doi -> do heap/thoi gian tren board.
 2026-12-05: nguoi dung UNG giao dien that Task 5 (anh dung tren may). Cho han 5h lam moi roi soat Task 5 + Task 6.
+Task 5: complete (commits b310421..c108945, review clean). Ruling: chap nhan uiSync(Model&) khong const.
+Task 5: minor (deferred -> Task 6): signature() bam ca temp/hum moi trang -> dung lai cay, la roi nhay pha; '...' thay '…'; Env (wx.city, desc, ten thiet bi) phai qua cleanText truoc khi vao Model; test note 40 ky tu bo qua addNote; xoa LV_USE_CUSTOM_FONT_DEFAULT (macro khong ton tai); ghi chu now khong dung trong uiSync.
+2026-12-05: DUNG theo yeu cau nguoi dung sau Task 5 (5h ~75%). Tiep: Task 6.

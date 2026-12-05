@@ -124,15 +124,14 @@ Nhánh `retro-dock`, đã push và đưa vào `main` ngày 2026-12-05 (hai nhán
 | 1. Thử sức chứa radio | **Xong**, đạt ngưỡng (số đo ở mục dưới) |
 | 2. Mockup `mockup/dock.html`, `mockup/app.html` | **Xong**, người dùng duyệt cả hai (app làm lại hướng Forest, có đổi ảnh nền, thêm app thông báo) |
 | 3. `cleanText` / 4. `Model` | **Xong**, đã soát |
-| 5. Giao diện LVGL | Làm xong (c108945), người dùng ưng ảnh dựng trên máy; **chưa soát**, chưa nạp board |
+| 5. Giao diện LVGL | **Xong**, đã soát, người dùng ưng ảnh dựng trên máy; chưa nạp board |
 | 6. Ghép board, cài đặt, fw 0.4 | Chưa làm |
 | Chặng 3–8 | Mới có lộ trình, chưa có kế hoạch chi tiết |
 
 **Bước tiếp theo (cập nhật 2026-12-05):**
-1. Soát Task 5 (diff `b310421..c108945`, phần firmware và tests; phần lớn là font). Ảnh dựng trên máy: `bash tests/host/run.sh render`, ra `tests/host/out/`.
-2. Task 6: ghép board, cài đặt, `retro.ino` fw 0.4, nạp và thử trên dock. Lưu ý từ Task 5: `uiSync(Model&)` không const; `Model` có thêm `detail`, `scroll`, `scrollMax`, `Env`; `Notification.at` là phút trong ngày; `m.temp` là số DHT thô (UI tự cộng `tempOffset`); hàm đẩy hình phải đảo byte RGB565; UI dựng lại cả cây khi đổi nên phải đo heap và thời gian trên board.
-3. Viết kế hoạch chi tiết chặng 3 (Wi-Fi, giờ, thời tiết), kèm tìm hiểu vì sao Wi-Fi nối chậm và mạng thứ nhất thất bại.
-4. Khi làm app thật: đổi tiêu đề "App đã từng gửi thông báo" thành "App được gửi lên dock"; mọi chuỗi từ app khác phải qua `esc()` hoặc `textContent`.
+1. Task 6: ghép board, cài đặt, `retro.ino` fw 0.4, nạp và thử trên dock. Lưu ý từ Task 5: `uiSync(Model&)` không const; `Model` có thêm `detail`, `scroll`, `scrollMax`, `Env`; `Notification.at` là phút trong ngày; `m.temp` là số DHT thô (UI tự cộng `tempOffset`); hàm đẩy hình phải đảo byte RGB565; UI dựng lại cả cây khi đổi nên phải đo heap và thời gian trên board. Từ lượt soát Task 5: chuỗi thời tiết và tên thiết bị phải qua `cleanText` trước khi vào `Env`; nên băm trạng thái theo từng trang để nhiệt độ nhảy không dựng lại trang khác (lá rơi ở màn chờ bị giật); xóa macro thừa `LV_USE_CUSTOM_FONT_DEFAULT`; cân nhắc thay "..." bằng "…".
+2. Viết kế hoạch chi tiết chặng 3 (Wi-Fi, giờ, thời tiết), kèm tìm hiểu vì sao Wi-Fi nối chậm và mạng thứ nhất thất bại.
+3. Khi làm app thật: đổi tiêu đề "App đã từng gửi thông báo" thành "App được gửi lên dock"; mọi chuỗi từ app khác phải qua `esc()` hoặc `textContent`.
 
 **Nhớ khi viết firmware thật:** màn lắp ngược nên dùng `tft.setRotation(3)` (đã đổi trong `retro.ino` và `spike_radio.ino` ngày 2026-12-05); bật Zigbee trước, rồi Wi-Fi, rồi BLE; gọi `esp_coex_wifi_i154_enable()`; xóa NVS namespace `spike`.
 
