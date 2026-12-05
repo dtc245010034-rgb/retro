@@ -1,6 +1,6 @@
 # Retro (ESP32-C6): bối cảnh dự án
 
-Cập nhật: 2026-12-03. Repo: https://github.com/dtc245010034-rgb/retro
+Cập nhật: 2026-12-05. Repo: https://github.com/dtc245010034-rgb/retro
 
 ## Mục tiêu sản phẩm
 **Retro** là thiết bị để bàn hình TV cổ mini, chạy bằng ESP32-C6. Máy cắm USB liên tục, không có pin, không cần hàn: linh kiện nối bằng dây dupont và đặt vào hộp in 3D.
@@ -12,7 +12,12 @@ Cập nhật: 2026-12-03. Repo: https://github.com/dtc245010034-rgb/retro
 ## Cấu trúc thư mục
 | Đường dẫn | Nội dung |
 |---|---|
-| `firmware/retro/retro.ino` | Firmware C6 chính (bản 0.3) |
+| `firmware/retro/retro.ino` | Firmware C6 chính (bản 0.3; giao diện mới ở `src/`, chưa ghép) |
+| `firmware/retro/src/` | Lọc chữ Việt, trạng thái, giao diện LVGL, font |
+| `firmware/spike_radio/` | Bản thử sức chứa radio (đang nạp trên board) |
+| `mockup/` | Mockup dock và app PC đã duyệt, `verify.py` kiểm tra |
+| `tests/host/` | Test chạy trên máy: `bash tests/host/run.sh` |
+| `docs/superpowers/` | Thiết kế, kế hoạch, sổ tiến độ |
 | `pc_app/index.html` | App PC (bản demo chạy được) |
 | `ui_demo/ui_demo.html` | Demo giao diện màn 160×128 kèm hộp và 3 nút |
 | `WIRING.md` | Sơ đồ nối dây, nguồn 3.3 V, tụ ổn áp |
@@ -112,14 +117,14 @@ Biên dịch thử bằng arduino-cli với **arduino-esp32 4.0.0**: `retro.ino`
 8. **Kiểm tra trên board:** mã IC LDO của board C6, transistor của module buzzer (S8550 thì lúc nghỉ phải để mức HIGH).
 
 ## Làm tiếp từ đây (cập nhật 2026-12-05)
-Nhánh `retro-dock` (đã push tối 2026-12-03; `main` trên GitHub vẫn là bản cũ). Cách chạy: subagent Sonnet 5.5 làm từng task, một agent khác soát, Claude kiểm tra; commit sau mỗi việc; xem hạn 5 giờ và tuần trước mỗi task (không giao khi 5 giờ ≥ 75% hoặc tuần ≥ 85%). Sổ chi tiết trên máy này, không vào git: `.superpowers/sdd/2026-12-03-retro-dock-plan/progress.md`.
+Nhánh `retro-dock`, đã push và đưa vào `main` ngày 2026-12-05 (hai nhánh trùng nhau; làm tiếp trên `retro-dock`, xong đợt thì đưa vào `main`). Cách chạy: subagent Sonnet 5.5 làm từng task, một agent khác soát, Claude kiểm tra; commit sau mỗi việc; xem hạn 5 giờ và tuần trước mỗi task (không giao khi 5 giờ ≥ 75% hoặc tuần ≥ 85%). Sổ chi tiết trên máy này, không vào git: `.superpowers/sdd/2026-12-03-retro-dock-plan/progress.md`.
 
 | Task | Trạng thái |
 |---|---|
 | 1. Thử sức chứa radio | **Xong**, đạt ngưỡng (số đo ở mục dưới) |
 | 2. Mockup `mockup/dock.html`, `mockup/app.html` | **Xong**, người dùng duyệt cả hai (app làm lại hướng Forest, có đổi ảnh nền, thêm app thông báo) |
 | 3. `cleanText` / 4. `Model` | **Xong**, đã soát |
-| 5. Giao diện LVGL | Làm xong (c108945), **chưa soát**, chưa nạp board |
+| 5. Giao diện LVGL | Làm xong (c108945), người dùng ưng ảnh dựng trên máy; **chưa soát**, chưa nạp board |
 | 6. Ghép board, cài đặt, fw 0.4 | Chưa làm |
 | Chặng 3–8 | Mới có lộ trình, chưa có kế hoạch chi tiết |
 
@@ -133,7 +138,7 @@ Nhánh `retro-dock` (đã push tối 2026-12-03; `main` trên GitHub vẫn là b
 
 ### Sang máy khác (Windows)
 Bộ nhớ của Claude và thư mục `.superpowers/` không đi theo git, nên phiên mới đọc: file này, spec, kế hoạch, và `docs/superpowers/progress/2026-12-03-retro-dock-progress.md` (bản sao sổ tiến độ).
-- Lấy code: `git clone -b retro-dock https://github.com/dtc245010034-rgb/retro.git` (nhánh `main` trên GitHub là bản cũ).
+- Lấy code: `git clone https://github.com/dtc245010034-rgb/retro.git` rồi `git switch retro-dock`.
 - Nạp board cần: driver CH343, Python 3 + `pyserial`, arduino-cli với core `esp32:esp32` 4.0.0, thư viện `lvgl` 9.6.0, Adafruit ST7735/GFX và các thư viện trong phần `#include`. Cổng là `COMx`, không phải `/dev/ttyACM0`. `build.sh` cần Git Bash và sửa đường dẫn arduino-cli. Chưa thử trên Windows.
 - Việc không cần board: sửa mockup, Task 3, Task 4 (test chạy trên máy, cần trình biên dịch C++).
 - App thông báo Windows (chặng 8) cần đúng máy Windows để thử.

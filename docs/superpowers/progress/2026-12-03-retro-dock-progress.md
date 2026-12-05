@@ -25,3 +25,26 @@ Task 2: Ruling: nguoi gui dai xuong dong du, nam o dau vung cuon cua man chi tie
 Task 2: fix round 1 gop voi y kien nguoi dung, giao SAU khi han 5h lam moi (23:00 gio VN).
 Task 1: do 30 phut PASS (min 76884, https 59/59, 0 reset) commit 433c360. XONG HAN. Chang 3: dieu tra noi Wi-Fi cham/that bai.
 2026-12-03 toi: nguoi dung nghi, mai lam tiep. Hen 23:01 da huy. Viec dau tien: Task 2 fix round 1 (BASE 6b30c7b), chua giao. Anh mockup da chep vao thu muc nay. Xem 'Lam tiep tu day' trong context.md.
+2026-12-05: xoay man setRotation(3) commit 158f901. Task 3 dispatched BASE 158f901 (5h 4%, tuan 18%).
+Task 3: complete (commits 158f901..ce2859d, review clean)
+Task 3: minor (deferred): vector 4 byte/ky tu khong gioi han -> caller phai cap do dai (Task 4/6); run.sh comment sai, assert mat khi NDEBUG; chua dem 134 chu bang assert; U+3000/2028 bi bo thay vi thanh space; \r le bi bo.
+Task 2: fix round 1 dispatched (FIX_BASE 6b30c7b; HEAD hien tai ce2859d).
+Task 2: fix round 1/5 (4 addressed, 0 open; commit 2de3e9e). Review clean. CON CHO NGUOI DUNG DUYET (anh da gui 2026-12-05).
+Task 2: minor (deferred): MQ_JS tu dat translateX roi tu kiem (khong bat --d sai); test am khong giu lai; font 600 11px can file rieng o Task 5; nguoi gui va noi dung khong co vach ngan.
+Task 4: dispatched BASE 2de3e9e (5h 19%, tuan 20%). Ruling: them itemCount; trang vong tron; addNote cap 32/64/1024 qua cleanText.
+Task 4: complete (commits 2de3e9e..0265f38, review clean)
+Task 4: minor (deferred): run.sh link moi src/*.cpp -> PHAI sua truoc khi them board/ui (Task 5); random test chi kiem bat bien yeu; UI phai clamp sel khi doi itemCount; addNote giu n.at cua caller.
+2026-12-05: nguoi dung CHUA UNG app PC ("van AI slop"). Dock mockup chua duyet. Dang hoi huong A (giong Forest) / B (do vat retro) / C (giay toi gian).
+Task 2: nguoi dung chon huong A (giong Forest) cho app PC; giao lam lai app.html BASE 0265f38 (5h 22%).
+Task 2: app lam lai huong Forest commit 78f5801, da gui anh; CHUA soat doc lap (doi nguoi dung y kien truoc).
+Task 2: nguoi dung UNG app huong Forest; yeu cau: bo goc it tron hon + co che doi anh nen app (them vao spec muc 5). Da giao sua.
+Task 2: bo goc + anh nen commit 28b1e5a, da gui anh.
+Task 2: them app thong bao commit b310421, da gui anh. Nit: tieu de 'App da tung gui thong bao' khong con dung khi co app them tay.
+2026-12-05: NGUOI DUNG DUYET CA HAI MOCKUP (dock 2de3e9e, app b310421). Ruling: doi tieu de thanh 'App duoc gui len dock' khi lam app that.
+Task 5: dispatched BASE b310421 (5h 46%, tuan 24%). Song song: soat app redesign 0265f38..b310421.
+Task 2 (app): review Needs fixes: 4 Important (khoi phuc anh nguoi dung, luu cu/that bai im lang, esc() thieu nhay -> chen thuoc tinh, ro ri object URL). Fix round 1 dispatched. Ruling: app them tay mac dinh BAT; cap nhat khoi Hinh thuc trong spec.
+Task 2: app fix round 1/5 (6 addressed, 0 open; commit e434dae). Task 2 COMPLETE (commits 674d4d3..e434dae, review clean, nguoi dung duyet ca hai).
+Task 2: minor (deferred): thong bao "Anh lon" sai cho loi giai ma; test escape chi o danh sach app; RetroBg.set la hook test; DATA.* that phai escape.
+Task 5: implementer xong c108945 (render 12326 kiem tra 0 loi, font 46 KB, compile board ok, chua nap). CHUA SOAT: 5h 71% -> dung, cho lam moi (12:30 gio VN 2026-12-05). Diff de soat: review-task5.diff (b310421..c108945, firmware+tests; nhieu dong la font).
+Task 5 luu y cho Task 6: uiSync(Model&) khong const; Model them detail/scroll/scrollMax/Env; Notification.at = phut trong ngay; m.temp la so DHT tho (UI cong tempOffset); flush RGB565 swap la viec Task 6; UI dung lai ca cay khi doi -> do heap/thoi gian tren board.
+2026-12-05: nguoi dung UNG giao dien that Task 5 (anh dung tren may). Cho han 5h lam moi roi soat Task 5 + Task 6.
