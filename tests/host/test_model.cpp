@@ -187,6 +187,61 @@ int main() {
     CHECK(m.notes[0].sender == "ế");
     CHECK(m.notes[0].body == "Chào bạn");
   }
+  // --- mac dinh cua truong chi tiet va moi truong (Task 5) ---
+  {
+    Model m;
+    CHECK(!m.detail && m.scroll == 0 && m.scrollMax == 0);
+    CHECK(m.env.minutes == -1 && !m.env.wifi && m.env.bars == 0 && m.env.date.empty());
+    CHECK(!m.env.wx.valid && m.env.devs.empty());
+  }
+  // --- chi tiet thong bao: Ok mo, danh dau da doc, cuon 2 dong, chuyen thong bao, Back ---
+  {
+    Model m;
+    for (int i = 0; i < 3; ++i) m.addNote(mk("n" + std::to_string(i)), 10 + i);
+    for (auto& n : m.notes) n.read = false;
+    CHECK(m.unread() == 3);
+    m.press(Key::Ok, 20);                       // vao danh sach (inside)
+    CHECK(m.inside && !m.detail);
+    m.itemCount = 3;
+    m.press(Key::Down, 21);                     // sel = 1
+    m.press(Key::Ok, 22);                       // mo chi tiet muc 1
+    CHECK(m.detail && m.sel == 1 && m.scroll == 0 && m.notes[1].read && m.unread() == 2);
+    m.scrollMax = 5;                            // UI do duoc 5 dong cuon duoc
+    m.press(Key::Down, 23); CHECK(m.scroll == 2 && m.sel == 1);
+    m.press(Key::Down, 24); CHECK(m.scroll == 4);
+    m.press(Key::Down, 25); CHECK(m.scroll == 5);   // kep o scrollMax
+    m.press(Key::Down, 26);                          // het cuon: sang thong bao ke
+    CHECK(m.sel == 2 && m.scroll == 0 && m.detail && m.notes[2].read && m.unread() == 1);
+    m.scrollMax = 0;                                 // UI do lai cho thong bao moi: khong cuon duoc
+    m.press(Key::Down, 27); CHECK(m.sel == 2 && m.scroll == 0);   // het thong bao: dung yen
+    m.press(Key::Up, 28);                            // scroll == 0 nen sang thong bao truoc
+    CHECK(m.sel == 1 && m.scroll == 0 && m.detail);
+    m.scrollMax = 3;
+    m.press(Key::Down, 29); m.press(Key::Down, 30);  // scroll 2 roi 3
+    CHECK(m.scroll == 3);
+    m.press(Key::Up, 31); CHECK(m.scroll == 1);
+    m.press(Key::Up, 32); CHECK(m.scroll == 0);
+    m.press(Key::Back, 33);                          // Back ra danh sach, van o trong
+    CHECK(m.inside && !m.detail && m.page == Page::Notify && m.sel == 1);
+    m.press(Key::Back, 34);
+    CHECK(!m.inside && !m.detail);
+  }
+  // --- Ok o trang khac hoac danh sach rong khong mo chi tiet; addNote dong chi tiet ---
+  {
+    Model m;
+    m.press(Key::Ok, 1); m.press(Key::Ok, 2);
+    CHECK(m.inside && !m.detail);                    // Trang chu
+    Model e;
+    e.press(Key::Down, 1); e.press(Key::Down, 2);    // Notify
+    e.press(Key::Ok, 3); e.press(Key::Ok, 4);
+    CHECK(e.inside && !e.detail);                    // khong co thong bao nao
+    Model a;
+    a.addNote(mk(), 1); a.press(Key::Ok, 2); a.press(Key::Ok, 3);
+    CHECK(a.detail);
+    a.scroll = 2;
+    a.addNote(mk(), 4);
+    CHECK(!a.detail && a.scroll == 0 && !a.inside && a.sel == 0);
+  }
   // --- chuoi phim ngau nhien: luon hop le ---
   {
     Model m;
@@ -196,12 +251,14 @@ int main() {
       int r = (seed >> 16) % 7;
       now += (seed >> 8) % 300;
       if (r < 4) m.press(static_cast<Key>(r), now);
-      else if (r == 4) m.itemCount = static_cast<int>((seed >> 20) % 6) - 1;
+      else if (r == 4) { m.itemCount = static_cast<int>((seed >> 20) % 6) - 1; m.scrollMax = static_cast<int>((seed >> 12) % 7); }
       else if (r == 5) m.addNote(mk(), now);
       else m.tick(now);
       CHECK(static_cast<int>(m.page) >= 0 && static_cast<int>(m.page) <= 4);
       CHECK(m.sel >= 0);
       CHECK(m.notes.size() <= 20);
+      CHECK(m.scroll >= 0 && m.scrollMax >= 0);
+      CHECK(!m.detail || (m.inside && m.page == Page::Notify));
     }
   }
   std::printf("test_model: %d kiem tra DAT\n", g_checks);

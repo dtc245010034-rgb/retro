@@ -13,7 +13,16 @@ void Model::press(Key k, uint32_t now) {
   switch (k) {
     case Key::Up:
     case Key::Down:
-      if (!inside) {
+      if (inside && detail) {  // chi tiet thong bao: cuon 2 dong, het cuon thi sang thong bao ke
+        const int n = static_cast<int>(notes.size());
+        if (k == Key::Down) {
+          if (scroll < scrollMax) scroll = scroll + 2 < scrollMax ? scroll + 2 : scrollMax;
+          else if (sel + 1 < n) { ++sel; scroll = 0; notes[sel].read = true; }
+        } else {
+          if (scroll > 0) scroll = scroll > 2 ? scroll - 2 : 0;
+          else if (sel > 0 && sel < n) { --sel; scroll = 0; notes[sel].read = true; }
+        }
+      } else if (!inside) {
         int d = (k == Key::Down) ? 1 : kPageCount - 1;
         page = static_cast<Page>((static_cast<int>(page) + d) % kPageCount);
         sel = 0;
@@ -24,11 +33,17 @@ void Model::press(Key k, uint32_t now) {
       }
       break;
     case Key::Ok:
-      if (!inside) inside = true;
+      if (!inside) {
+        inside = true;
+      } else if (page == Page::Notify && !detail && sel >= 0 && sel < static_cast<int>(notes.size())) {
+        detail = true;
+        scroll = 0;
+        notes[sel].read = true;
+      }
       break;
     case Key::Back:
       if (inside) {
-        inside = false;
+        if (detail) { detail = false; scroll = 0; } else inside = false;
       } else {
         page = Page::Home;
         sel = 0;
@@ -46,6 +61,8 @@ void Model::addNote(Notification n, uint32_t now) {
   while (notes.size() > kMaxNotes) notes.pop_back();
   page = Page::Notify;
   inside = false;
+  detail = false;
+  scroll = 0;
   sel = 0;
   idle = false;
   lastInput = now;
