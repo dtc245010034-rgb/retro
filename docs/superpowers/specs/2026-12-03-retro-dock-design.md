@@ -79,17 +79,17 @@ Một chương trình Python chạy nền giữ cổng USB, tự kết nối l�
 **Các màn:**
 - **Tổng quan:** hình dock xem trước trực tiếp, nhiệt độ phòng, thời tiết, trạng thái kết nối.
 - **Thông báo:** danh sách app đã từng gửi, công tắc cho từng app, chọn kêu hay im, ô gửi thử. Mặc định **tắt hết**, người dùng tự chọn. Nội dung không lưu ra đĩa.
-  - Thêm app trước khi nó gửi: chọn từ danh sách app đã cài hoặc nhập tên; app mới gửi lần đầu cũng tự hiện, mặc định tắt.
+  - Thêm app trước khi nó gửi: chọn từ danh sách app đã cài hoặc nhập tên. App do người dùng tự thêm bắt đầu **bật**, "Kêu"; app tự hiện khi gửi thông báo lần đầu bắt đầu **tắt**.
 - **Thời tiết:** tìm và chọn khu vực.
 - **Màn chờ:** kéo thả ảnh/GIF, cắt khung, xem trước đúng 160×128, sắp thứ tự, dung lượng còn lại thật.
 - **Thiết bị:** ghép ESP32 Zigbee, đặt tên, bật/tắt, gỡ.
 - **Cài đặt:** Wi-Fi (quét, nhập mật khẩu), hiển thị, khởi động cùng máy, nhật ký.
   - Ảnh nền app: chọn ảnh có sẵn, ảnh của bạn hoặc màu trơn, chỉnh độ mờ kính; lưu trên máy này.
 
-**Hình thức:**
-- Nền là ảnh rừng cây sương mờ, phủ lớp kem nhạt, cây rõ dần về cuối màn (ý tưởng từ ảnh người dùng gửi, dùng ảnh khác có giấy phép tự do, lưu trong app).
-- Thanh bên trái gọn, mục đang chọn màu đậm. Thẻ trắng đặc chữ đậm, dễ đọc. Màu kem/rêu/lá/nâu như vỏ và demo.
-- Tránh dấu hiệu "AI slop": không gradient tím, không kính mờ khắp nơi, không emoji làm icon, không thẻ lồng thẻ, không câu chữ quảng cáo. Một bộ icon nét, một font Be Vietnam Pro.
+**Hình thức** (bản Forest đã duyệt):
+- Ảnh rừng, núi sương phủ kín cả cửa sổ; nội dung nằm trên vài tấm kính mờ lớn (nền kính mờ, viền nhạt), ít viền và đường kẻ, nhóm bằng khoảng trắng và kiểu chữ.
+- Thanh bên chỉ có chữ, mục đang chọn đậm kèm vạch mảnh; không icon, không thẻ trắng đặc, không pill, không phụ đề trang trí. Màu kem/rêu/lá/nâu như vỏ và demo, một font Be Vietnam Pro, không gradient tím, không emoji.
+- Bo góc 10 px (kính), 6 px (nút, ô nhập), 3 px (chi tiết nhỏ). Chữ đạt tương phản WCAG AA trên mọi nền có sẵn (kiểm trên điểm ảnh đã vẽ); người dùng đổi được ảnh nền và độ mờ kính, mức mờ thấp nhất tự nâng theo ảnh để chữ còn đọc được.
 - **Làm bản mockup để người dùng duyệt trước khi code.**
 
 **Đọc thông báo:** Linux qua D-Bus (thử được trên máy này). Windows qua API Notification Listener, người dùng phải cho phép một lần. Phần Windows **cần thử trên máy Windows thật**, và chỉ đọc được app có gửi thông báo hệ thống. Gói Windows đóng bằng PyInstaller trên máy Windows.

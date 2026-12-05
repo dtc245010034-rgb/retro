@@ -363,6 +363,7 @@ input[type=color]{width:44px;height:30px;padding:0;border:1.5px solid rgba(31,42
      </div>
      <div class="grow" style="min-width:250px;max-width:460px"><label class="f" for="bg-a" id="bg-a-lab">Độ mờ kính</label><input class="range" type="range" id="bg-a" min="50" max="96" value="69"><p class="small muted" id="bg-a-note" style="margin-top:4px"></p></div>
     </div>
+    <p class="small" id="bg-msg" role="status" hidden style="margin-top:12px;color:var(--warn);font-weight:600"></p>
     <p class="small muted" style="margin-top:12px">Ảnh của bạn chỉ dùng trên máy này, không gửi đi đâu. Lựa chọn được nhớ trên máy này.</p>
    </div>
    <div class="pane pad" style="margin-top:16px">
@@ -419,7 +420,8 @@ const DATA={
 };
 
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
-const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const ESC={'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>ESC[c]); // dùng được cả trong thuộc tính
 const sig=n=>`<span class="sig" aria-hidden="true">${[6,9,12,15].map((h,i)=>`<i class="${i<n?'on':''}" style="height:${h}px"></i>`).join('')}</span>`;
 const bars=r=>r>-60?4:r>-70?3:r>-80?2:1;
 const neg=n=>String(n).replace('-','−');
@@ -540,13 +542,13 @@ const hexRGB=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
 function minAlpha(L){const g=255*(L<=.00304?L*12.92:1.055*Math.pow(L,1/2.4)-.055);
  for(let a=.5;a<A_MAX/100;a+=.01)if(lumC(CREAM.map(v=>a*v+(1-a)*g))>=NEED)return Math.ceil(a*100);return A_MAX}
 const BGST={k:'img',i:0,color:'#d9d3bd',a:69,custom:null};
-function bgInfo(){if(BGST.k==='img')return BGS[BGST.i];if(BGST.k==='custom'&&BGST.custom)return BGST.custom;const L=lumC(hexRGB(BGST.color));return{L:L,hl:L,hh:L}}
-function bgSave(){try{localStorage.setItem('retro-app-bg',JSON.stringify({k:BGST.k,i:BGST.i,color:BGST.color,a:BGST.a,cd:BGST.cd||null}))}catch(e){}}
+function bgInfo(){if(BGST.k==='img'||(BGST.k==='custom'&&!BGST.custom))return BGS[BGST.i];if(BGST.k==='custom'&&BGST.custom)return BGST.custom;const L=lumC(hexRGB(BGST.color));return{L:L,hl:L,hh:L}}
+function bgSave(){if(BGST.restoring)return;try{localStorage.setItem('retro-app-bg',JSON.stringify({k:BGST.k,i:BGST.i,color:BGST.color,a:BGST.a,cd:BGST.cd||null}))}catch(e){}}
 function bgApply(){
- if(BGST.k==='custom'&&!BGST.custom)BGST.k='img';
+ const kk=BGST.k==='custom'&&!BGST.custom?'img':BGST.k; // đang khôi phục ảnh đã lưu: tạm hiện ảnh có sẵn, không đổi lựa chọn
  const b=bgInfo(),box=$('#bg'),img=$('#bg-img'),min=minAlpha(b.L),a=Math.max(BGST.a,min);
  box.classList.toggle('plain',BGST.k==='color');box.style.background=BGST.k==='color'?BGST.color:'';
- if(BGST.k==='img'){img.src=b.src;img.style.objectPosition=b.pos}else if(BGST.k==='custom'){img.src=BGST.custom.url;img.style.objectPosition='50% 70%'}
+ if(kk==='img'){img.src=b.src;img.style.objectPosition=b.pos}else if(kk==='custom'){img.src=BGST.custom.url;img.style.objectPosition='50% 70%'}
  document.documentElement.style.setProperty('--ga',a/100);
  const s=$('#bg-a');s.min=min;s.value=a;$('#bg-a-lab').textContent='Độ mờ kính, '+a+'%';
  $('#bg-a-note').textContent=`Thấp nhất ${min}% với nền này, để chữ trên kính còn đọc rõ.`;
@@ -568,17 +570,38 @@ function analyse(url,cb){const im=new Image();im.onload=()=>{try{
   q.drawImage(t,t.width*.12,t.height*.04,t.width*.33,t.height*.14,0,0,12,4);const e=q.getImageData(0,0,12,4).data;let lo=1,hi=0;
   for(let i=0;i<e.length;i+=4){const v=lumC([e[i],e[i+1],e[i+2]]);lo=Math.min(lo,v);hi=Math.max(hi,v)}
   cb({url:url,L:L,hl:lo,hh:hi})}catch(err){cb({url:url,L:0,hl:0,hh:1})}};im.onerror=()=>cb(null);im.src=url}
-function bgCustom(url,persist){analyse(url,r=>{if(!r)return;BGST.custom=r;BGST.k='custom';bgApply();
- if(persist){try{const im=new Image();im.onload=()=>{const c=document.createElement('canvas'),w=Math.min(1280,im.width);c.width=w;c.height=Math.round(im.height*w/im.width);c.getContext('2d').drawImage(im,0,0,c.width,c.height);
-   const d=c.toDataURL('image/jpeg',.72);if(d.length<1800000){BGST.cd=d;bgSave()}};im.src=url}catch(e){}}})}
-try{const sv=JSON.parse(localStorage.getItem('retro-app-bg')||'null');if(sv){BGST.k=sv.k;BGST.i=Math.min(+sv.i||0,BGS.length-1);BGST.color=/^#[0-9a-f]{6}$/i.test(sv.color)?sv.color:BGST.color;BGST.a=+sv.a||69;if(sv.cd&&typeof sv.cd==='string'&&sv.cd.startsWith('data:image/'))BGST.cd=sv.cd}}catch(e){}
+const BG_KEY='retro-app-bg',CD_RE=/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/,A_MIN=50,CD_MAX=1800000;
+function bgMsg(t){const m=$('#bg-msg');m.textContent=t;m.hidden=!t}
+// lưu ảnh của bạn (JPEG thu nhỏ); lỗi hay quá lớn thì chỉ dùng trong phiên và nói rõ một dòng
+function bgPersist(url){const im=new Image();im.onload=()=>{
+ if(!BGST.custom||BGST.custom.url!==url)return; // đã đổi sang ảnh khác
+ try{const c=document.createElement('canvas'),w=Math.min(1280,im.width);c.width=w;c.height=Math.round(im.height*w/im.width);c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+  const d=c.toDataURL('image/jpeg',.72);if(d.length>=CD_MAX)throw new Error('lớn');
+  localStorage.setItem(BG_KEY,JSON.stringify({k:BGST.k,i:BGST.i,color:BGST.color,a:BGST.a,cd:d}));BGST.cd=d}
+ catch(e){BGST.cd=null;bgMsg('Ảnh lớn, chỉ dùng tới khi tắt app');try{localStorage.setItem(BG_KEY,JSON.stringify({k:BGST.k,i:BGST.i,color:BGST.color,a:BGST.a,cd:null}))}catch(e2){}}};
+ im.onerror=()=>{bgMsg('Ảnh lớn, chỉ dùng tới khi tắt app')};im.src=url}
+function bgCustom(url){analyse(url,r=>{
+ if(!r){if(url.startsWith('blob:'))URL.revokeObjectURL(url);bgMsg('Không đọc được ảnh này, thử file khác.');return}
+ const old=BGST.custom&&BGST.custom.url;BGST.cd=null;BGST.custom=r;BGST.k='custom';BGST.restoring=false;bgMsg('');bgApply();bgPersist(url);
+ if(old&&old!==url&&old.startsWith('blob:'))URL.revokeObjectURL(old)})}
+// đọc lại lựa chọn đã lưu, kiểm từng trường
+try{const sv=JSON.parse(localStorage.getItem(BG_KEY)||'null');if(sv&&typeof sv==='object'){
+ if(['img','custom','color'].includes(sv.k))BGST.k=sv.k;
+ const ii=Math.round(+sv.i);BGST.i=ii>=0&&ii<BGS.length?ii:0;
+ if(typeof sv.color==='string'&&/^#[0-9a-f]{6}$/i.test(sv.color))BGST.color=sv.color;
+ const aa=Math.round(+sv.a);BGST.a=isFinite(aa)?Math.max(A_MIN,Math.min(A_MAX,aa)):69;
+ if(typeof sv.cd==='string'&&sv.cd.length<CD_MAX*1.4&&CD_RE.test(sv.cd))BGST.cd=sv.cd;
+ if(BGST.k==='custom'&&!BGST.cd)BGST.k='img'}}catch(e){}
+if(BGST.k==='custom'&&BGST.cd)BGST.restoring=true; // chưa ghi đè bản lưu cho tới khi đọc xong ảnh
 bgApply();
-if(BGST.cd&&BGST.k==='custom')analyse(BGST.cd,r=>{if(r){BGST.custom=r;bgApply()}});
+if(BGST.restoring){const cd=BGST.cd;analyse(cd,r=>{BGST.restoring=false;if(r){r.url=cd;BGST.custom=r}else{BGST.k='img';BGST.cd=null}bgApply()})}
 $('#bg-list').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;BGST.k=b.dataset.k;if(b.dataset.i!=='')BGST.i=+b.dataset.i;bgApply()});
 $('#bg-a').oninput=e=>{BGST.a=+e.target.value;bgApply()};
 $('#bg-color').oninput=e=>{BGST.color=e.target.value;BGST.k='color';bgApply()};
 $('#bg-pick').onclick=()=>$('#bg-file').click();
-$('#bg-file').onchange=e=>{const f=e.target.files[0];if(f&&/^image\//.test(f.type))bgCustom(URL.createObjectURL(f),true)};
+$('#bg-file').onchange=e=>{const inp=e.target,f=inp.files[0];inp.value=''; // chọn lại đúng file đó vẫn nhận
+ if(!f)return;if(!/^image\//.test(f.type)){bgMsg('Đây không phải ảnh. Chọn file JPEG, PNG hoặc WebP.');return}
+ bgCustom(URL.createObjectURL(f))};
 window.RetroBg={set(o){Object.assign(BGST,o);bgApply()},custom:bgCustom,state:BGST,min:()=>minAlpha(bgInfo().L)};
 
 show();

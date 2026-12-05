@@ -449,6 +449,72 @@ def app_bg_check(c):
     return bad
 
 
+def app_safety_check(c):
+    """Escape thuộc tính, khôi phục ảnh của bạn sau khi tải lại, hạn mức localStorage, thu hồi object URL, file hỏng, dữ liệu lưu xấu."""
+    import tempfile, shutil, numpy as np
+    from PIL import Image
+    bad = 0; tmp = tempfile.mkdtemp(prefix='retro-fix-')
+    rng = np.random.default_rng(5)
+    a = np.clip(rng.normal(150, 30, (300, 400, 3)), 0, 255).astype('uint8'); Image.fromarray(a).save(tmp + '/a.png')
+    open(tmp + '/x.txt', 'w').write('không phải ảnh'); open(tmp + '/bad.jpg', 'wb').write(b'\xff\xd8\xff\xe0 hong het')
+    def ok(cond, msg):
+        nonlocal bad
+        print('  %s %s' % ('ok  ' if cond else 'LỖI', msg)); bad += (not cond)
+    def fresh(pg):
+        c.goto('about:blank', wait=.1); c.goto(APP + '#' + pg, wait=.7)
+    def pick(path):
+        doc = c.send('DOM.getDocument'); nid = c.send('DOM.querySelector', nodeId=doc['root']['nodeId'], selector='#bg-file')['nodeId']
+        c.send('DOM.setFileInputFiles', files=[path], nodeId=nid); time.sleep(1.2)
+    c.size(1280, 800)
+    # 1. escape: tên app từ bên ngoài không chạy được mã
+    fresh('thong-bao'); c.js("localStorage.clear()"); fresh('thong-bao')
+    c.js("window.__pwn=0;window.alert=()=>{window.__pwn++}")
+    names = ['" onfocus="alert(1)" autofocus="', '<img src=x onerror=window.__pwn=1>', "'><svg onload=window.__pwn=2>"]
+    for nm in names:
+        c.js("document.getElementById('tb-name').value=%s;document.getElementById('tb-name-go').click()" % json.dumps(nm)); time.sleep(.2)
+    time.sleep(.5)
+    r = c.js("""(()=>{const li=[...document.querySelectorAll('#tb-apps li')].slice(0,3);
+      return {pwn:window.__pwn,img:document.querySelectorAll('#tb-apps img,#tb-apps svg').length,attr:[...document.querySelectorAll('#tb-apps *')].filter(e=>e.hasAttribute('onfocus')||e.hasAttribute('onerror')||e.hasAttribute('onload')||e.hasAttribute('autofocus')).length,
+      texts:li.map(l=>l.querySelector('b').textContent),aria:li.map(l=>l.querySelector('[data-rm]').getAttribute('aria-label')),n:DATA.apps.length}})()""")
+    ok(r['pwn'] == 0 and r['img'] == 0 and r['attr'] == 0, 'tên app độc hại không chạy mã, không sinh thẻ/thuộc tính lạ (%s)' % {k: r[k] for k in ('pwn', 'img', 'attr')})
+    ok(r['texts'][::-1] == [nm[:40] for nm in names], 'tên hiện đúng nguyên văn: %s' % r['texts'])
+    ok(all('Bỏ ' + t + ' khỏi' in al for t, al in zip(r['texts'], r['aria'])), 'aria-label giữ nguyên tên')
+    # 2. khôi phục ảnh của bạn sau khi tải lại
+    fresh('cai-dat'); c.js("localStorage.clear()"); fresh('cai-dat')
+    pick(tmp + '/a.png')
+    st = c.js("RetroBg.state.k+' '+document.getElementById('bg-img').src.slice(0,5)+' '+!!RetroBg.state.cd"); ok(st == 'custom blob: true', 'chọn ảnh qua ô file: áp ngay, đã lưu bản thu nhỏ (%s)' % st)
+    fresh('cai-dat'); time.sleep(1.2)
+    st = c.js("RetroBg.state.k+' '+document.getElementById('bg-img').src.slice(0,16)+' '+!!RetroBg.state.cd+' '+(JSON.parse(localStorage.getItem('retro-app-bg')).cd||'').slice(0,5)+' '+!!document.querySelector('#bg-list button[data-k=custom][aria-pressed=true]')")
+    ok(st == 'custom data:image/jpeg; true data: true', 'tải lại: ảnh của bạn và lựa chọn còn nguyên, bản lưu không bị ghi đè (%s)' % st)
+    # 3. hạn mức localStorage
+    fresh('cai-dat'); c.js("localStorage.clear()"); fresh('cai-dat')
+    c.js("Storage.prototype.setItem=function(){throw new DOMException('đầy','QuotaExceededError')}")
+    pick(tmp + '/a.png')
+    r = c.js("({k:RetroBg.state.k,cd:RetroBg.state.cd,src:document.getElementById('bg-img').src.slice(0,5),msg:document.getElementById('bg-msg').textContent,hid:document.getElementById('bg-msg').hidden})")
+    ok(r['k'] == 'custom' and r['cd'] is None and r['src'] == 'blob:' and r['msg'] == 'Ảnh lớn, chỉ dùng tới khi tắt app' and not r['hid'], 'lưu lỗi (hết hạn mức): ảnh vẫn dùng trong phiên, một dòng báo rõ (%s)' % r['msg'])
+    # 4. thu hồi object URL, chọn lại cùng file, file không phải ảnh, ảnh hỏng
+    fresh('cai-dat'); c.js("localStorage.clear()"); fresh('cai-dat')
+    c.js("window.__made=[];window.__rev=[];const mk=URL.createObjectURL.bind(URL),rv=URL.revokeObjectURL.bind(URL);URL.createObjectURL=f=>{const u=mk(f);__made.push(u);return u};URL.revokeObjectURL=u=>{__rev.push(u);rv(u)}")
+    pick(tmp + '/a.png'); pick(tmp + '/a.png')
+    r = c.js("({made:__made.length,rev:__rev,cur:RetroBg.state.custom.url,first:__made[0]})")
+    ok(r['made'] == 2 and r['rev'] == [r['first']] and r['cur'] != r['first'], 'chọn lại đúng file đó vẫn nhận; URL cũ được thu hồi, URL đang dùng thì không')
+    pick(tmp + '/x.txt'); r = c.js("({msg:document.getElementById('bg-msg').textContent,k:RetroBg.state.k})")
+    ok(r['msg'].startswith('Đây không phải ảnh') and r['k'] == 'custom', 'file không phải ảnh: báo một dòng, giữ ảnh đang dùng')
+    n = c.js("__rev.length"); pick(tmp + '/bad.jpg'); r = c.js("({msg:document.getElementById('bg-msg').textContent,rev:__rev.length,made:__made.length,k:RetroBg.state.k})")
+    ok(r['msg'].startswith('Không đọc được ảnh') and r['rev'] == n + 1 and r['k'] == 'custom', 'ảnh hỏng: báo một dòng, thu hồi URL của nó, giữ ảnh đang dùng')
+    # 5. kiểm dữ liệu đã lưu
+    for label, val in (('k lạ, a quá lớn', {'k': 'evil', 'i': 99, 'color': 'red', 'a': 9999, 'cd': 'javascript:alert(1)'}),
+                       ('a âm, ảnh lưu sai dạng', {'k': 'custom', 'i': -3, 'color': '#zzzzzz', 'a': -50, 'cd': 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4='}),
+                       ('không phải số', {'k': 'img', 'i': 'x', 'a': 'abc', 'cd': 5})):
+        fresh('cai-dat'); c.js("localStorage.setItem('retro-app-bg',%s)" % json.dumps(json.dumps(val))); fresh('cai-dat'); time.sleep(.5)
+        r = c.js("({k:RetroBg.state.k,i:RetroBg.state.i,a:RetroBg.state.a,cd:RetroBg.state.cd,col:RetroBg.state.color,v:+document.getElementById('bg-a').value,min:+document.getElementById('bg-a').min})")
+        good = r['k'] in ('img', 'color') and 0 <= r['i'] <= 2 and 50 <= r['a'] <= 96 and not r.get('cd') and r['col'] == '#d9d3bd' and r['min'] <= r['v'] <= 96
+        ok(good, 'dữ liệu lưu xấu (%s) bị bỏ hoặc kẹp lại: %s' % (label, {k: r[k] for k in ('k', 'i', 'a')}))
+    fresh('cai-dat'); c.js("localStorage.clear()")
+    shutil.rmtree(tmp, ignore_errors=True)
+    return bad
+
+
 def app_check():
     c = Chrome(); bad = 0; n = 0; cstat = []
     try:
@@ -503,6 +569,7 @@ def app_check():
             print('  %s %s' % ('ok  ' if ok else 'LỖI', nm)); bad += (not ok)
         print('JS lỗi:', c.errors or 'không'); bad += len(c.errors)
         bad += app_bg_check(c)
+        bad += app_safety_check(c)
         print('Tương phản chữ (WCAG AA, đo trên điểm ảnh đã vẽ): %d dòng chữ ở %d lượt màn, thấp nhất %.2f (cần >= %.1f, chữ lớn >= %.1f)' % (sum(k for _, k in cstat), len(cstat), min(lo for lo, _ in cstat), CONTRAST_MIN, CONTRAST_MIN_LARGE))
         print('Đã kiểm tra %d lượt màn, %d lỗi' % (n, bad))
     finally:
