@@ -57,15 +57,16 @@ main{max-width:1120px;margin:0 auto;padding:28px 20px 40px;display:flex;gap:36px
 .scr .fl>.t{position:static;padding:3px 0;height:20px}
 .scr .fl .grow{flex:1;min-width:0;text-align:right}
 .scr .fl .fix{flex:none}
-.scr .mq span{display:inline-block}
+.scr .mq .mi{display:inline-block;white-space:nowrap}
+.scr .mq .mi i{display:inline-block;width:var(--gap,28px)}
 .scr .sel{background:var(--sel);border-radius:5px}
 .scr .sel::before{content:"";position:absolute;left:0;top:4px;bottom:4px;width:2px;background:var(--moss);border-radius:1px}
 .scr .btn{border-radius:5px;background:var(--bg)}.scr .btn.on{background:var(--sel);box-shadow:inset 0 0 0 1.5px var(--moss)}
 .scr .bar{background:var(--off);border-radius:1px}
 .scr .thumb{background:var(--moss);border-radius:1px}
-@keyframes mq{0%,18%{transform:translateX(0)}82%,100%{transform:translateX(var(--d))}}
+@keyframes mq{0%,12%{transform:translateX(0)}100%{transform:translateX(var(--d))}}
 @keyframes ring{0%{opacity:.15}50%{opacity:1}100%{opacity:.15}}
-body.still .mq span{animation:none!important}
+body.still .mq .mi{animation:none!important}
 html.embed body{background:transparent}html.embed main{padding:0;gap:0;display:block}html.embed .sim,html.embed .help,html.embed .ant{display:none}html.embed .tv{padding-top:0}html.embed .body{box-shadow:inset 0 -5px 0 #d6cdb2}html.embed .feet{display:none}
 html.embed .body{padding:22px 28px 22px 30px;gap:26px}
 @media(max-width:760px){html:not(.embed){--k:2}html:not(.embed) .body{padding:22px 20px;gap:18px;flex-wrap:wrap;justify-content:center}html:not(.embed) .btns{flex-direction:row}html:not(.embed) .ant{display:none}html:not(.embed) .tv{padding-top:0}.sim{width:100%}}
@@ -105,7 +106,7 @@ html.embed .body{padding:22px 28px 22px 30px;gap:26px}
   </section>
   <section>
    <h2>Ghi chú</h2>
-   <p>Mọi ô có kích thước cố định. Chữ dài hơn ô hiện “…”, hoặc chạy ngang ở tên app và người gửi, hoặc cuộn bằng ▲ ▼ ở nội dung thông báo.</p>
+   <p>Mọi ô có kích thước cố định. Chữ dài hơn ô hiện “…”. Tên app trong thông báo chạy ngang một chiều rồi lặp lại có khoảng hở (như LVGL scroll circular). Người gửi và nội dung xuống dòng đủ và cuộn bằng ▲ ▼.</p>
   </section>
  </aside>
 </main>
@@ -148,7 +149,7 @@ const col=c=>`var(--${c})`;
 const LH={11:14,14:18,28:32},EXT={11:3,14:4,28:2}; // khung chữ cao hơn dòng một chút để dấu chồng (Ấ, Ổ…) không bị cắt
 function T(x,y,w,sz,text,o={}){
   const e=EXT[sz],pos=`left:${x}px;top:${y-e}px;width:${w}px;height:${LH[sz]+2*e}px;padding:${e}px 0;color:${col(o.c||'cream')}`;
-  if(o.mq)return `<div class="t s${sz} ${o.w?'w'+o.w:''} mq" data-mq style="${pos}"><span>${esc(text)}</span></div>`;
+  if(o.mq)return `<div class="t s${sz} ${o.w?'w'+o.w:''} mq" data-mq style="${pos}"><span class="mi"><span>${esc(text)}</span></span></div>`;
   const cls=['t','s'+sz,o.w?'w'+o.w:'',o.ell?'ell':'',o.al||''].join(' ');
   return `<div class="${cls}" style="${pos}">${esc(text)}</div>`}
 function B(x,y,w,h,cls,inner='',st=''){return `<div class="${cls}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;${st}">${inner}</div>`}
@@ -301,17 +302,16 @@ function vConfirm(v){const reset=v.what==='reset';
    T(20,56,120,11,reset?'Xóa cài đặt, giữ ảnh':S.net,{c:'sand',al:'c',ell:1})+
    B(22,76,52,22,'btn'+(v.sel===0?' on':''))+T(22,78,52,14,'Hủy',{w:6,al:'c'})+
    B(86,76,52,22,'btn'+(v.sel===1?' on':''))+T(86,78,52,14,reset?'Đặt lại':'Quên',{w:6,al:'c',c:'warn'})}
-const BLH=17,BVIS=3;
+const BLH=20,BVIS=3,VY=40; // vùng cuộn: người gửi (xuống dòng đủ) rồi nội dung, mọi dòng cao 20 px nên cuộn theo dòng không cắt nửa dòng
 function vDetail(v){
-  const m=S.notifs[v.i],lines=bodyLines(m.body),maxS=Math.max(0,lines-BVIS);
-  return T(12,20,100,11,m.app,{c:'moss',w:6,mq:1})+T(114,20,42,11,m.time,{c:'sand',al:'r',ell:1})+
-   T(12,37,144,14,m.from,{w:6,mq:1})+B(12,57,144,1,'','',`background:${col('off')}`)+
-   `<div class="t s11 nbody" data-body="1" style="left:12px;top:59px;width:142px;height:${BLH*BVIS}px;white-space:normal;overflow:hidden;overflow-wrap:anywhere;color:${col('sand')};line-height:${BLH}px"><div style="position:static;transform:translateY(${-v.sc*BLH}px);line-height:${BLH}px">${esc(m.body)}</div></div>`+
-   (lines>BVIS?B(157,59,2,BLH*BVIS,'bar')+B(157,59+Math.round((BLH*BVIS-10)*v.sc/Math.max(1,maxS)),2,Math.max(8,Math.round(BLH*BVIS*BVIS/lines)),'thumb'):'')+
-   T(12,111,96,11,'Giữ OK: quay lại',{c:'sand'})+T(112,111,44,11,`${v.i+1}/${S.notifs.length}`,{c:'sand',al:'r'})}
+  const m=S.notifs[v.i],lines=bodyLines(m),maxS=Math.max(0,lines-BVIS),H=BLH*BVIS;
+  return T(12,20,78,11,m.app,{c:'moss',w:6,mq:1})+T(100,20,56,11,m.time,{c:'sand',al:'r',ell:1})+
+   `<div class="t s11 nbody" data-body="1" data-lh="${BLH}" style="left:12px;top:${VY}px;width:142px;height:${H}px;white-space:normal;overflow:hidden;overflow-wrap:anywhere;line-height:${BLH}px"><div style="position:static;transform:translateY(${-v.sc*BLH}px);line-height:${BLH}px"><div style="position:static;font-weight:600;color:${col('cream')}">${esc(m.from)}</div><div style="position:static;color:${col('sand')}">${esc(m.body)}</div></div></div>`+
+   (lines>BVIS?B(157,VY,2,H,'bar')+B(157,VY+Math.round((H-10)*v.sc/Math.max(1,maxS)),2,Math.max(8,Math.round(H*BVIS/lines)),'thumb'):'')+
+   T(12,108,96,11,'Giữ OK: quay lại',{c:'sand'})+T(112,108,44,11,`${v.i+1}/${S.notifs.length}`,{c:'sand',al:'r'})}
 let measEl=null;
-function bodyLines(txt){if(!measEl){measEl=document.createElement('div');measEl.style.cssText='position:absolute;visibility:hidden;left:-999px;top:0;width:142px;font:500 11px/17px BVP;overflow-wrap:anywhere;white-space:normal';document.body.appendChild(measEl)}
-  measEl.textContent=txt;return Math.round(measEl.scrollHeight/17)}
+function bodyLines(m){if(!measEl){measEl=document.createElement('div');measEl.style.cssText='position:absolute;visibility:hidden;left:-999px;top:0;width:142px;font:500 11px/20px BVP;overflow-wrap:anywhere;white-space:normal';document.body.appendChild(measEl)}
+  measEl.innerHTML='<div style="font-weight:600"></div><div></div>';measEl.children[0].textContent=m.from;measEl.children[1].textContent=m.body;return Math.round(measEl.scrollHeight/BLH)}
 
 // ===== Điều hướng =====
 function push(v){S.stack.push(v)}
@@ -354,7 +354,10 @@ function render(){
   el.innerHTML=scr();
   el.style.filter=S.bright<5?`brightness(${.45+S.bright*.11})`:'';
   // chữ chạy ngang cho nhãn quá dài (LVGL: LV_LABEL_LONG_SCROLL_CIRCULAR)
-  el.querySelectorAll('.mq').forEach(b=>{const sp=b.firstElementChild,ov=sp.scrollWidth-b.clientWidth;if(ov>0){b.dataset.over=ov;sp.style.setProperty('--d',-(ov+4)+'px');sp.style.animation=`mq ${Math.max(3,ov/18+2)}s linear infinite alternate`}});
+  el.querySelectorAll('.mq').forEach(b=>{const mi=b.firstElementChild,txt=mi.firstElementChild,w=txt.getBoundingClientRect().width/(+getComputedStyle(el).getPropertyValue('--k')||1);
+    const bw=b.clientWidth;b.dataset.mqw=w.toFixed(2);
+    if(w>bw+.5){const GAP=28;mi.style.setProperty('--gap',GAP+'px');mi.insertAdjacentHTML('beforeend','<i></i><span>'+txt.innerHTML+'</span>');
+      mi.style.setProperty('--d',-(w+GAP)+'px');mi.style.animation=`mq ${((w+GAP)/22+.6).toFixed(2)}s linear infinite`}});
   document.body.dataset.page=PAGES[S.page].id;document.body.dataset.idle=S.idle?1:0}
 function wake(){S.last=Date.now()}
 function press(b){
@@ -373,7 +376,7 @@ function press(b){
     if(v.id==='list'){const n=S.notifs.length;
       if(b===0)v.sel=(v.sel+n-1)%n;else if(b===2)v.sel=(v.sel+1)%n;
       else{S.notifs[v.sel].unread=false;push({id:'detail',i:v.sel,sc:0})}}
-    else{const m=S.notifs[v.i],mx=Math.max(0,bodyLines(m.body)-BVIS);
+    else{const m=S.notifs[v.i],mx=Math.max(0,bodyLines(m)-BVIS);
       if(b===2){if(v.sc<mx)v.sc=Math.min(mx,v.sc+2);else if(v.i<S.notifs.length-1){v.i++;v.sc=0;S.notifs[v.i].unread=false}}
       else if(b===0){if(v.sc>0)v.sc=Math.max(0,v.sc-2);else if(v.i>0){v.i--;v.sc=0;S.notifs[v.i].unread=false}}}
   }else if(pid==='dev'){const n=S.devs.length;

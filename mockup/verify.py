@@ -31,7 +31,7 @@ CASES = {
  '08-thongbao-chitiet': ('Thông báo: chi tiết', "dock.open(2,[{id:'list',sel:0},{id:'detail',i:0,sc:0}])"),
  '09-thongbao-dai-dau': ('Thông báo dài: đầu', "dock.notify(dock.LONG_NOTIF)"),
  '10-thongbao-dai-giua': ('Thông báo dài: giữa', "dock.notify(dock.LONG_NOTIF);dock.S.stack[1].sc=8;dock.render()"),
- '11-thongbao-dai-cuoi': ('Thông báo dài: cuối', "dock.notify(dock.LONG_NOTIF);dock.S.stack[1].sc=dock.bodyLines(dock.S.notifs[0].body)-3;dock.render()"),
+ '11-thongbao-dai-cuoi': ('Thông báo dài: cuối', "dock.notify(dock.LONG_NOTIF);dock.S.stack[1].sc=dock.bodyLines(dock.S.notifs[0])-3;dock.render()"),
  '12-thongbao-rong': ('Thông báo: trống', "dock.go({notifs:[]});dock.open(2)"),
  '13-thietbi': ('Thiết bị', "dock.go({devs:%s});dock.open(3)" % DEVS),
  '14-thietbi-chon': ('Thiết bị: đang chọn', "dock.go({devs:%s});dock.open(3,[{id:'list',sel:2}])" % DEVS),
@@ -75,7 +75,7 @@ CHECK_JS = r"""(()=>{
  const area=a=>Math.max(0,a.r-a.l)*Math.max(0,a.b-a.t);
  const inside=(a,b,e=.6)=>a.l>=b.l-e&&a.t>=b.t-e&&a.r<=b.r+e&&a.b<=b.b+e;
  const cv=document.createElement('canvas').getContext('2d');
- const out={over:[],outside:[],overlap:[],straddle:[],trunc:[],mq:[],lines:[],clipped:[]};
+ const out={over:[],outside:[],overlap:[],straddle:[],trunc:[],mq:[],lines:[],clipped:[],gap:[]};
  const texts=[...scr.querySelectorAll('.t')].filter(e=>e.textContent.trim()).map(e=>{
    const box=R(e),rg=document.createRange();rg.selectNodeContents(e);
    const rr=rg.getBoundingClientRect(),cs=getComputedStyle(e);
@@ -92,22 +92,41 @@ CHECK_JS = r"""(()=>{
    if(!inside(o.ink,{l:0,t:0,r:160,b:128},.01))out.outside.push(o.txt+' '+JSON.stringify(o.ink));
    if(e.scrollWidth>e.clientWidth+.5){ if(e.classList.contains('mq'))out.mq.push(o.txt); else if(e.classList.contains('ell'))out.trunc.push(o.txt); else out.over.push('rộng: '+o.txt+' '+e.scrollWidth+'>'+e.clientWidth)}
    if(!e.classList.contains('nbody')&&!e.classList.contains('mq')&&e.scrollHeight>e.clientHeight+.5)out.over.push('cao: '+o.txt+' '+e.scrollHeight+'>'+e.clientHeight);
-   if(e.classList.contains('nbody')){const inner=e.firstElementChild,lh=17;
+   if(e.classList.contains('nbody')){const inner=e.firstElementChild,lh=+e.dataset.lh;
      if(e.clientHeight%lh!==0)out.lines.push('khung nội dung không chia hết dòng');
      const tr=new DOMMatrix(getComputedStyle(inner).transform).m42;if(Math.abs(tr%lh)>.01)out.lines.push('cuộn lệch dòng '+tr);
-     const rg=document.createRange();rg.selectNodeContents(inner);
-     for(const q of rg.getClientRects()){const t=q.top-F.top,b=q.bottom-F.top,B=o.box;
+     const qs=[];const tw=document.createTreeWalker(inner,NodeFilter.SHOW_TEXT);let tn;while(tn=tw.nextNode()){const r2=document.createRange();r2.selectNodeContents(tn);qs.push(...r2.getClientRects())}
+     for(const q of qs){ // khung dòng = vùng chữ 14 px + 3 px mỗi phía (dòng cao 20 px)
+       const t=q.top-F.top-3,b=q.bottom-F.top+3,B=o.box;
        if((t<B.t-.5&&b>B.t+.5)||(t<B.b-.5&&b>B.b+.5))out.lines.push('dòng bị cắt nửa '+Math.round(t)+'-'+Math.round(b))}}}
+ // nhãn chạy ngang phải cách chữ bên cạnh cùng hàng ít nhất 6 px
+ for(const m of texts.filter(o=>o.e.classList.contains('mq')))for(const o of texts){if(o===m)continue;
+   const dy=Math.min(m.box.b,o.box.b)-Math.max(m.box.t,o.box.t);if(dy>6&&o.ink.l>=m.box.r-.5&&o.ink.l-m.box.r<6)out.gap.push(m.txt+' / '+o.txt+' hở '+(o.ink.l-m.box.r).toFixed(1)+' px')}
  for(let i=0;i<texts.length;i++)for(let j=i+1;j<texts.length;j++){const a=texts[i].ink,b=texts[j].ink;
    const x=inter(a,b);if(x.r-x.l>.3&&x.b-x.t>1.2)out.overlap.push(texts[i].txt+' / '+texts[j].txt)}
  const panels=[...scr.querySelectorAll('.p,.btn,.sel')].map(e=>R(e));
  for(const o of texts)for(const P of panels){const x=inter(o.ink,P);if(area(x)>.3&&!inside(o.ink,P,.6))out.straddle.push(o.txt)}
  return out})()"""
 
+COVER_JS = r"""(()=>{const b=document.querySelector('#scr .nbody'),inner=b.firstElementChild,I=inner.getBoundingClientRect(),B=b.getBoundingClientRect();
+ const all=[],vis=[],qs=[];const tw=document.createTreeWalker(inner,NodeFilter.SHOW_TEXT);let tn;while(tn=tw.nextNode()){const r2=document.createRange();r2.selectNodeContents(tn);qs.push(...r2.getClientRects())}
+ for(const q of qs){if(q.width<.5)continue;const id=Math.round(q.top-I.top);if(!all.includes(id))all.push(id);
+  if(q.top-3>=B.top-.5&&q.bottom+3<=B.bottom+.5&&!vis.includes(id))vis.push(id)}
+ return {all,vis}})()"""
+
+MQ_JS = r"""(()=>{const out=[];for(const b of document.querySelectorAll('#scr .mq')){const mi=b.firstElementChild,w=+b.dataset.mqw,bw=b.clientWidth,txt=b.textContent.slice(0,30);
+ if(w<=bw+.5){out.push({txt,fits:true});continue}
+ const gap=parseFloat(getComputedStyle(mi).getPropertyValue('--gap')),B=b.getBoundingClientRect();mi.style.animation='none';
+ const cl=getComputedStyle(b).overflowX;
+ for(const [name,off] of [['dau',0],['duoi',-(w-bw)],['noi-vong',-(w+gap)]]){mi.style.transform='translateX('+off+'px)';
+  const sp=[...mi.children].filter(e=>e.tagName==='SPAN'),r1=sp[0].getBoundingClientRect(),r2=sp[1].getBoundingClientRect();
+  out.push({txt,name,clip:cl,bw,gap,r1:[r1.left-B.left,r1.right-B.left],r2:[r2.left-B.left,r2.right-B.left],anim:mi.style.animationName})}}
+ return out})()"""
+
 CLIP_JS = r"""(()=>{ // khung dòng + đệm có đủ chỗ cho dấu chồng của chữ Việt không (khoảng trống >= 0)
  const caps='ẤẦẨẪẬẮẰẲẴẶẾỀỂỄỆỐỒỔỖỘỚỜỞỠỢỨỪỬỮỰỲỴỶỸ',low='áạảãấầẩẫậắằẳẵặéẹẻẽếềểễệíịỉĩóọỏõốồổỗộớờởỡợúụủũứừửữựýỳỵỷỹ gjpqy,;()[]',num='0123456789:,.°-%/';
  const c=document.createElement('canvas').getContext('2d'),res=[];
- for(const [sz,lh,ext,w,S,tag] of [[11,14,3,500,caps+low,'chữ'],[11,14,3,600,caps+low,'chữ'],[14,18,4,600,caps+low,'chữ'],[28,32,2,700,num,'số'],[11,17,0,500,caps+low,'nội dung thông báo']]){
+ for(const [sz,lh,ext,w,S,tag] of [[11,14,3,500,caps+low,'chữ'],[11,14,3,600,caps+low,'chữ'],[14,18,4,600,caps+low,'chữ'],[28,32,2,700,num,'số'],[11,20,0,500,caps+low,'nội dung thông báo'],[11,20,0,600,caps+low,'người gửi trong vùng cuộn']]){
    c.font=w+' '+sz+'px BVP';const m=c.measureText(S);
    const base=ext+(lh-(m.fontBoundingBoxAscent+m.fontBoundingBoxDescent))/2+m.fontBoundingBoxAscent;
    res.push({sz,lh,w,tag,above:+(base-m.actualBoundingBoxAscent).toFixed(2),below:+((ext+lh-(base-ext))-m.actualBoundingBoxDescent).toFixed(2)})}
@@ -131,9 +150,8 @@ def dock_check():
         dock_page(c, 1)
         print('Cỡ chữ và dấu chồng (khoảng trống trên/dưới trong khung chữ, phải >= 0):')
         for r in c.js(CLIP_JS):
-            body = r['tag'] == 'nội dung thông báo'
-            ok = r['above'] >= (-1.6 if body else -0.01) and r['below'] >= -0.01
-            print('  %2dpx dòng %2d w%d %-20s chừa trên %5.2f dưới %5.2f px  %s' % (r['sz'], r['lh'], r['w'], r['tag'], r['above'], r['below'], ('ok' if r['above'] >= 0 else 'ok, dấu cao nhất của Ẳ/Ấ… hụt %.1f px ở dòng đầu khung cuộn' % -r['above']) if ok else 'CẮT'))
+            ok = r['above'] >= -0.01 and r['below'] >= -0.01
+            print('  %2dpx dòng %2d w%d %-20s chừa trên %5.2f dưới %5.2f px  %s' % (r['sz'], r['lh'], r['w'], r['tag'], r['above'], r['below'], 'ok' if ok else 'CẮT'))
             bad += (not ok)
         allc = [(k, v[1]) for k, v in CASES.items()] + list(STRESS.items())
         trunc = {}
@@ -141,24 +159,47 @@ def dock_check():
             for name, js in allc:
                 run_case(c, th, js); n += 1
                 r = c.js(CHECK_JS)
-                for k in ('over', 'outside', 'overlap', 'straddle', 'lines', 'clipped'):
+                for k in ('over', 'outside', 'overlap', 'straddle', 'lines', 'clipped', 'gap'):
                     for m in r[k]:
                         bad += 1; print('LỖI [%s | bộ màu %d] %s: %s' % (name, th, k, m))
                 for m in r['trunc']: trunc.setdefault(m, set()).add(name)
         # cuộn từng bước trong thông báo dài: không dòng nào bị cắt nửa
         for th in range(3):
             run_case(c, th, "dock.notify(dock.LONG_NOTIF)")
-            total = c.js("dock.bodyLines(dock.S.notifs[0].body)")
+            total = c.js("dock.bodyLines(dock.S.notifs[0])")
             steps = 0
             while True:
                 r = c.js(CHECK_JS); n += 1; steps += 1
-                for k in ('over', 'outside', 'overlap', 'straddle', 'lines', 'clipped'):
+                for k in ('over', 'outside', 'overlap', 'straddle', 'lines', 'clipped', 'gap'):
                     for m in r[k]:
                         bad += 1; print('LỖI [cuộn bước %d | bộ màu %d] %s: %s' % (steps, th, k, m))
                 before = c.js("dock.S.stack[1].sc"); c.js("dock.press(2)")
                 if c.js("dock.S.stack[1].i") != 0 or c.js("dock.S.stack[1].sc") == before and steps > 40: break
                 if c.js("dock.S.stack[1].sc") == before: break
             print('Thông báo dài: %d dòng, %d bước cuộn, bộ màu %d' % (total, steps, th))
+        # nhãn chạy ngang: trạng thái đầu, đuôi (đọc hết chữ), nối vòng; vùng cuộn phủ mọi dòng kể cả người gửi xuống dòng
+        for th in range(3):
+            run_case(c, th, "dock.notify(dock.LONG_NOTIF)")
+            res = c.js(MQ_JS); marq = [m for m in res if not m.get('fits')]
+            bad += (len(marq) == 0)
+            if not marq: print('LỖI nhãn chạy ngang không xuất hiện ở thông báo dài')
+            for m in marq:
+                ok = (m['clip'] != 'visible' and abs(m['r1'][0]) < .6) if m['name'] == 'dau' else \
+                     (m['r1'][1] <= m['bw'] + .6 and m['r1'][1] >= m['bw'] - 1 and m['r2'][0] >= m['bw'] + m['gap'] - 1) if m['name'] == 'duoi' else \
+                     (abs(m['r2'][0]) < .6)
+                bad += (not ok)
+                print('  %s nhãn “%s” [%s] chữ 1 %.1f..%.1f, chữ 2 %.1f..%.1f, khung %d, hở %d px, bộ màu %d' % ('ok  ' if ok else 'LỖI', m['txt'], m['name'], m['r1'][0], m['r1'][1], m['r2'][0], m['r2'][1], m['bw'], m['gap'], th))
+        for th in range(3):
+            for label, js in (('người gửi dài', "dock.notify(dock.LONG_NOTIF)"), ('người gửi ngắn', "dock.notify(dock.S.notifs[1])")):
+                run_case(c, th, js); seen = set(); allids = set(); last = None
+                for _ in range(60):
+                    cv = c.js(COVER_JS); allids |= set(cv['all']); seen |= set(cv['vis']); last = cv
+                    sc = c.js("dock.S.stack[1].sc"); c.js("dock.press(2)")
+                    if c.js("dock.S.stack[1].i") != 0 or c.js("dock.S.stack[1].sc") == sc: break
+                miss = sorted(allids - seen)
+                ok = not miss and max(allids) in last['vis']
+                bad += (not ok)
+                print('  %s vùng cuộn (%s, bộ màu %d): %d dòng, %d dòng từng hiện trọn%s, dòng cuối %s' % ('ok  ' if ok else 'LỖI', label, th, len(allids), len(seen), '' if not miss else ', THIẾU ' + str(miss), 'đọc được' if max(allids) in last['vis'] else 'KHÔNG tới được'))
         print('\nChữ bị cắt thành “…” (chủ ý, là nội dung người dùng hoặc tên dài):')
         for m, w in sorted(trunc.items()): print('  %-44s (%d tình huống)' % (m, len(w)))
         # nút bấm
@@ -378,7 +419,7 @@ def sheets(src, out):
     font = lambda sz: ImageFont.truetype(os.path.join(HERE, 'assets/fonts/BeVietnamPro-SemiBold.ttf'), sz)
     BG, FG = (237, 230, 211), (47, 58, 41)
     # ---- dock: mỗi dòng một màn, 3 bộ màu cạnh nhau, 2x (320x256)
-    key = ['01-home', '02-home-dht-loi-pc-tat', '04-thoitiet', '07-thongbao-ds', '08-thongbao-chitiet', '09-thongbao-dai-dau',
+    key = ['01-home', '02-home-dht-loi-pc-tat', '04-thoitiet', '07-thongbao-ds', '08-thongbao-chitiet', '09-thongbao-dai-dau', '11-thongbao-dai-cuoi',
            '13-thietbi', '17-caidat-menu', '19-wifi', '24-doianh-ma', '26-zigbee-ghep', '30-khoiphuc', '31-cho-la', '32-cho-anh-goc']
     rest = [k for k in CASES if k not in key]
     cw, ch, pad, head = 320, 256, 10, 30
