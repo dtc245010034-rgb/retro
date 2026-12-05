@@ -16,7 +16,6 @@
 /* Font chi dung font Be Vietnam Pro nhung san (src/fonts), khong bien dich Montserrat. */
 #define LV_FONT_MONTSERRAT_14 0
 #define LV_FONT_CUSTOM_DECLARE LV_FONT_DECLARE(ui_font_11) LV_FONT_DECLARE(ui_font_11b) LV_FONT_DECLARE(ui_font_14) LV_FONT_DECLARE(ui_font_28)
-#define LV_USE_CUSTOM_FONT_DEFAULT 1
 #define LV_FONT_DEFAULT &ui_font_11
 /* Mau do hoa va kieu ve tu viet bang tay (theme.cpp), khong dung theme co san. */
 #define LV_USE_THEME_DEFAULT 0

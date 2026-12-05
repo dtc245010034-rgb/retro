@@ -1,0 +1,142 @@
+#ifdef ARDUINO
+#include "app.h"
+#include <Arduino.h>
+#include <esp_heap_caps.h>
+#include <lvgl.h>
+#include <cmath>
+#include "board.h"
+#include "model.h"
+#include "proto.h"
+#include "settings.h"
+#include "ui.h"
+
+// UART0 qua chip CH343 (cong USB co chip, khong phai cong USB native). Toc do theo spec muc 5.
+static constexpr uint32_t kBaud = 921600;
+static constexpr uint32_t kSaveDelayMs = 2000;   // luu cai dat sau 2 s khong doi
+static constexpr uint32_t kSenseMs = 2000;       // doc DHT11 moi 2 s
+static constexpr int kSenseFailMax = 3;          // DHT11 hay loi le: 3 lan lien thi moi hien "--"
+static constexpr size_t kRxPerLoop = 4096;       // byte doc toi da moi vong, de UI khong dung
+
+static Model g_m;
+static LineReader g_rx;
+static bool g_saveDue = false;
+static uint32_t g_changedAt = 0;
+static uint32_t g_uiUs = 0, g_drawUs = 0;        // lon nhat tu lan "status" truoc
+
+// Hai bo dem 20 dong (2 x 6,4 KB), ve tung phan.
+static uint16_t g_buf1[160 * 20], g_buf2[160 * 20];
+
+static void flushCb(lv_display_t* d, const lv_area_t* a, uint8_t* px) {
+  const uint32_t n = (uint32_t)lv_area_get_width(a) * (uint32_t)lv_area_get_height(a);
+  lv_draw_rgb565_swap(px, n);  // ST7735 nhan byte cao truoc
+  boardPush(a->x1, a->y1, a->x2, a->y2, (const uint16_t*)px);
+  lv_display_flush_ready(d);
+}
+
+static uint32_t tickCb() { return millis(); }
+
+struct Host : ProtoHost {
+  void beep(uint16_t ms) override { boardBeep(ms); }
+  void settingsChanged() override {
+    boardBacklight(g_m.cfg.brightness);
+    g_saveDue = true;
+    g_changedAt = millis();
+  }
+  Stats stats() override {
+    Stats s;
+    s.heap = esp_get_free_heap_size();
+    s.minHeap = esp_get_minimum_free_heap_size();
+    s.maxBlock = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
+    s.up = millis() / 1000;
+    s.uiUs = g_uiUs;
+    s.drawUs = g_drawUs;
+    g_uiUs = g_drawUs = 0;
+    return s;
+  }
+};
+static Host g_host;
+
+static void sendLine(const std::string& s) {
+  Serial.write((const uint8_t*)s.data(), s.size());
+  Serial.write('\n');
+}
+
+static void pollSerial(uint32_t now) {
+  size_t budget = kRxPerLoop;
+  while (budget-- && Serial.available() > 0) {
+    const int c = Serial.read();
+    if (c < 0) break;
+    switch (g_rx.feed((char)c)) {
+      case LineReader::Res::Line: sendLine(handleLine(g_rx.line(), g_m, g_host, now)); break;
+      case LineReader::Res::TooLong: sendLine(tooLongReply()); break;
+      case LineReader::Res::None: break;
+    }
+  }
+}
+
+static void pollSense(uint32_t now) {
+  static uint32_t last = 0;
+  static int fails = 0;
+  static bool first = true;
+  if (!first && (uint32_t)(now - last) < kSenseMs) return;
+  first = false;
+  last = now;
+  float t, h;
+  boardSense(t, h);
+  if (std::isnan(t)) {
+    if (++fails >= kSenseFailMax) { g_m.temp = NAN; g_m.hum = NAN; }
+  } else {
+    fails = 0;
+    g_m.temp = t;
+    g_m.hum = h;
+  }
+}
+
+void appSetup() {
+  Serial.setRxBufferSize(8192);  // du cho mot loat lenh trong luc dang ve man
+  Serial.begin(kBaud);
+  boardInit();
+  clearSpikeNvs();
+  g_m.cfg = loadSettings();
+  boardBacklight(g_m.cfg.brightness);
+
+  lv_init();
+  lv_tick_set_cb(tickCb);
+  lv_display_t* d = lv_display_create(160, 128);
+  lv_display_set_color_format(d, LV_COLOR_FORMAT_RGB565);
+  lv_display_set_flush_cb(d, flushCb);
+  lv_display_set_buffers(d, g_buf1, g_buf2, sizeof g_buf1, LV_DISPLAY_RENDER_MODE_PARTIAL);
+  uiInit();
+  g_m.lastInput = millis();
+
+  if (g_m.cfg.sound) boardBeep(60);
+  sendLine(helloEvent());
+}
+
+void appLoop() {
+  const uint32_t now = millis();
+  pollSerial(now);
+
+  Key k;
+  while (boardKey(k, now)) {
+    if (g_m.cfg.sound && !g_m.idle) boardBeep(12);
+    g_m.press(k, now);
+  }
+  pollSense(now);
+  g_m.tick(now);
+
+  if (g_saveDue && (uint32_t)(now - g_changedAt) >= kSaveDelayMs) {
+    saveSettings(g_m.cfg);
+    g_saveDue = false;
+  }
+
+  uint32_t t0 = micros();
+  uiSync(g_m, now);
+  uint32_t t1 = micros();
+  lv_timer_handler();
+  uint32_t t2 = micros();
+  if (t1 - t0 > g_uiUs) g_uiUs = t1 - t0;
+  if (t2 - t1 > g_drawUs) g_drawUs = t2 - t1;
+  delay(2);
+}
+#endif

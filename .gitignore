@@ -3,3 +3,5 @@ build/
 *.elf
 .DS_Store
 tests/host/out/
+__pycache__/
+.pytest_cache/

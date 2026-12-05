@@ -460,8 +460,11 @@ uint32_t signature(const Model& m) {
   Hash h;
   h.u((int)m.page); h.u(m.inside); h.u(m.detail); h.u(m.sel); h.u(m.scroll); h.u(m.idle);
   h.u(m.cfg.theme); h.u(m.cfg.clock);
-  h.u(std::isnan(m.temp) ? INT32_MIN : (int32_t)lroundf((m.temp + m.cfg.tempOffset) * 10));
-  h.u(std::isnan(m.hum) ? INT32_MIN : (int32_t)lroundf(m.hum));
+  // Nhiet do, do am chi hien o Trang chu: trang khac (nhat la man cho la roi) khong dung lai cay moi lan DHT doi.
+  if (!m.idle && m.page == Page::Home) {
+    h.u(std::isnan(m.temp) ? INT32_MIN : (int32_t)lroundf((m.temp + m.cfg.tempOffset) * 10));
+    h.u(std::isnan(m.hum) ? INT32_MIN : (int32_t)lroundf(m.hum));
+  }
   const Env& e = m.env;
   h.u(e.minutes); h.s(e.date); h.u(e.wifi); h.u(e.bars);
   h.u(e.wx.valid); h.s(e.wx.city); h.s(e.wx.desc); h.s(e.wx.updated);

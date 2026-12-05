@@ -51,3 +51,8 @@ Task 5 luu y cho Task 6: uiSync(Model&) khong const; Model them detail/scroll/sc
 Task 5: complete (commits b310421..c108945, review clean). Ruling: chap nhan uiSync(Model&) khong const.
 Task 5: minor (deferred -> Task 6): signature() bam ca temp/hum moi trang -> dung lai cay, la roi nhay pha; '...' thay '…'; Env (wx.city, desc, ten thiet bi) phai qua cleanText truoc khi vao Model; test note 40 ky tu bo qua addNote; xoa LV_USE_CUSTOM_FONT_DEFAULT (macro khong ton tai); ghi chu now khong dung trong uiSync.
 2026-12-05: DUNG theo yeu cau nguoi dung sau Task 5 (5h ~75%). Tiep: Task 6.
+2026-12-05 (phien cloud, khong co board): them chang 7 ESP-NOW vao spec/lo trinh (nguoi dung dong y), Zigbee -> 8, Windows -> 9.
+Task 6: buoc 1-4 lam trong phien cloud, Claude tu lam (khong subagent). Them src/keys, src/proto, src/settings, src/board, src/app; retro.ino chi goi appSetup/appLoop.
+Task 6: test host: settings 39, keys 20, proto 82 kiem tra DAT; render 64 anh 0 loi. Bien dich arduino-esp32 4.0.0 sach: app 627 KB, RAM tinh 30,8 KB. tests/device chay voi gia lap (proto.cpp qua pty): 8 dat, 3 bo qua (reset, DHT).
+Task 6: da xu ly 2 viec Task 5 de lai: signature chi bam nhiet/am o Trang chu (khong dung lai cay o man cho), xoa LV_USE_CUSTOM_FONT_DEFAULT. Con de lai: Env qua cleanText (chang 3), '...' -> '…'.
+Task 6: CON LAI (can board): nap, pytest tests/device, do heap/uiUs/drawUs, nguoi dung xac nhan (buoc 6), xoa spike_radio (buoc 7). Chua co ai soat doc lap code Task 6.

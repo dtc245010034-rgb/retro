@@ -1,0 +1,162 @@
+// Test giao thuc USB (Task 6): lenh, tra loi, dong hong/dai, set tat-ca-hoac-khong.
+#include <ArduinoJson.h>
+#include <cmath>
+#include <cstdio>
+#include <string>
+#include <vector>
+#include "proto.h"
+#include "settings.h"
+
+static int g_checks = 0, g_fail = 0;
+#define CHECK(c)                                                       \
+  do {                                                                 \
+    ++g_checks;                                                        \
+    if (!(c)) { std::printf("FAIL dong %d: %s\n", __LINE__, #c); ++g_fail; } \
+  } while (0)
+
+struct FakeHost : ProtoHost {
+  std::vector<uint16_t> beeps;
+  int changed = 0;
+  void beep(uint16_t ms) override { beeps.push_back(ms); }
+  void settingsChanged() override { ++changed; }
+  Stats stats() override { Stats s; s.heap = 150000; s.minHeap = 130000; s.maxBlock = 110000; s.up = 42; s.uiUs = 900; s.drawUs = 12000; return s; }
+};
+
+static JsonDocument R;  // tra loi cuoi, da parse
+static std::string raw;
+static void run(Model& m, FakeHost& h, const std::string& line, uint32_t now = 1000) {
+  raw = handleLine(line, m, h, now);
+  R.clear();
+  if (deserializeJson(R, raw)) { std::printf("tra loi khong phai JSON: %s\n", raw.c_str()); ++g_fail; }
+  if (raw.find('\n') != std::string::npos) { std::printf("tra loi co xuong dong: %s\n", raw.c_str()); ++g_fail; }
+}
+static bool ok() { return R["ok"].is<bool>() && R["ok"].as<bool>(); }
+static bool err(const char* e) { return R["ok"].is<bool>() && !R["ok"].as<bool>() && R["err"].is<const char*>() && std::string(R["err"].as<const char*>()) == e; }
+
+int main() {
+  // ---- hello, id
+  {
+    Model m; FakeHost h;
+    run(m, h, R"({"id":7,"cmd":"hello"})");
+    CHECK(ok() && R["id"] == 7 && R["fw"] == RETRO_FW && R["device"] == "retro");
+    run(m, h, R"({"id":"abc","cmd":"hello"})"); CHECK(ok() && R["id"] == "abc");
+    run(m, h, R"({"cmd":"hello"})"); CHECK(ok() && R["id"].isNull());
+    CHECK(raw.find("\"id\":null") != std::string::npos);
+    JsonDocument e; CHECK(!deserializeJson(e, helloEvent()) && e["evt"] == "hello" && e["fw"] == RETRO_FW);
+  }
+  // ---- dong hong
+  {
+    Model m; FakeHost h;
+    for (const char* bad : {"{oops", "", "   ", "[1,2]", "42", "\"x\"", "null", "{\"id\":1,\"cmd\":\"hello\"", "\xff\xfe"}) {
+      run(m, h, bad); CHECK(err("bad json")); CHECK(raw.find("\"id\":null") != std::string::npos);
+    }
+    std::string deep(500, '['); deep += std::string(500, ']');
+    run(m, h, deep); CHECK(err("bad json"));
+    run(m, h, R"({"id":3})"); CHECK(err("no cmd") && R["id"] == 3);
+    run(m, h, R"({"id":3,"cmd":5})"); CHECK(err("no cmd"));
+    run(m, h, R"({"id":4,"cmd":"format_flash"})"); CHECK(err("unknown cmd") && R["id"] == 4);
+    CHECK(h.beeps.empty() && h.changed == 0);
+    JsonDocument t; CHECK(!deserializeJson(t, tooLongReply()) && t["ok"] == false && t["err"] == "line too long");
+  }
+  // ---- status
+  {
+    Model m; FakeHost h;
+    run(m, h, R"({"id":1,"cmd":"status"})");
+    CHECK(ok() && R["temp"].isNull() && R["hum"].isNull());
+    CHECK(raw.find("\"temp\":null") != std::string::npos && raw.find("\"hum\":null") != std::string::npos);
+    CHECK(R["heap"] == 150000 && R["minHeap"] == 130000 && R["maxBlock"] == 110000 && R["up"] == 42);
+    CHECK(R["uiUs"] == 900 && R["drawUs"] == 12000);
+    CHECK(R["page"] == "home" && R["unread"] == 0 && R["notes"] == 0);
+    CHECK(R["cfg"]["brightness"] == 200 && R["cfg"]["theme"] == 0 && R["cfg"]["idleSec"] == 60 && R["cfg"]["sound"] == true);
+    m.temp = 27.06f; m.hum = 61.6f; m.cfg.tempOffset = -1.5f; m.page = Page::Settings;
+    run(m, h, R"({"id":2,"cmd":"status"})");
+    CHECK(std::fabs(R["temp"].as<float>() - 25.6f) < 1e-3f && std::fabs(R["tempRaw"].as<float>() - 27.1f) < 1e-3f);
+    CHECK(R["hum"] == 62 && R["page"] == "settings");
+    m.temp = NAN; m.hum = 50;
+    run(m, h, R"({"id":2,"cmd":"status"})"); CHECK(R["temp"].isNull() && R["tempRaw"].isNull() && R["hum"] == 50);
+  }
+  // ---- notify
+  {
+    Model m; FakeHost h;
+    run(m, h, R"({"id":5,"cmd":"notify","app":"Discord","sender":"Bạn Hoa","body":"Tối nay họp 🌿"})", 5000);
+    CHECK(ok() && R["unread"] == 1);
+    CHECK(m.notes.size() == 1 && m.notes[0].app == "Discord" && m.notes[0].body == "Tối nay họp");
+    CHECK(m.notes[0].at == 1440);  // chua co gio
+    CHECK(m.page == Page::Notify && m.lastInput == 5000);
+    CHECK(h.beeps.size() == 1 && h.beeps[0] == 150);
+    m.env.minutes = 9 * 60 + 41;
+    run(m, h, R"({"id":6,"cmd":"notify","app":"Lịch","body":"x","beep":false})");
+    CHECK(ok() && m.notes[0].at == 581 && h.beeps.size() == 1);
+    run(m, h, R"({"id":6,"cmd":"notify","app":"Lịch","body":"y","at":75})");
+    CHECK(ok() && m.notes[0].at == 75 && h.beeps.size() == 2);
+    run(m, h, R"({"id":6,"cmd":"notify","app":"L","body":"y","at":5000})");
+    CHECK(err("bad value"));
+    m.cfg.sound = false;
+    run(m, h, R"({"id":7,"cmd":"notify","app":"A","body":"im"})"); CHECK(ok() && h.beeps.size() == 2);
+    run(m, h, R"({"id":8,"cmd":"notify","app":5,"body":"x"})"); CHECK(err("bad value"));
+    run(m, h, R"({"id":8,"cmd":"notify","app":"A"})"); CHECK(err("no body"));
+    run(m, h, R"({"id":8,"cmd":"notify","app":"A","body":"   "})"); CHECK(err("no body"));
+    run(m, h, R"({"id":8,"cmd":"notify","body":"khong ten app"})"); CHECK(ok() && m.notes[0].app == "");
+    std::string big = R"({"id":9,"cmd":"notify","app":"A","body":")" + std::string(1900, 'a') + "\"}";
+    run(m, h, big); CHECK(ok() && m.notes[0].body.size() == 1024);
+    for (int i = 0; i < 30; ++i) run(m, h, R"({"cmd":"notify","app":"A","body":"n"})");
+    CHECK(m.notes.size() == 20 && R["unread"] == 20);
+  }
+  // ---- set
+  {
+    Model m; FakeHost h;
+    run(m, h, R"({"id":10,"cmd":"set","brightness":0})");
+    CHECK(ok() && m.cfg.brightness == 5 && R["cfg"]["brightness"] == 5 && h.changed == 1);
+    run(m, h, R"({"id":11,"cmd":"set","brightness":5})"); CHECK(ok() && h.changed == 1);  // khong doi thi khong bao
+    run(m, h, R"({"id":12,"cmd":"set","brightness":300})"); CHECK(ok() && m.cfg.brightness == 255);
+    run(m, h, R"({"id":12,"cmd":"set","brightness":-4})"); CHECK(ok() && m.cfg.brightness == 5);
+    run(m, h, R"({"id":13,"cmd":"set","theme":2,"clock":1,"idleSec":300,"sound":false,"tempOffset":-1.26})");
+    CHECK(ok() && m.cfg.theme == 2 && m.cfg.clock == 1 && m.cfg.idleSec == 300 && !m.cfg.sound);
+    CHECK(std::fabs(m.cfg.tempOffset + 1.3f) < 1e-4f && std::fabs(R["cfg"]["tempOffset"].as<float>() + 1.3f) < 1e-4f);
+    run(m, h, R"({"id":14,"cmd":"set","theme":9,"idleSec":7,"tempOffset":50,"clock":9})");
+    CHECK(ok() && m.cfg.theme == 0 && m.cfg.idleSec == 60 && m.cfg.tempOffset == 0 && m.cfg.clock == 0);
+    run(m, h, R"({"id":14,"cmd":"set","theme":70000})"); CHECK(ok() && m.cfg.theme == 0);
+    // sai kieu hoac khoa la: khong doi gi
+    Settings before = m.cfg; int c = h.changed;
+    run(m, h, R"({"id":15,"cmd":"set","brightness":100,"theme":"xanh"})"); CHECK(err("bad value"));
+    run(m, h, R"({"id":15,"cmd":"set","brightness":100,"sound":1})"); CHECK(err("bad value"));
+    run(m, h, R"({"id":15,"cmd":"set","brightness":100,"wifiPass":"x"})"); CHECK(err("unknown key"));
+    run(m, h, R"({"id":15,"cmd":"set","brightness":1.5})"); CHECK(err("bad value"));
+    run(m, h, R"({"id":15,"cmd":"set","tempOffset":"1"})"); CHECK(err("bad value"));
+    CHECK(sameSettings(before, m.cfg) && h.changed == c);
+    run(m, h, R"({"id":16,"cmd":"set"})"); CHECK(ok() && h.changed == c);
+  }
+  // ---- beep
+  {
+    Model m; FakeHost h;
+    run(m, h, R"({"id":20,"cmd":"beep","ms":50})"); CHECK(ok() && h.beeps.back() == 50);
+    run(m, h, R"({"id":21,"cmd":"beep"})"); CHECK(ok() && h.beeps.back() == 100);
+    run(m, h, R"({"id":22,"cmd":"beep","ms":99999})"); CHECK(ok() && h.beeps.back() == 2000);
+    run(m, h, R"({"id":23,"cmd":"beep","ms":0})"); CHECK(ok() && h.beeps.back() == 1);
+    run(m, h, R"({"id":24,"cmd":"beep","ms":"dai"})"); CHECK(err("bad value") && h.beeps.size() == 4);
+    m.cfg.sound = false;  // beep la lenh thu coi, chay ca khi tat am bao
+    run(m, h, R"({"id":25,"cmd":"beep","ms":30})"); CHECK(ok() && h.beeps.back() == 30);
+  }
+  // ---- LineReader
+  {
+    auto feed = [](LineReader& r, const std::string& s, std::vector<std::string>& lines, int& tooLong) {
+      for (char c : s) {
+        LineReader::Res x = r.feed(c);
+        if (x == LineReader::Res::Line) lines.push_back(r.line());
+        if (x == LineReader::Res::TooLong) ++tooLong;
+      }
+    };
+    LineReader r; std::vector<std::string> L; int tl = 0;
+    feed(r, "abc\n", L, tl); CHECK(L.size() == 1 && L[0] == "abc" && tl == 0);
+    feed(r, "de\r\n\n\r\n  \nfg", L, tl); CHECK(L.size() == 2 && L[1] == "de");
+    feed(r, "h\n", L, tl); CHECK(L.size() == 3 && L[2] == "fgh");
+    feed(r, std::string(5000, 'x') + "\n", L, tl); CHECK(L.size() == 3 && tl == 1);
+    feed(r, R"({"cmd":"status"})" "\n", L, tl); CHECK(L.size() == 4 && L[3] == R"({"cmd":"status"})" && tl == 1);
+    feed(r, std::string(kMaxLine, 'y') + "\n", L, tl); CHECK(L.size() == 5 && L[4].size() == kMaxLine && tl == 1);
+    feed(r, std::string(kMaxLine + 1, 'z') + "\n", L, tl); CHECK(L.size() == 5 && tl == 2);
+    feed(r, std::string("\xff\0q\n", 4), L, tl); CHECK(L.size() == 6 && L[5].size() == 3);
+  }
+  if (g_fail) { std::printf("test_proto: %d / %d THAT BAI\n", g_fail, g_checks); return 1; }
+  std::printf("test_proto: %d kiem tra DAT\n", g_checks);
+  return 0;
+}

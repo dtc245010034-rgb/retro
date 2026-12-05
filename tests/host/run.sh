@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Chay test host cho firmware/retro.
 #   bash tests/host/run.sh          chay het (nhanh roi render)
-#   bash tests/host/run.sh fast     chi test nhanh (test_*.cpp: model, text), khong can LVGL
+#   bash tests/host/run.sh fast     chi test nhanh (test_*.cpp: model, text, settings, keys, proto), khong can LVGL
+# Can: LVGL 9.6.0 o $LVGL_DIR va ArduinoJson 7 o $ARDUINOJSON_DIR (mac dinh ~/Arduino/libraries/...).
 #   bash tests/host/run.sh render   chi test dung anh LVGL (render.cpp), xuat PNG ra tests/host/out/
 # Moi test co danh sach nguon rieng (ham sources_for): file chi chay tren board (Arduino) khong bao gio vao build host.
 # g++ -std=c++17 -Wall -Wextra -Werror: canh bao la loi. LVGL 9.6.0 (thu vien Arduino da cai) bien dich o -O1, luu doi tuong de lan sau nhanh.
@@ -9,7 +10,8 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 SRC=firmware/retro/src
 OUT="${TMPDIR:-/tmp}/retro_host_tests"
-LVGL="${LVGL_DIR:-/home/dog/Arduino/libraries/lvgl}"
+LVGL="${LVGL_DIR:-$HOME/Arduino/libraries/lvgl}"
+AJSON="${ARDUINOJSON_DIR:-$HOME/Arduino/libraries/ArduinoJson}"   # thu vien Arduino da cai (chi header), cho test_proto
 MODE="${1:-all}"
 mkdir -p "$OUT"
 
@@ -18,6 +20,9 @@ sources_for() {
   case "$1" in
     test_text)  echo "text.cpp" ;;
     test_model) echo "model.cpp text.cpp" ;;
+    test_settings) echo "settings.cpp" ;;
+    test_keys) echo "keys.cpp" ;;
+    test_proto) echo "proto.cpp settings.cpp model.cpp text.cpp" ;;
     *) echo "khong co danh sach nguon cho test: $1 (them vao sources_for trong tests/host/run.sh)" >&2; return 1 ;;
   esac
 }
@@ -27,7 +32,7 @@ run_fast() {
     local name; name="$(basename "$t" .cpp)"
     local srcs=() s
     for s in $(sources_for "$name"); do srcs+=("$SRC/$s"); done
-    g++ -std=c++17 -Wall -Wextra -Werror -I"$SRC" "$t" "${srcs[@]}" -o "$OUT/$name"
+    g++ -std=c++17 -Wall -Wextra -Werror -I"$SRC" -isystem "$AJSON/src" "$t" "${srcs[@]}" -o "$OUT/$name"
     "$OUT/$name"
   done
 }

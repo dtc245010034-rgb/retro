@@ -150,11 +150,11 @@ struct Model {
 - Produces: `Settings sanitize(Settings s); Settings loadSettings(); void saveSettings(const Settings&); void boardInit(); bool boardKey(Key& out, uint32_t now); void boardBacklight(uint8_t v); void boardBeep(uint16_t ms); void boardSense(float& t, float& h);`
 - Giao thức: `{"id":7,"cmd":"..."}` trả `{"id":7,"ok":true,...}` hoặc `{"id":7,"ok":false,"err":"..."}`. Lệnh: `hello`, `status`, `notify{app,sender,body,beep}`, `set{...Settings}`, `beep{ms}`.
 
-- [ ] **Step 1: Test `sanitize`:** `brightness=0` thành 5; `theme=9` thành 0; `clock=9` thành 0; `tempOffset=50` thành 0; `idleSec=7` thành 60 (chỉ nhận 0/30/60/300).
-- [ ] **Step 2: Test trên board** (pytest + pyserial): `hello` trả `fw=="0.4"`; `set brightness` rồi reset, `status` vẫn giữ; JSON hỏng trả `ok:false`; dòng 5000 ký tự không làm treo, `status` sau đó vẫn trả lời; DHT lỗi thì `temp` là `null`.
-- [ ] **Step 3:** Chạy cả hai. Expected: FAIL.
-- [ ] **Step 4:** Viết `board`, `settings`, ghép `retro.ino`. Dòng dài quá 2048 byte thì bỏ tới hết dòng và báo lỗi. Cài đặt lưu sau 2 s không đổi để đỡ mòn flash. Còi lúc nghỉ ở LOW.
-- [ ] **Step 5:** Biên dịch, nạp, chạy test. Expected: PASS.
+- [x] **Step 1: Test `sanitize`:** `brightness=0` thành 5; `theme=9` thành 0; `clock=9` thành 0; `tempOffset=50` thành 0; `idleSec=7` thành 60 (chỉ nhận 0/30/60/300).
+- [x] **Step 2: Test trên board** (pytest + pyserial; đã viết `tests/device/`, đã chạy với giả lập trên máy, **chưa chạy trên board**): `hello` trả `fw=="0.4"`; `set brightness` rồi reset, `status` vẫn giữ; JSON hỏng trả `ok:false`; dòng 5000 ký tự không làm treo, `status` sau đó vẫn trả lời; DHT lỗi thì `temp` là `null`.
+- [x] **Step 3:** Chạy cả hai. Expected: FAIL. (Test host thấy FAIL trước khi viết code.)
+- [x] **Step 4:** Viết `board`, `settings`, ghép `retro.ino` (thêm `keys`, `proto`, `app`). Dòng dài quá 2048 byte thì bỏ tới hết dòng và báo lỗi. Cài đặt lưu sau 2 s không đổi để đỡ mòn flash. Còi lúc nghỉ ở LOW.
+- [ ] **Step 5:** Biên dịch, nạp, chạy test. Expected: PASS. (Biên dịch và test host đã PASS 2026-12-05; còn nạp + `pytest tests/device`.)
 - [ ] **Step 6:** **Người dùng xác nhận:** chữ, màu, 3 nút, giữ OK, độ sáng.
 - [ ] **Step 7:** Cập nhật `context.md`, xóa `firmware/spike_radio`.
 

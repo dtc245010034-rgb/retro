@@ -1,0 +1,21 @@
+// Cai dat nguoi dung: kiem gia tri (thuan tuy, test tren may) va luu vao NVS (chi tren board).
+#pragma once
+#include "model.h"
+
+// Dua moi muc ve gia tri hop le. Moi muc doc lap: muc sai ve mac dinh cua chinh no, muc khac giu nguyen.
+//   brightness < 5 -> 5 (den nen khong tat han); theme ngoai 0..2 -> 0; clock ngoai 0..1 -> 0 (0 = 24 gio, 1 = 12 gio);
+//   idleSec chi nhan 0 (tat) / 30 / 60 / 300, gia tri khac -> 60;
+//   tempOffset NaN hoac ngoai [-10, 10] -> 0, con lai lam tron 0,1 do.
+Settings sanitize(Settings s);
+
+// So sanh tung muc (tempOffset theo 0,1 do).
+bool sameSettings(const Settings& a, const Settings& b);
+
+#ifdef ARDUINO
+// NVS namespace "retro", moi muc mot khoa: mat dien giua luc ghi chi mat muc dang ghi, muc do ve mac dinh khi doc.
+Settings loadSettings();
+// Chi ghi khoa co gia tri khac lan luu truoc (do mon flash). Caller tu hoan 2 s sau lan doi cuoi.
+void saveSettings(const Settings& s);
+// Xoa namespace "spike" do ban thu suc chua de lai (neu co).
+void clearSpikeNvs();
+#endif

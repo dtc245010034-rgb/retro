@@ -1,6 +1,6 @@
 # Retro (ESP32-C6): bối cảnh dự án
 
-Cập nhật: 2026-12-05. Repo: https://github.com/dtc245010034-rgb/retro
+Cập nhật: 2026-12-05 (cuối phiên cloud). Repo: https://github.com/dtc245010034-rgb/retro
 
 ## Mục tiêu sản phẩm
 **Retro** là thiết bị để bàn hình TV cổ mini, chạy bằng ESP32-C6. Máy cắm USB liên tục, không có pin, không cần hàn: linh kiện nối bằng dây dupont và đặt vào hộp in 3D.
@@ -12,11 +12,13 @@ Cập nhật: 2026-12-05. Repo: https://github.com/dtc245010034-rgb/retro
 ## Cấu trúc thư mục
 | Đường dẫn | Nội dung |
 |---|---|
-| `firmware/retro/retro.ino` | Firmware C6 chính (bản 0.3; giao diện mới ở `src/`, chưa ghép) |
-| `firmware/retro/src/` | Lọc chữ Việt, trạng thái, giao diện LVGL, font |
+| `firmware/retro/retro.ino` | Firmware C6 chính, fw 0.4: chỉ gọi `appSetup`/`appLoop` trong `src/app.cpp`. Biên dịch, nạp: `firmware/retro/build.sh` |
+| `firmware/retro/src/` | `text` lọc chữ Việt, `model` trạng thái, `ui`/`theme`/`fonts` LVGL, `keys` 3 nút, `proto` giao thức USB, `settings` NVS, `board` phần cứng, `app` ghép |
+| `firmware/retro/tools/dock.py` | Gửi lệnh cho dock bằng tay: `status`, `set brightness=40`, `notify app người_gửi nội_dung`, `beep` |
 | `firmware/spike_radio/` | Bản thử sức chứa radio (đang nạp trên board) |
 | `mockup/` | Mockup dock và app PC đã duyệt, `verify.py` kiểm tra |
-| `tests/host/` | Test chạy trên máy: `bash tests/host/run.sh` |
+| `tests/host/` | Test chạy trên máy: `bash tests/host/run.sh` (cần LVGL 9.6.0 và ArduinoJson 7 trong `~/Arduino/libraries`) |
+| `tests/device/` | Test trên board (pytest + pyserial): `pytest -v -s tests/device` |
 | `docs/superpowers/` | Thiết kế, kế hoạch, sổ tiến độ |
 | `pc_app/index.html` | App PC (bản demo chạy được) |
 | `ui_demo/ui_demo.html` | Demo giao diện màn 160×128 kèm hộp và 3 nút |
@@ -46,11 +48,16 @@ Cập nhật: 2026-12-05. Repo: https://github.com/dtc245010034-rgb/retro
 - Tránh: GPIO 12/13 (USB), 16/17 (UART0), 8/9/15 (strapping), 24–30 (flash).
 
 ## Firmware
-Biên dịch thử bằng arduino-cli với **arduino-esp32 4.0.0**: `retro.ino` biên dịch được. **Chưa chạy thử trên phần cứng.**
-- **`retro.ino` (C6, fw 0.2):**
-  - Giao diện vẽ bằng Adafruit_ST7735, gồm 3 trang Home / Thông báo / Info.
-  - Nhận lệnh JSON qua USB: `notify`, `page`, `brightness`, `beep`, `status`.
-  - Đã sửa `beep()` sang `tone(PIN_BUZZER, 2700, ms)` cho buzzer thụ động.
+Biên dịch bằng arduino-cli với **arduino-esp32 4.0.0**. fw 0.4 (Task 6) biên dịch sạch: app 627 KB, RAM tĩnh 30,8 KB. **Chưa nạp lên board** (board đang chạy `spike_radio`).
+- **Giao thức USB** (UART0 qua CH343, **921600 baud**, JSON mỗi dòng): gửi `{"id":7,"cmd":"..."}`, nhận `{"id":7,"ok":true,...}` hoặc `{"id":7,"ok":false,"err":"..."}`. Khởi động xong dock tự gửi `{"evt":"hello","device":"retro","fw":"0.4"}`.
+  - `hello`; `status` (temp/tempRaw/hum là `null` khi DHT lỗi 3 lần liền, page, notes, unread, cfg, heap, minHeap, maxBlock, up, uiUs, drawUs; uiUs/drawUs là lớn nhất từ lần `status` trước).
+  - `notify{app,sender,body,beep?,at?}`: cần `body`; `at` là phút trong ngày, thiếu thì lấy giờ dock, chưa có giờ thì không hiện giờ.
+  - `set{brightness,theme,clock,idleSec,sound,tempOffset}`: cả lệnh hợp lệ mới đổi; sai kiểu hoặc khóa lạ thì `bad value`/`unknown key`, không đổi gì; giá trị ngoài phạm vi thì đưa về mặc định (độ sáng thì kẹp 5..255). Lưu NVS sau 2 s không đổi.
+  - `beep{ms}`: 1..2000 ms. Lỗi khác: `bad json`, `no cmd`, `unknown cmd`, `no body`, `line too long` (dòng > 2048 byte bị bỏ tới hết dòng).
+- **Nút:** chống dội 30 ms; ▲/▼ khi nhấn; OK khi nhả; giữ OK 630 ms (30 + 600) là Back. Âm bấm 12 ms khi bật âm báo.
+- **Cài đặt** lưu NVS namespace `retro`, mỗi mục một khóa; khởi động thì xóa namespace `spike` cũ.
+- Màn: ST7735 `INITR_BLACKTAB`, `setRotation(3)`, LVGL vẽ từng phần 2 × 20 dòng, đảo byte RGB565 trước khi đẩy.
+- Chưa có trong fw 0.4: đổi cài đặt bằng nút trên dock (trang Cài đặt mới chỉ là danh sách), giờ, Wi-Fi, thời tiết, ảnh/GIF.
 
 ## Giao diện màn hình (thiết kế trong `ui_demo`)
 - **Phong cách:** giống vỏ hộp, màu kem/rêu/lá, nền xanh rêu tối kiểu CRT, dây leo nhỏ ở mép trái, icon lá trên thanh tiêu đề.
@@ -99,8 +106,8 @@ Biên dịch thử bằng arduino-cli với **arduino-esp32 4.0.0**: `retro.ino`
   - Xuất STL: `openscad -D 'part="body"' -o x.stl dock_v5.scad`
 
 ## Việc còn mở
-1. **Test phần cứng:** nạp `retro.ino`, test từng module (nguồn, màn, nút, DHT11, buzzer).
-2. **Đưa giao diện mới vào `retro.ino`:** 4 trang, 3 bộ màu, font tiếng Việt (cân nhắc LVGL với buffer vẽ từng phần).
+1. **Test phần cứng:** nạp fw 0.4 và chạy `tests/device` (Task 6 bước 5, xem "Làm tiếp từ đây").
+2. ~~Đưa giao diện mới vào `retro.ino`~~: xong ở fw 0.4 (5 trang LVGL, 3 bộ màu, font Việt), chờ thử trên board.
 3. **Firmware lưu và phát ảnh/GIF:**
    - Lưu vào LittleFS, dùng thư viện AnimatedGIF và TJpg_Decoder.
    - Ghép giờ vào từng dòng ảnh để màn không nháy.
@@ -125,13 +132,29 @@ Nhánh `retro-dock`, đã push và đưa vào `main` ngày 2026-12-05 (hai nhán
 | 2. Mockup `mockup/dock.html`, `mockup/app.html` | **Xong**, người dùng duyệt cả hai (app làm lại hướng Forest, có đổi ảnh nền, thêm app thông báo) |
 | 3. `cleanText` / 4. `Model` | **Xong**, đã soát |
 | 5. Giao diện LVGL | **Xong**, đã soát, người dùng ưng ảnh dựng trên máy; chưa nạp board |
-| 6. Ghép board, cài đặt, fw 0.4 | Chưa làm |
+| 6. Ghép board, cài đặt, fw 0.4 | Bước 1–4 **xong** (code, test host, biên dịch). Còn bước 5–7 cần board: nạp, test trên board, người dùng xác nhận |
 | Chặng 3–9 | Mới có lộ trình, chưa có kế hoạch chi tiết. Chặng 7 mới thêm: thiết bị ESP-NOW (người dùng đồng ý 2026-12-05), Zigbee lùi xuống 8, Windows 9 |
 
-**Bước tiếp theo (cập nhật 2026-12-05):**
-1. Task 6: ghép board, cài đặt, `retro.ino` fw 0.4, nạp và thử trên dock. Lưu ý từ Task 5: `uiSync(Model&)` không const; `Model` có thêm `detail`, `scroll`, `scrollMax`, `Env`; `Notification.at` là phút trong ngày; `m.temp` là số DHT thô (UI tự cộng `tempOffset`); hàm đẩy hình phải đảo byte RGB565; UI dựng lại cả cây khi đổi nên phải đo heap và thời gian trên board. Từ lượt soát Task 5: chuỗi thời tiết và tên thiết bị phải qua `cleanText` trước khi vào `Env`; nên băm trạng thái theo từng trang để nhiệt độ nhảy không dựng lại trang khác (lá rơi ở màn chờ bị giật); xóa macro thừa `LV_USE_CUSTOM_FONT_DEFAULT`; cân nhắc thay "..." bằng "…".
-2. Viết kế hoạch chi tiết chặng 3 (Wi-Fi, giờ, thời tiết), kèm tìm hiểu vì sao Wi-Fi nối chậm và mạng thứ nhất thất bại.
+**Bước tiếp theo (cập nhật 2026-12-05, cuối phiên cloud):**
+1. **Task 6 bước 5–7, làm trên máy Linux có board** (code đã xong, đã biên dịch và test trên máy):
+   ```bash
+   git pull && git switch retro-dock-3ebgap      # nhánh của phiên cloud; gộp vào retro-dock sau khi thử xong
+   bash tests/host/run.sh                         # phải ra "TAT CA TEST DAT (all)"
+   firmware/retro/build.sh                        # biên dịch; arduino-cli mặc định ở /home/dog/esp32/tools/arduino-cli
+   UPLOAD=/dev/ttyACM0 firmware/retro/build.sh    # nạp (board đang chạy spike_radio; sao lưu ở ~/retro-backup/)
+   pip install pytest pyserial
+   pytest -v -s tests/device                      # in heap, uiUs, drawUs; cần minHeap >= 40 KB
+   ```
+   - Rút dây DATA của DHT11 rồi chạy `RETRO_DHT_UNPLUGGED=1 pytest -v tests/device -k dht` (temp phải là `null`).
+   - Đo thêm: `uiUs` (dựng cây) và `drawUs` (vẽ) khi bấm qua 5 trang; thấy giật thì báo.
+   - Người dùng xác nhận (bước 6): chữ, màu 3 bộ (`dock.py set theme=1`), 3 nút, giữ OK để quay lại, độ sáng (`dock.py set brightness=20`), màn chờ (`dock.py set idleSec=30`).
+   - Xong thì xóa `firmware/spike_radio` (bước 7), soát độc lập code Task 6, gộp nhánh vào `retro-dock` và `main` (hỏi trước khi push).
+   - Nếu màn lệch màu hoặc lệch mép: thử `INITR_GREENTAB` trong `src/board.cpp`. Nếu 921600 không ổn: đổi `kBaud` trong `src/app.cpp` và đặt `RETRO_BAUD`.
+2. Viết kế hoạch chi tiết chặng 3 (Wi-Fi, giờ, thời tiết), kèm tìm hiểu vì sao Wi-Fi nối chậm và mạng thứ nhất thất bại. Chuỗi thời tiết, tên thiết bị phải qua `cleanText` trước khi vào `Env`.
 3. Khi làm app thật: đổi tiêu đề "App đã từng gửi thông báo" thành "App được gửi lên dock"; mọi chuỗi từ app khác phải qua `esc()` hoặc `textContent`.
+4. Việc nhỏ còn để lại: thay "..." bằng "…" trong UI.
+
+**Dựng trình biên dịch ở máy không có Arduino IDE** (cách đã làm trong phiên cloud, máy chủ `downloads.arduino.cc` bị chặn): tải arduino-cli 1.3.1 từ GitHub releases; clone `espressif/arduino-esp32` tag `4.0.0` vào `~/Arduino/hardware/espressif/esp32`; tải `esp32-arduino-libs`, `riscv32-esp-elf-gcc`, `esptool` theo `package/package_esp32_index.template.json` vào `tools/`; clone thư viện vào `~/Arduino/libraries`; chạy `FQBN_PKG=espressif CTAGS_DIR=<thư mục có ctags> firmware/retro/build.sh` (ctags của Arduino; `exuberant-ctags` làm hỏng bước tạo prototype, dùng ctags rỗng cũng được vì `retro.ino` không cần prototype).
 
 **Nhớ khi viết firmware thật:** màn lắp ngược nên dùng `tft.setRotation(3)` (đã đổi trong `retro.ino` và `spike_radio.ino` ngày 2026-12-05); bật Zigbee trước, rồi Wi-Fi, rồi BLE; gọi `esp_coex_wifi_i154_enable()`; xóa NVS namespace `spike`.
 
