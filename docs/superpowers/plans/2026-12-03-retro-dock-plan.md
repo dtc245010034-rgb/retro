@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-03-retro-dock-design.md`
 
-Spec gồm nhiều phần độc lập. File này viết **chi tiết chặng 0–2**. Chặng 3–8 có lộ trình ở cuối, mỗi chặng được viết kế hoạch chi tiết riêng khi tới lượt, vì chúng phụ thuộc số đo RAM của chặng 0.
+Spec gồm nhiều phần độc lập. File này viết **chi tiết chặng 0–2**. Chặng 3–9 có lộ trình ở cuối, mỗi chặng được viết kế hoạch chi tiết riêng khi tới lượt, vì chúng phụ thuộc số đo RAM của chặng 0.
 
 ## Global Constraints
 - ESP32-C6, flash 16 MB, RAM 512 KB, không PSRAM. Wi-Fi chỉ 2.4 GHz.
@@ -160,14 +160,15 @@ struct Model {
 
 ---
 
-## Lộ trình chặng 3–8 (viết chi tiết khi tới lượt)
+## Lộ trình chặng 3–9 (viết chi tiết khi tới lượt)
 | Chặng | Kết quả bạn thấy | Điều kiện đạt | Cần từ bạn |
 |---|---|---|---|
 | 3. Wi-Fi, giờ, thời tiết | Dock hiện thời tiết nơi bạn chọn, kể cả khi PC tắt | Rút Wi-Fi 10 phút rồi tự nối lại; sai mật khẩu báo rõ | Nhập mật khẩu "402" |
 | 4. App Linux, thông báo | App nền rừng, bật từng app, thông báo hiện lên dock | App chưa bật không bao giờ lọt sang dock; rút cắm USB tự nối lại | Chọn app muốn nhận |
 | 5. Ảnh/GIF qua USB, màn chờ | Kéo thả ảnh vào app là dock phát | Rút dây giữa chừng không hỏng ảnh cũ; đầy bộ nhớ báo rõ; CRC32 đúng | Vài ảnh/GIF thử |
 | 6. BLE và trang điện thoại | Đổi ảnh từ Chrome Android bằng mã 6 số | Sai mã bị từ chối; BLE tự tắt sau 3 phút; Wi-Fi vẫn chạy | Đồng ý bật GitHub Pages |
-| 7. Zigbee | Ghép, đặt tên, bật/tắt từ dock và app | Mất thiết bị thì hiện "Không phản hồi" | Mua ESP32-C6 hoặc H2 |
-| 8. Windows, đóng gói | App chạy trên Windows, dock chạy 24 giờ | Không tự reset, RAM không tụt dần | Máy Windows để thử |
+| 7. Thiết bị ESP-NOW | Board ESP32 tự làm (công tắc, cảm biến) hiện trong trang Thiết bị, bật/tắt từ dock và app | Ghép được 2 board; rút điện một board thì hiện "Không phản hồi"; gói từ board chưa ghép bị từ chối; Wi-Fi và thông báo vẫn chạy | 1–2 board ESP32 bất kỳ, chọn thiết bị con đầu tiên |
+| 8. Zigbee | Ghép, đặt tên, bật/tắt từ dock và app | Mất thiết bị thì hiện "Không phản hồi" | Mua ESP32-C6 hoặc H2 |
+| 9. Windows, đóng gói | App chạy trên Windows, dock chạy 24 giờ | Không tự reset, RAM không tụt dần | Máy Windows để thử |
 
-Zigbee được nạp sẵn trong chặng 0 để chắc chắn đủ chỗ, dù chặng 7 mới dùng.
+Zigbee được nạp sẵn trong chặng 0 để chắc chắn đủ chỗ, dù chặng 8 mới dùng. ESP-NOW (thêm 2026-12-05) dùng chung radio Wi-Fi, chưa đo trong chặng 0: đo ở chặng 7.

@@ -126,7 +126,7 @@ Nhánh `retro-dock`, đã push và đưa vào `main` ngày 2026-12-05 (hai nhán
 | 3. `cleanText` / 4. `Model` | **Xong**, đã soát |
 | 5. Giao diện LVGL | **Xong**, đã soát, người dùng ưng ảnh dựng trên máy; chưa nạp board |
 | 6. Ghép board, cài đặt, fw 0.4 | Chưa làm |
-| Chặng 3–8 | Mới có lộ trình, chưa có kế hoạch chi tiết |
+| Chặng 3–9 | Mới có lộ trình, chưa có kế hoạch chi tiết. Chặng 7 mới thêm: thiết bị ESP-NOW (người dùng đồng ý 2026-12-05), Zigbee lùi xuống 8, Windows 9 |
 
 **Bước tiếp theo (cập nhật 2026-12-05):**
 1. Task 6: ghép board, cài đặt, `retro.ino` fw 0.4, nạp và thử trên dock. Lưu ý từ Task 5: `uiSync(Model&)` không const; `Model` có thêm `detail`, `scroll`, `scrollMax`, `Env`; `Notification.at` là phút trong ngày; `m.temp` là số DHT thô (UI tự cộng `tempOffset`); hàm đẩy hình phải đảo byte RGB565; UI dựng lại cả cây khi đổi nên phải đo heap và thời gian trên board. Từ lượt soát Task 5: chuỗi thời tiết và tên thiết bị phải qua `cleanText` trước khi vào `Env`; nên băm trạng thái theo từng trang để nhiệt độ nhảy không dựng lại trang khác (lá rơi ở màn chờ bị giật); xóa macro thừa `LV_USE_CUSTOM_FONT_DEFAULT`; cân nhắc thay "..." bằng "…".
@@ -147,6 +147,7 @@ Bộ nhớ của Claude và thư mục `.superpowers/` không đi theo git, nên
 
 ## Hướng hiện tại (2026-12-03)
 - Bản thiết kế: `docs/superpowers/specs/2026-12-03-retro-dock-design.md`, **đã duyệt**. Kế hoạch: `docs/superpowers/plans/2026-12-03-retro-dock-plan.md`, **đã duyệt**. Bản này thay các mục cũ khi có mâu thuẫn.
+- ESP-NOW vào phạm vi (2026-12-05): board ESP32 bất kỳ làm công tắc/cảm biến, chung danh sách Thiết bị với Zigbee, xem spec mục 7.
 - Zigbee quay lại phạm vi: C6 tự làm coordinator, không cần H2. Code Zigbee cũ đã gỡ, còn trong git (commit a266deb).
 - Board đã đấu dây và đã chạy tốt `retro` fw 0.3; hiện đang nạp `spike_radio` (bản thử). DHT11 đọc tốt; người dùng xác nhận màn, 3 nút, buzzer ổn.
 - LED màn nối thẳng GPIO 22 (người dùng bỏ điện trở vì sáng hơn). Chỉnh sáng đã xác nhận bằng mắt. Chưa đo dòng; nếu chân hỏng hoặc màn chập chờn thì nghĩ tới đây trước, thêm transistor.

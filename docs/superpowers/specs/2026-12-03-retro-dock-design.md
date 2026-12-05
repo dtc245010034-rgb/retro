@@ -3,9 +3,9 @@
 Ngày: 2026-12-03. Trạng thái: **chờ duyệt**. Dấu ◆ là lựa chọn của Claude, sửa được.
 
 ## 1. Mục đích
-Dock để bàn hình TV cổ, cắm USB vào máy tính. Nhìn một cái là biết giờ, thời tiết, thông báo. Bật tắt được thiết bị Zigbee tự làm. Đổi ảnh/GIF màn chờ từ điện thoại hoặc app máy tính. Dễ dùng, đẹp, đủ tính năng, đúng chất retro.
+Dock để bàn hình TV cổ, cắm USB vào máy tính. Nhìn một cái là biết giờ, thời tiết, thông báo. Bật tắt và xem được thiết bị ESP-NOW và Zigbee tự làm. Đổi ảnh/GIF màn chờ từ điện thoại hoặc app máy tính. Dễ dùng, đẹp, đủ tính năng, đúng chất retro.
 
-**Làm:** thời tiết theo khu vực tự chọn; thông báo từ app tự chọn; Zigbee bật/tắt; đổi ảnh/GIF qua BLE (Chrome Android) và USB; app cho Linux và Windows; chỉnh sáng thật.
+**Làm:** thời tiết theo khu vực tự chọn; thông báo từ app tự chọn; thiết bị ESP-NOW (ESP32 bất kỳ) và Zigbee; đổi ảnh/GIF qua BLE (Chrome Android) và USB; app cho Linux và Windows; chỉnh sáng thật.
 
 **Không làm:** phát nhạc, điều khiển qua internet, app iPhone, đèn màu hay cảm biến Zigbee. Đi dây và vỏ do người dùng lo.
 
@@ -13,7 +13,7 @@ Dock để bàn hình TV cổ, cắm USB vào máy tính. Nhìn một cái là b
 
 ## 2. Ràng buộc
 - ESP32-C6 N16: flash 16 MB, RAM 512 KB, không PSRAM. **Wi-Fi chỉ 2.4 GHz.**
-- Wi-Fi, BLE, Zigbee chung một bộ thu phát. Zigbee chấp nhận thỉnh thoảng trễ, nên lệnh phải có xác nhận và gửi lại.
+- Wi-Fi, ESP-NOW, BLE, Zigbee chung một bộ thu phát. ESP-NOW chạy trên radio Wi-Fi nên phải cùng kênh với router. Zigbee chấp nhận thỉnh thoảng trễ, nên lệnh phải có xác nhận và gửi lại.
 - Màn 160×128, vùng sáng khoảng 37×29 mm, 3 nút.
 - Chân giữ như `WIRING.md`, chỉ đổi: **LED màn từ 3V3 sang GPIO 22 (PWM)**. Ảnh mặt sau (PCB V1.1) cho thấy LED chỉ qua điện trở R4 vài ohm, không có transistor. Người dùng đã thử và chọn nối thẳng GPIO 22, chỉnh sáng được; dòng chưa đo. Nạp firmware mới **trước**, dời dây **sau**. Khi dời phải rút USB.
 
@@ -48,12 +48,13 @@ Dock để bàn hình TV cổ, cắm USB vào máy tính. Nhìn một cái là b
 1. **Trang chủ:** nhiệt độ, độ ẩm trong phòng, thời tiết rút gọn, số thông báo chưa đọc.
 2. **Thời tiết:** hiện tại và 3 ngày tới. Mất mạng thì giữ số cũ kèm giờ cập nhật.
 3. **Thông báo:** tên app, người gửi, nội dung đầy đủ (cuộn được). Giữ 20 cái gần nhất trong RAM, mất điện là hết. Có thông báo thì kêu và tự hiện.
-4. **Thiết bị:** danh sách Zigbee, OK để bật/tắt. Mất liên lạc thì hiện "Không phản hồi", không giả vờ đã bật.
+4. **Thiết bị:** một danh sách chung cho thiết bị ESP-NOW và Zigbee, OK để bật/tắt (thiết bị chỉ đọc như cảm biến thì hiện số đo). Mất liên lạc thì hiện "Không phản hồi", không giả vờ đã bật.
 5. **Cài đặt:**
    - Màn hình: độ sáng, bộ màu, thời gian vào chờ, kiểu giờ, âm báo.
    - Wi-Fi: trạng thái, tên mạng, sóng, IP, bật/tắt, chọn mạng đã lưu, quên mạng. **Mật khẩu nhập từ app máy tính** vì gõ bằng 3 nút rất khổ.
    - Đổi ảnh qua điện thoại: bật BLE 3 phút và hiện mã 6 số.
    - Zigbee: mở ghép thiết bị 3 phút.
+   - ESP-NOW: mở ghép thiết bị 60 giây.
    - Thiết bị: firmware, RAM, bộ nhớ, thời gian chạy, bù nhiệt độ, khôi phục gốc (hỏi lại).
 
 ### Hình thức
@@ -82,7 +83,7 @@ Một chương trình Python chạy nền giữ cổng USB, tự kết nối l�
   - Thêm app trước khi nó gửi: chọn từ danh sách app đã cài hoặc nhập tên. App do người dùng tự thêm bắt đầu **bật**, "Kêu"; app tự hiện khi gửi thông báo lần đầu bắt đầu **tắt**.
 - **Thời tiết:** tìm và chọn khu vực.
 - **Màn chờ:** kéo thả ảnh/GIF, cắt khung, xem trước đúng 160×128, sắp thứ tự, dung lượng còn lại thật.
-- **Thiết bị:** ghép ESP32 Zigbee, đặt tên, bật/tắt, gỡ.
+- **Thiết bị:** ghép thiết bị ESP-NOW và Zigbee, đặt tên, bật/tắt, gỡ.
 - **Cài đặt:** Wi-Fi (quét, nhập mật khẩu), hiển thị, khởi động cùng máy, nhật ký.
   - Ảnh nền app: chọn ảnh có sẵn, ảnh của bạn hoặc màu trơn, chỉnh độ mờ kính; lưu trên máy này.
 
@@ -99,13 +100,23 @@ Một chương trình Python chạy nền giữ cổng USB, tự kết nối l�
 ## 6. Trang điện thoại (BLE)
 Trang tĩnh trên GitHub Pages (repo đang công khai). Kết nối → nhập mã 6 số trên dock → chọn ảnh/GIF → xem trước → gửi, có thanh tiến độ. Chỉ quản lý ảnh, không đụng Wi-Fi hay Zigbee. Ảnh chỉ đi từ điện thoại sang dock. Dùng ghép nối BLE có mã hóa.
 
-## 7. Zigbee
+## 7. Thiết bị ESP-NOW
+Thêm ngày 2026-12-05, người dùng đồng ý.
+- Board ESP32 bất kỳ (ESP32, S3, C3, C6...) gửi thẳng cho dock, không qua router. Dùng cho thiết bị tự làm: cảm biến (nhiệt, cửa), nút bấm, rơ-le.
+- **Kênh:** khi dock đã nối router, ESP-NOW chạy đúng kênh của router. Board con tự dò kênh để tìm dock và dò lại khi mất liên lạc (router đổi kênh).
+- **Ghép:** bấm "Ghép ESP-NOW" trên dock hoặc app, dock nhận yêu cầu ghép trong 60 giây. Sau đó chỉ nhận gói từ địa chỉ đã ghép, có mã hóa. Gói từ máy lạ bị bỏ. Số thiết bị mã hóa có giới hạn phần cứng: tra lại số đúng cho arduino-esp32 4.0 khi viết kế hoạch chi tiết.
+- **Bản tin:** nhỏ, có phiên bản, số thứ tự và loại thiết bị (công tắc, cảm biến, nút). Lệnh bật/tắt có xác nhận và gửi lại như Zigbee. Quá 3 lần báo định kỳ không thấy thì hiện "Không phản hồi".
+- **Phần quản lý thiết bị dùng chung** (danh sách, tên, trạng thái, lưu vào flash) làm ở chặng này, chặng Zigbee chỉ cắm thêm nguồn Zigbee vào.
+- Repo có thêm firmware mẫu cho board con: `firmware/node_espnow/` (công tắc và cảm biến).
+- Phải đo lại khi Wi-Fi, ESP-NOW, Zigbee cùng chạy: thông báo không trễ quá 2 s, không mất lệnh bật/tắt.
+
+## 8. Zigbee
 - Dock là coordinator (không cần H2). ESP32 thứ hai phải là C6 hoặc H2, chạy firmware "công tắc": một ngõ ra bật/tắt LED hoặc relay. Khôi phục từ code cũ trong git (commit a266deb).
 - Tối đa 10 thiết bị ◆. Tên do người dùng đặt.
 - Chưa có board thứ hai thì chỉ kiểm tra được dock lập mạng, **chưa kiểm tra được ghép và bật/tắt**.
 - Không dùng cho bếp, máy sưởi. Điện 220 V phải qua relay đóng hộp có chuẩn an toàn.
 
-## 8. Thứ tự làm
+## 9. Thứ tự làm
 0. **Thử sức chứa:** LVGL + Wi-Fi + BLE + Zigbee + HTTPS cùng chạy trên board. Cần còn ít nhất 40 KB RAM khi tải nặng nhất và app dưới 4 MB. Không đạt thì theo thứ tự: tắt BLE khi không dùng, giảm bộ đệm, đổi LVGL sang cách vẽ nhẹ. Báo lại trước khi đi tiếp.
 1. Mockup dock và app, người dùng duyệt.
 2. Dock: 5 trang, nút, chỉnh sáng, cài đặt lưu được.
@@ -113,16 +124,17 @@ Trang tĩnh trên GitHub Pages (repo đang công khai). Kết nối → nhập m
 4. App máy tính Linux và thông báo.
 5. Ảnh/GIF qua USB và màn chờ.
 6. BLE và trang điện thoại.
-7. Zigbee.
-8. App trên Windows, đóng gói, chạy liên tục 24 giờ.
+7. Thiết bị ESP-NOW.
+8. Zigbee.
+9. App trên Windows, đóng gói, chạy liên tục 24 giờ.
 
-## 9. Kiểm tra
+## 10. Kiểm tra
 - Trên máy tính: test tự động cho giao thức, chuẩn hóa chữ, xử lý ảnh, lọc thông báo. Ảnh chụp từng trang dock.
 - Trên board: rút cắm USB, mất Wi-Fi, sai mật khẩu, file hỏng, đầy bộ nhớ, rút điện lúc nạp.
 - Người dùng xác nhận bằng mắt: màu màn, chữ, độ sáng.
 
-## 10. Còn cần người dùng
+## 11. Còn cần người dùng
 1. Nhập mật khẩu mạng "402" (2.4 GHz, của người dùng) trong app khi tới bước 3.
 2. (Xong) Dây LED đã nối GPIO 22.
-3. Board C6/H2 thứ hai trước bước 7, máy Windows trước bước 8.
+3. 1–2 board ESP32 bất kỳ trước bước 7, board C6/H2 thứ hai trước bước 8, máy Windows trước bước 9.
 4. Đồng ý trước khi commit, push và bật GitHub Pages.
