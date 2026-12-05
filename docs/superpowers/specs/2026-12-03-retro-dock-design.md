@@ -83,6 +83,7 @@ Một chương trình Python chạy nền giữ cổng USB, tự kết nối l�
 - **Màn chờ:** kéo thả ảnh/GIF, cắt khung, xem trước đúng 160×128, sắp thứ tự, dung lượng còn lại thật.
 - **Thiết bị:** ghép ESP32 Zigbee, đặt tên, bật/tắt, gỡ.
 - **Cài đặt:** Wi-Fi (quét, nhập mật khẩu), hiển thị, khởi động cùng máy, nhật ký.
+  - Ảnh nền app: chọn ảnh có sẵn, ảnh của bạn hoặc màu trơn, chỉnh độ mờ kính; lưu trên máy này.
 
 **Hình thức:**
 - Nền là ảnh rừng cây sương mờ, phủ lớp kem nhạt, cây rõ dần về cuối màn (ý tưởng từ ảnh người dùng gửi, dùng ảnh khác có giấy phép tự do, lưu trong app).

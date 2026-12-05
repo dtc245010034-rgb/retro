@@ -7,6 +7,20 @@ Tài nguyên bên thứ ba dùng trong mockup/. Tất cả được lưu cục b
    Nguồn   : https://commons.wikimedia.org/wiki/File:Misty_shroud_over_a_forest_(Unsplash).jpg
    Đã sửa  : thu nhỏ còn 1600 px chiều ngang, nén JPEG lại (không đổi nội dung).
 
+1b. mist-lake.jpg  (ảnh nền chọn được trong Cài đặt, "Núi và hồ")
+   Tên gốc : "Misty mountains along the lake (Unsplash).jpg"
+   Tác giả : s w (wengenroad, Unsplash)
+   Giấy phép: CC0 1.0 (phạm vi công cộng)  https://creativecommons.org/publicdomain/zero/1.0/
+   Nguồn   : https://commons.wikimedia.org/wiki/File:Misty_mountains_along_the_lake_(Unsplash).jpg
+   Đã sửa  : thu nhỏ còn 1600 px chiều ngang, nén JPEG lại (không đổi nội dung).
+
+1c. mist-slope.jpg  (ảnh nền chọn được trong Cài đặt, "Sườn núi")
+   Tên gốc : "Misty coniferous forest on a slope (Unsplash).jpg"
+   Tác giả : Jon Flobrant (jonflobrant, Unsplash)
+   Giấy phép: CC0 1.0 (phạm vi công cộng)  https://creativecommons.org/publicdomain/zero/1.0/
+   Nguồn   : https://commons.wikimedia.org/wiki/File:Misty_coniferous_forest_on_a_slope_(Unsplash).jpg
+   Đã sửa  : thu nhỏ còn 1600 px chiều ngang, nén JPEG lại (không đổi nội dung).
+
 2. fonts/BeVietnamPro-{Regular,Medium,SemiBold,Bold}.ttf
    Be Vietnam Pro, Copyright 2021 The Be Vietnam Pro Project Authors
    (https://github.com/bettergui/BeVietnamPro)

@@ -14,8 +14,10 @@
   /* màu lấy từ ui_demo (Kem sáng): kem, rêu, lá, nâu ấm; chữ đậm hơn một nấc để đọc được trên kính */
   --cream:#EDE6D3; --ink:#1b2618; --ink2:#2f3527; --muted:#3f3c2f;
   --moss:#3d6a30; --moss-d:#315626; --moss-t:#234418; --leaf:#7FA66A; --brown:#7a5a48; --warn:#6a320e; --bad:#7a2a1e;
-  --glass:rgba(247,243,230,.69); --glass-edge:rgba(255,255,255,.5); --hair:rgba(31,42,28,.14);
+  --glass:rgba(247,243,230,var(--ga)); --glass-edge:rgba(255,255,255,.5); --hair:rgba(31,42,28,.14);
   --focus:#1f5f99;
+  --r1:10px; --r2:6px; --r3:3px; /* kính 10, nút và ô nhập 6, chi tiết nhỏ 3; công tắc giữ nguyên */
+  --ga:.69; --hink:#1b2618;
 }
 *{box-sizing:border-box}
 html,body{height:100%}
@@ -23,18 +25,19 @@ body{margin:0;font:400 15px/1.5 BVP,system-ui,sans-serif;color:var(--ink);backgr
 /* nền: ảnh rừng sương phủ kín cửa sổ, chỉ ấm lại một chút về màu kem */
 .bg{position:fixed;inset:0;z-index:-1;background:#c9cfbd}
 .bg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 100%;filter:sepia(.14) saturate(.92)}
+.bg.plain img{display:none}
 .app{display:grid;grid-template-columns:208px minmax(0,1fr);gap:16px;height:100vh;padding:16px}
 /* tấm kính */
-.pane{background:var(--glass);-webkit-backdrop-filter:blur(22px) saturate(1.1) brightness(1.22);backdrop-filter:blur(22px) saturate(1.1) brightness(1.22);border:1px solid var(--glass-edge);border-radius:22px;box-shadow:0 14px 44px rgba(22,36,22,.12)}
+.pane{background:var(--glass);-webkit-backdrop-filter:blur(22px) saturate(1.1) brightness(1.22);backdrop-filter:blur(22px) saturate(1.1) brightness(1.22);border:1px solid var(--glass-edge);border-radius:var(--r1);box-shadow:0 14px 44px rgba(22,36,22,.12)}
 @supports not (backdrop-filter:blur(1px)){.pane{background:rgba(247,243,230,.9)}}
 /* thanh bên: chỉ chữ */
 aside{position:relative;display:flex;flex-direction:column;padding:26px 14px 22px;min-height:0}
 .brand{font:700 26px/1 BVP;letter-spacing:-.01em;padding:0 12px 28px}
 nav{display:flex;flex-direction:column;gap:2px}
-nav a{position:relative;display:block;padding:9px 12px;border-radius:9px;color:var(--ink2);text-decoration:none;font:500 15px/1.25 BVP;cursor:pointer}
+nav a{position:relative;display:block;padding:9px 12px;border-radius:var(--r2);color:var(--ink2);text-decoration:none;font:500 15px/1.25 BVP;cursor:pointer}
 nav a:hover{background:rgba(255,255,255,.34)}
 nav a[aria-current=page]{color:var(--ink);font-weight:700}
-nav a[aria-current=page]::before{content:"";position:absolute;left:-14px;top:9px;bottom:9px;width:3px;border-radius:0 2px 2px 0;background:var(--moss)}
+nav a[aria-current=page]::before{content:"";position:absolute;left:-14px;top:9px;bottom:9px;width:3px;border-radius:0 var(--r3) var(--r3) 0;background:var(--moss)}
 nav a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.drop:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .vine{position:absolute;left:18px;bottom:92px;width:56px;height:236px;opacity:.7;pointer-events:none}
 .side-foot{margin-top:auto;padding:0 12px;font-size:13px;line-height:1.5;color:var(--ink2)}
@@ -44,7 +47,8 @@ main{overflow:auto;min-width:0;padding:0 8px 24px 2px;margin-right:-8px;scrollba
 .page{display:none}
 .page.on{display:block}
 .head{display:flex;align-items:center;justify-content:space-between;gap:20px;min-height:44px;margin:16px 4px 16px}
-h1{font:700 30px/1.2 BVP;margin:0;letter-spacing:-.012em}
+h1{font:700 30px/1.2 BVP;margin:0;letter-spacing:-.012em;color:var(--hink)}
+h1.chip{background:var(--glass);-webkit-backdrop-filter:blur(22px) saturate(1.1) brightness(1.22);backdrop-filter:blur(22px) saturate(1.1) brightness(1.22);border-radius:var(--r1);padding:4px 16px;margin-left:-4px;color:var(--ink)}
 h2{font:700 16px/1.3 BVP;margin:0 0 10px}
 h3{font:600 15px/1.3 BVP;margin:0}
 .cols{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:16px;align-items:start}
@@ -56,10 +60,10 @@ h3{font:600 15px/1.3 BVP;margin:0}
 p{margin:0}
 p+p{margin-top:6px}
 /* nút */
-.btn{font:600 14px/1.2 BVP;padding:10px 18px;border-radius:10px;border:0;background:var(--moss-d);color:#fff;cursor:pointer;white-space:nowrap}
+.btn{font:600 14px/1.2 BVP;padding:10px 18px;border-radius:var(--r2);border:0;background:var(--moss-d);color:#fff;cursor:pointer;white-space:nowrap}
 .btn:hover{background:#254a1c}
 .btn[disabled]{opacity:.5;cursor:not-allowed}
-.lnk{font:600 14px/1.2 BVP;border:0;background:none;color:var(--moss-t);padding:4px 2px;cursor:pointer;white-space:nowrap;border-radius:4px}
+.lnk{font:600 14px/1.2 BVP;border:0;background:none;color:var(--moss-t);padding:4px 2px;cursor:pointer;white-space:nowrap;border-radius:var(--r3)}
 .lnk:hover{text-decoration:underline;text-underline-offset:3px}
 .lnk.dim{color:var(--ink2);font-weight:500}
 .lnk.bad{color:var(--bad)}
@@ -71,7 +75,7 @@ p+p{margin-top:6px}
 .tog.sd button[aria-pressed=true]{border-bottom-color:transparent;font-weight:600;color:var(--muted)}
 /* ô nhập */
 label.f,.f{display:block;font:600 13px/1.3 BVP;color:var(--ink2);margin:0 0 6px}
-input[type=text],input[type=search],input[type=password],select,textarea{font:400 15px/1.3 BVP;color:var(--ink);background:rgba(255,255,255,.58);border:1.5px solid rgba(31,42,28,.42);border-radius:10px;padding:10px 12px;width:100%}
+input[type=text],input[type=search],input[type=password],select,textarea{font:400 15px/1.3 BVP;color:var(--ink);background:rgba(255,255,255,.58);border:1.5px solid rgba(31,42,28,.42);border-radius:var(--r2);padding:10px 12px;width:100%}
 textarea{resize:vertical;min-height:84px;line-height:1.45}
 input::placeholder,textarea::placeholder{color:#3f3c2f}
 select{appearance:none;background:rgba(255,255,255,.58) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%231f2a1c' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 12px center;padding-right:34px}
@@ -94,8 +98,8 @@ select{appearance:none;background:rgba(255,255,255,.58) url("data:image/svg+xml,
 .list{margin:0;padding:0;list-style:none}
 .list>li{display:flex;align-items:center;gap:16px;padding:11px 0}
 .list.rule>li+li{border-top:1px solid var(--hair)}
-.bar{height:6px;background:rgba(31,42,28,.18);border-radius:3px;overflow:hidden}
-.bar i{display:block;height:100%;background:var(--moss);border-radius:3px}
+.bar{height:6px;background:rgba(31,42,28,.18);border-radius:var(--r3);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--moss);border-radius:var(--r3)}
 .sel{background:rgba(255,255,255,.42);box-shadow:inset 3px 0 0 var(--moss)}
 .note{font-size:13px;line-height:1.5;color:var(--ink2)}
 .warnp{font-size:13.5px;line-height:1.5;color:var(--warn);font-weight:600}
@@ -115,13 +119,13 @@ select{appearance:none;background:rgba(255,255,255,.58) url("data:image/svg+xml,
 .sig i{width:4px;background:rgba(31,42,28,.3);border-radius:1px}.sig i.on{background:var(--moss)}
 
 /* thông báo */
-.apps li{padding:12px 6px;margin:0 -6px;border-radius:10px}
+.apps li{padding:12px 6px;margin:0 -6px;border-radius:var(--r2)}
 .apps li:hover{background:rgba(255,255,255,.26)}
 .apps b{font-weight:600;display:block;line-height:1.35}
 .apps .sub{font-size:13px;color:var(--muted);line-height:1.4}
 /* thời tiết */
 .res li{padding:0}
-.res button{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:12px;width:100%;padding:11px 12px;border-radius:10px;cursor:pointer}
+.res button{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:12px;width:100%;padding:11px 12px;border-radius:var(--r2);cursor:pointer}
 .res button:hover{background:rgba(255,255,255,.28)}
 .res button[aria-checked=true]{background:rgba(255,255,255,.42);box-shadow:inset 3px 0 0 var(--moss)}
 .res button[aria-checked=true] b{font-weight:700}
@@ -132,19 +136,19 @@ select{appearance:none;background:rgba(255,255,255,.58) url("data:image/svg+xml,
 .days .d{color:var(--muted);font-size:14px}
 .days>div:first-child .d{color:var(--ink);font-weight:700}
 /* màn chờ */
-.drop{border:1.5px dashed rgba(31,42,28,.5);border-radius:14px;padding:20px 22px;color:var(--ink2);cursor:pointer;font-size:14px;line-height:1.5}
+.drop{border:1.5px dashed rgba(31,42,28,.5);border-radius:var(--r2);padding:20px 22px;color:var(--ink2);cursor:pointer;font-size:14px;line-height:1.5}
 .drop b{display:block;font-size:15.5px;color:var(--ink)}
 .drop:hover{background:rgba(255,255,255,.25)}
-.thumb{width:64px;height:51px;border-radius:6px;flex:none;background-size:cover;position:relative;overflow:hidden;box-shadow:0 0 0 1px rgba(31,42,28,.25)}
+.thumb{width:64px;height:51px;border-radius:var(--r3);flex:none;background-size:cover;position:relative;overflow:hidden;box-shadow:0 0 0 1px rgba(31,42,28,.25)}
 .thumb.leaves{background:#1f2a1c;display:grid;place-items:center;color:#EDE6D3;font:700 12px/1 BVP}
-.lcd{width:320px;max-width:100%;aspect-ratio:160/128;border-radius:4px;position:relative;overflow:hidden;background:#222;border:7px solid #d6cdb0;box-sizing:content-box}
+.lcd{width:320px;max-width:100%;aspect-ratio:160/128;border-radius:var(--r3);position:relative;overflow:hidden;background:#222;border:7px solid #d6cdb0;box-sizing:content-box}
 .lcd .img{position:absolute;inset:0;background:url(assets/forest-mist.jpg) 50% 72%/cover}
-.lcd .clk{position:absolute;right:3%;bottom:4%;background:rgba(31,42,28,.82);color:#EDE6D3;border-radius:6px;padding:2px 10px;font:600 15px/1.5 BVP}
+.lcd .clk{position:absolute;right:3%;bottom:4%;background:rgba(31,42,28,.82);color:#EDE6D3;border-radius:var(--r3);padding:2px 10px;font:600 15px/1.5 BVP}
 .range{width:100%;accent-color:var(--moss-t)}
 .prog{margin-top:7px;max-width:260px}
 /* thiết bị */
 .dev li{padding:13px 0;align-items:center}
-.name-in{font:600 16px/1.3 BVP;color:var(--ink);border:1.5px solid transparent;background:transparent;padding:5px 8px;margin-left:-8px;border-radius:8px;width:100%}
+.name-in{font:600 16px/1.3 BVP;color:var(--ink);border:1.5px solid transparent;background:transparent;padding:5px 8px;margin-left:-8px;border-radius:var(--r2);width:100%}
 .name-in:hover{border-color:rgba(31,42,28,.35);background:rgba(255,255,255,.5)}
 .steps{margin:0 0 18px;padding-left:20px;font-size:14px;line-height:1.55;color:var(--ink2)}
 .steps li{padding-left:2px}
@@ -152,7 +156,7 @@ select{appearance:none;background:rgba(255,255,255,.58) url("data:image/svg+xml,
 .count{font:700 30px/1 BVP;font-variant-numeric:tabular-nums}
 /* cài đặt */
 .wifi li{padding:0}
-.net{display:flex;align-items:center;gap:12px;padding:9px 12px;width:100%;font:inherit;text-align:left;background:none;border:0;border-radius:10px;cursor:pointer;color:inherit}
+.net{display:flex;align-items:center;gap:12px;padding:9px 12px;width:100%;font:inherit;text-align:left;background:none;border:0;border-radius:var(--r2);cursor:pointer;color:inherit}
 .net:hover{background:rgba(255,255,255,.28)}
 .net[aria-checked=true]{background:rgba(255,255,255,.42);box-shadow:inset 3px 0 0 var(--moss)}
 .net[aria-checked=true] b{font-weight:700}
@@ -165,18 +169,25 @@ select{appearance:none;background:rgba(255,255,255,.58) url("data:image/svg+xml,
 .swatch{display:flex;gap:16px}
 .swatch button{width:92px;border:0;background:none;padding:0;cursor:pointer;text-align:left;font:500 13px/1.3 BVP;color:var(--muted)}
 .swatch button[aria-pressed=true]{color:var(--ink);font-weight:700}
-.swatch i{display:block;height:34px;border-radius:7px;margin-bottom:6px;position:relative;box-shadow:0 0 0 1px rgba(31,42,28,.22)}
+.swatch i{display:block;height:34px;border-radius:var(--r3);margin-bottom:6px;position:relative;box-shadow:0 0 0 1px rgba(31,42,28,.22)}
 .swatch button[aria-pressed=true] i{box-shadow:0 0 0 2px var(--moss)}
-.swatch i::after{content:"";position:absolute;left:8px;top:9px;width:30px;height:5px;border-radius:2px;background:var(--a)}
-.swatch i::before{content:"";position:absolute;left:8px;top:19px;width:46px;height:5px;border-radius:2px;background:var(--b)}
-.log{font:400 13px/1.65 BVP,system-ui,sans-serif;font-variant-numeric:tabular-nums;background:rgba(27,36,24,.88);color:#ECE6D2;border-radius:12px;padding:14px 16px;max-height:190px;overflow:auto;margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.swatch i::after{content:"";position:absolute;left:8px;top:9px;width:30px;height:5px;border-radius:1px;background:var(--a)}
+.swatch i::before{content:"";position:absolute;left:8px;top:19px;width:46px;height:5px;border-radius:1px;background:var(--b)}
+.bgs{display:flex;flex-wrap:wrap;gap:18px}
+.bgs button{width:132px;border:0;background:none;padding:0;cursor:pointer;text-align:left;font:500 13px/1.3 BVP;color:var(--muted)}
+.bgs button[aria-pressed=true]{color:var(--ink);font-weight:700}
+.bgs i{display:block;height:80px;border-radius:var(--r3);margin-bottom:6px;background-size:cover;background-position:50% 70%;box-shadow:0 0 0 1px rgba(31,42,28,.28)}
+.bgs button[aria-pressed=true] i{box-shadow:0 0 0 3px var(--moss)}
+.bgctl{display:flex;flex-wrap:wrap;gap:20px 36px;align-items:flex-end;margin-top:20px}
+input[type=color]{width:44px;height:30px;padding:0;border:1.5px solid rgba(31,42,28,.42);border-radius:var(--r2);background:none;cursor:pointer}
+.log{font:400 13px/1.65 BVP,system-ui,sans-serif;font-variant-numeric:tabular-nums;background:rgba(27,36,24,.88);color:#ECE6D2;border-radius:var(--r2);padding:14px 16px;max-height:190px;overflow:auto;margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
 .log .w{color:#F2B16B}.log .e{color:#f6a08c}
 @media(max-height:760px){.vine{display:none}}
 @media(max-width:1100px){.cols,.cols.even{grid-template-columns:minmax(0,1fr)}.app{grid-template-columns:176px minmax(0,1fr)}}
-@media(max-width:760px){.app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);padding:10px;gap:10px}aside{flex-direction:row;align-items:center;padding:10px 14px;overflow-x:auto;gap:8px;border-radius:16px}.brand{padding:0 10px 0 0;font-size:22px}.side-foot{display:none}nav{flex-direction:row}nav a[aria-current=page]::before{left:12px;right:12px;top:auto;bottom:2px;width:auto;height:3px;border-radius:2px}.pane.pad{padding:20px 18px}.field3{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);padding:10px;gap:10px}aside{flex-direction:row;align-items:center;padding:10px 14px;overflow-x:auto;gap:8px;border-radius:var(--r1)}.brand{padding:0 10px 0 0;font-size:22px}.side-foot{display:none}nav{flex-direction:row}nav a[aria-current=page]::before{left:12px;right:12px;top:auto;bottom:2px;width:auto;height:3px;border-radius:2px}.pane.pad{padding:20px 18px}.field3{grid-template-columns:minmax(0,1fr)}}
 </style></head>
 <body>
-<div class="bg" aria-hidden="true"><img src="assets/forest-mist.jpg" alt=""></div>
+<div class="bg" id="bg" aria-hidden="true"><img id="bg-img" src="assets/forest-mist.jpg" alt=""></div>
 
 <div class="app">
  <aside class="pane">
@@ -326,6 +337,19 @@ select{appearance:none;background:rgba(255,255,255,.58) url("data:image/svg+xml,
      <div class="row sp"><div><h3>Cổng USB</h3><span class="small muted">Tự tìm dock khi cắm lại</span></div><div style="width:200px"><select aria-label="Cổng USB"><option>Tự động, ttyACM0</option><option>ttyACM1</option></select></div></div>
     </div>
    </div>
+   <div class="pane pad" style="margin-top:16px" id="bg-pane">
+    <h2>Ảnh nền</h2>
+    <div class="bgs" id="bg-list" role="radiogroup" aria-label="Ảnh nền"></div>
+    <div class="bgctl">
+     <div class="row wrap" style="gap:22px">
+      <button class="btn" id="bg-pick" type="button">Chọn ảnh của bạn…</button>
+      <input type="file" id="bg-file" accept="image/*" hidden>
+      <label class="row" style="gap:10px;font-size:14px;font-weight:600;color:var(--ink2)">Màu trơn <input type="color" id="bg-color" value="#d9d3bd" aria-label="Màu trơn"></label>
+     </div>
+     <div class="grow" style="min-width:250px;max-width:460px"><label class="f" for="bg-a" id="bg-a-lab">Độ mờ kính</label><input class="range" type="range" id="bg-a" min="50" max="96" value="69"><p class="small muted" id="bg-a-note" style="margin-top:4px"></p></div>
+    </div>
+    <p class="small muted" style="margin-top:12px">Ảnh của bạn chỉ dùng trên máy này, không gửi đi đâu. Lựa chọn được nhớ trên máy này.</p>
+   </div>
    <div class="pane pad" style="margin-top:16px">
     <div class="row sp wrap" style="margin-bottom:10px"><h2 style="margin:0">Nhật ký</h2><span class="small muted">Chỉ ghi sự kiện, không ghi nội dung thông báo.</span></div>
     <pre class="log" id="lg" tabindex="0" aria-label="Nhật ký"></pre>
@@ -396,8 +420,8 @@ addEventListener('hashchange',show);
 {const d=DATA.dock,n=DATA.now;
  $('#ov-conn').innerHTML=`<p class="stat"><span class="big">Dock nối qua USB</span></p>
   <p class="stat muted"><span class="mono">${d.usb}</span>, ${d.baud} baud, firmware ${d.fw}</p>
-  <p class="stat">Wi-Fi ${esc(d.wifi)}<span style="margin:0 7px">${sig(bars(d.rssi))}</span><span class="mono">${neg(d.rssi)} dBm</span>, IP <span class="mono">${d.ip}</span></p>
-  <p class="stat muted">RAM trống ${d.ram}, đã chạy ${d.up}</p>
+  <p class="stat">Wi-Fi ${esc(d.wifi)}<span style="margin:0 7px">${sig(bars(d.rssi))}</span><span class="mono">${neg(d.rssi)} dBm</span></p>
+  <p class="stat muted">IP <span class="mono">${d.ip}</span>, RAM trống ${d.ram}, đã chạy ${d.up}</p>
   <p class="stat muted">Giờ của dock ${d.clock}</p>`;
  $('#ov-now').innerHTML=`<p class="stat">Trong phòng <span class="big" style="font-size:24px;margin-left:4px">${n.temp}°C</span>, độ ẩm ${n.hum}%</p>
   <p class="stat">Ngoài trời ${esc(n.city)} ${esc(n.wx)}</p>
@@ -428,7 +452,7 @@ $('#w-res').addEventListener('click',e=>{const b=e.target.closest('button');if(b
 // ---- 4. màn chờ ----
 let idleSel=1;
 function renderIdle(){const L=DATA.idle;
- $('#mc-list').innerHTML=L.map((x,i)=>`<li class="${i===idleSel?'sel':''}" style="${i===idleSel?'padding-left:10px;padding-right:6px;margin:0 -6px 0 -10px;border-radius:10px':''}">
+ $('#mc-list').innerHTML=L.map((x,i)=>`<li class="${i===idleSel?'sel':''}" style="${i===idleSel?'padding-left:10px;padding-right:6px;margin:0 -6px 0 -10px;border-radius:var(--r2)':''}">
   <div class="thumb ${x.kind==='leaves'?'leaves':''}" style="${x.bg?`background-image:url(assets/forest-mist.jpg);background-position:${x.bg.split('/')[0]};background-size:${x.bg.split('/')[1]}`:''}" aria-hidden="true">${x.kind==='leaves'?'09:41':''}</div>
   <div class="grow"><button style="all:unset;cursor:pointer;display:block;max-width:100%" data-i="${i}" aria-label="Xem trước ${esc(x.n)}"><b class="brk" style="display:block;font-weight:${i===idleSel?700:600};line-height:1.35">${esc(x.n)}</b></button>
    <span class="small muted">${x.k}, ${esc(x.s)}</span>
@@ -471,6 +495,60 @@ $('#hz-theme').innerHTML=DATA.themes.map((t,i)=>`<button aria-pressed="${i===0}"
 $('#hz-theme').addEventListener('click',e=>{const b=e.target.closest('button');if(b)$$('#hz-theme button').forEach(x=>x.setAttribute('aria-pressed',x===b))});
 $('#hz-b').oninput=e=>{$('label[for=hz-b]').textContent='Độ sáng, '+e.target.value+' trên 5'};
 $('#lg').innerHTML=DATA.logfile.map(([t,l,m])=>`${t}  <span class="${l==='WARN'?'w':l==='ERROR'?'e':''}">${l.padEnd(5)}</span> ${esc(m)}`).join('\n');
+
+// ---- ảnh nền (mockup: nhớ bằng localStorage; app thật lưu trong cấu hình trên máy này) ----
+// L = độ chói của vùng tối nhất dưới kính (sau brightness 1.22), hl/hh = độ chói thấp/cao nhất ở góc tiêu đề. Số của ảnh có sẵn đo trước bằng PIL.
+const BGS=[
+ {n:'Rừng sương',src:'assets/forest-mist.jpg',pos:'50% 100%',L:.0032,hl:.950,hh:.963},
+ {n:'Núi và hồ',src:'assets/mist-lake.jpg',pos:'50% 60%',L:.0358,hl:.236,hh:.982},
+ {n:'Sườn núi',src:'assets/mist-slope.jpg',pos:'50% 70%',L:.0075,hl:.772,hh:.939}];
+const CREAM=[247,243,230],NEED=.42,A_MAX=96;
+const lumC=c=>{const f=v=>{v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)};return .2126*f(c[0])+.7152*f(c[1])+.0722*f(c[2])};
+const hexRGB=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+// độ mờ thấp nhất để chữ phụ trên kính còn đạt WCAG AA ở chỗ tối nhất của ảnh
+function minAlpha(L){const g=255*(L<=.00304?L*12.92:1.055*Math.pow(L,1/2.4)-.055);
+ for(let a=.5;a<A_MAX/100;a+=.01)if(lumC(CREAM.map(v=>a*v+(1-a)*g))>=NEED)return Math.ceil(a*100);return A_MAX}
+const BGST={k:'img',i:0,color:'#d9d3bd',a:69,custom:null};
+function bgInfo(){if(BGST.k==='img')return BGS[BGST.i];if(BGST.k==='custom'&&BGST.custom)return BGST.custom;const L=lumC(hexRGB(BGST.color));return{L:L,hl:L,hh:L}}
+function bgSave(){try{localStorage.setItem('retro-app-bg',JSON.stringify({k:BGST.k,i:BGST.i,color:BGST.color,a:BGST.a,cd:BGST.cd||null}))}catch(e){}}
+function bgApply(){
+ if(BGST.k==='custom'&&!BGST.custom)BGST.k='img';
+ const b=bgInfo(),box=$('#bg'),img=$('#bg-img'),min=minAlpha(b.L),a=Math.max(BGST.a,min);
+ box.classList.toggle('plain',BGST.k==='color');box.style.background=BGST.k==='color'?BGST.color:'';
+ if(BGST.k==='img'){img.src=b.src;img.style.objectPosition=b.pos}else if(BGST.k==='custom'){img.src=BGST.custom.url;img.style.objectPosition='50% 70%'}
+ document.documentElement.style.setProperty('--ga',a/100);
+ const s=$('#bg-a');s.min=min;s.value=a;$('#bg-a-lab').textContent='Độ mờ kính, '+a+'%';
+ $('#bg-a-note').textContent=`Thấp nhất ${min}% với nền này, để chữ trên kính còn đọc rõ.`;
+ // tiêu đề nằm thẳng trên nền: chọn chữ tối hoặc sáng, không đạt thì đặt lên một tấm kính nhỏ
+ const dark=(b.hl+.05)/(.017+.05),light=(.93)/(b.hh+.05);
+ document.documentElement.style.setProperty('--hink',light>dark?'#F6F1E3':'#1b2618');
+ $$('.page h1').forEach(e=>e.classList.toggle('chip',Math.max(dark,light)<4.5));
+ const list=[...BGS.map((x,i)=>({n:x.n,k:'img',i,css:`url(${x.src}) ${x.pos}/cover`}))];
+ if(BGST.custom)list.push({n:'Ảnh của bạn',k:'custom',css:`url(${BGST.custom.url}) 50% 70%/cover`});
+ list.push({n:'Màu trơn',k:'color',css:BGST.color});
+ $('#bg-list').innerHTML=list.map(x=>`<button type="button" role="radio" aria-checked="${BGST.k===x.k&&(x.k!=='img'||BGST.i===x.i)}" aria-pressed="${BGST.k===x.k&&(x.k!=='img'||BGST.i===x.i)}" data-k="${x.k}" data-i="${x.i??''}"><i style="background:${x.css}"></i>${esc(x.n)}</button>`).join('');
+ $('#bg-color').value=BGST.color;bgSave()}
+function analyse(url,cb){const im=new Image();im.onload=()=>{try{
+  const c=document.createElement('canvas');c.width=48;c.height=32;const g=c.getContext('2d');g.imageSmoothingQuality='high';
+  // thu nhỏ hai bước cho khỏi răng cưa
+  const t=document.createElement('canvas');t.width=192;t.height=128;t.getContext('2d').drawImage(im,0,0,192,128);g.drawImage(t,0,0,48,32);
+  const d=g.getImageData(0,0,48,32).data;let L=1;for(let i=0;i<d.length;i+=4)L=Math.min(L,lumC([d[i],d[i+1],d[i+2]].map(v=>Math.min(255,v*1.22))));
+  const h=document.createElement('canvas');h.width=12;h.height=4;const q=h.getContext('2d');q.imageSmoothingQuality='high';
+  q.drawImage(t,t.width*.12,t.height*.04,t.width*.33,t.height*.14,0,0,12,4);const e=q.getImageData(0,0,12,4).data;let lo=1,hi=0;
+  for(let i=0;i<e.length;i+=4){const v=lumC([e[i],e[i+1],e[i+2]]);lo=Math.min(lo,v);hi=Math.max(hi,v)}
+  cb({url:url,L:L,hl:lo,hh:hi})}catch(err){cb({url:url,L:0,hl:0,hh:1})}};im.onerror=()=>cb(null);im.src=url}
+function bgCustom(url,persist){analyse(url,r=>{if(!r)return;BGST.custom=r;BGST.k='custom';bgApply();
+ if(persist){try{const im=new Image();im.onload=()=>{const c=document.createElement('canvas'),w=Math.min(1280,im.width);c.width=w;c.height=Math.round(im.height*w/im.width);c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+   const d=c.toDataURL('image/jpeg',.72);if(d.length<1800000){BGST.cd=d;bgSave()}};im.src=url}catch(e){}}})}
+try{const sv=JSON.parse(localStorage.getItem('retro-app-bg')||'null');if(sv){BGST.k=sv.k;BGST.i=Math.min(+sv.i||0,BGS.length-1);BGST.color=/^#[0-9a-f]{6}$/i.test(sv.color)?sv.color:BGST.color;BGST.a=+sv.a||69;if(sv.cd&&typeof sv.cd==='string'&&sv.cd.startsWith('data:image/'))BGST.cd=sv.cd}}catch(e){}
+bgApply();
+if(BGST.cd&&BGST.k==='custom')analyse(BGST.cd,r=>{if(r){BGST.custom=r;bgApply()}});
+$('#bg-list').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;BGST.k=b.dataset.k;if(b.dataset.i!=='')BGST.i=+b.dataset.i;bgApply()});
+$('#bg-a').oninput=e=>{BGST.a=+e.target.value;bgApply()};
+$('#bg-color').oninput=e=>{BGST.color=e.target.value;BGST.k='color';bgApply()};
+$('#bg-pick').onclick=()=>$('#bg-file').click();
+$('#bg-file').onchange=e=>{const f=e.target.files[0];if(f&&/^image\//.test(f.type))bgCustom(URL.createObjectURL(f),true)};
+window.RetroBg={set(o){Object.assign(BGST,o);bgApply()},custom:bgCustom,state:BGST,min:()=>minAlpha(bgInfo().L)};
 
 show();
 </script>

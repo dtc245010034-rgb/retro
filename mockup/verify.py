@@ -390,6 +390,64 @@ def contrast_page(c, tag, verbose=False):
     return bad, worst[0], n
 
 
+def app_bg_check(c):
+    """Mọi nền có sẵn, màu trơn và ảnh người dùng chọn: tương phản AA ở độ mờ mặc định và ở mức thấp nhất của thanh trượt; bán kính; nhớ lựa chọn."""
+    import tempfile, numpy as np
+    from PIL import Image
+    bad = 0; cstat = []
+    c.size(1280, 800)
+    c.goto(APP + '#cai-dat', wait=.7); c.js("localStorage.clear()"); c.goto(APP + '#cai-dat', wait=.7)
+    # bán kính: kính <= 10, mọi thứ khác <= 10 trừ công tắc
+    r = c.js("""[...document.querySelectorAll('body *')].filter(e=>!e.closest('.sw')&&!e.matches('.sw,input[type=range],iframe,.bg,.bg *,svg,svg *')&&parseFloat(getComputedStyle(e).borderTopLeftRadius)>10.01).map(e=>(e.className||e.tagName)+' '+getComputedStyle(e).borderTopLeftRadius).slice(0,5)""")
+    for m in r: bad += 1; print('LỖI bán kính > 10 px:', m)
+    r = c.js("""[...document.querySelectorAll('.btn,input[type=text],input[type=password],select,textarea,.drop,.log')].filter(e=>parseFloat(getComputedStyle(e).borderTopLeftRadius)>6.01).map(e=>(e.className||e.tagName)).slice(0,5)""")
+    for m in r: bad += 1; print('LỖI bán kính nút/ô nhập > 6 px:', m)
+    pane = c.js("getComputedStyle(document.querySelector('.pane')).borderTopLeftRadius")
+    print('  %s bán kính: kính %s, nút và ô nhập <= 6 px, công tắc giữ nguyên' % ('ok  ' if pane == '10px' else 'LỖI', pane)); bad += (pane != '10px')
+    tests = [('Rừng sương', "{k:'img',i:0}"), ('Núi và hồ', "{k:'img',i:1}"), ('Sườn núi', "{k:'img',i:2}"),
+             ('màu trơn sáng', "{k:'color',color:'#d9d3bd'}"), ('màu trơn tối', "{k:'color',color:'#2c3a2a'}")]
+    tmp = tempfile.mkdtemp(prefix='retro-bg-')
+    rng = np.random.default_rng(3)
+    for name, base in (('dark', 24), ('mid', 125), ('light', 235)):  # ảnh thử của người dùng: tối, xám giữa, sáng
+        h, w = 640, 960
+        a = np.clip(base + rng.normal(0, 22, (h, w, 1)) + np.linspace(-20, 20, w)[None, :, None], 0, 255).repeat(3, axis=2).astype('uint8')
+        Image.fromarray(a).save('%s/%s.jpg' % (tmp, name), quality=80)
+    for name, js in tests:
+        for a in (69, 0):
+            c.goto(APP + '#tong-quan', wait=.5); c.js("RetroBg.set(Object.assign(%s,{a:%d}))" % (js, a)); time.sleep(.4)
+            mn = c.js("RetroBg.min()"); val = c.js("+document.getElementById('bg-a').value"); smin = c.js("+document.getElementById('bg-a').min")
+            ok = smin == mn and val >= mn
+            if not ok: bad += 1; print('LỖI [%s] thanh trượt min %s, giá trị %s, tính được %s' % (name, smin, val, mn))
+            for pg in APP_PAGES:
+                c.js("location.hash='#%s'" % pg); time.sleep(.25)
+                b, lo, k = contrast_page(c, 'nền %s, mờ %d%%, %s' % (name, val, pg)); bad += b; cstat.append((lo, k, name, val))
+        print('  nền %-14s: mức thấp nhất của thanh trượt %d%%, đã đo ở %d%% và %d%%' % (name, mn, 69 if mn <= 69 else mn, mn))
+    for name in ('dark', 'mid', 'light'):
+        c.goto(APP + '#cai-dat', wait=.5)
+        doc = c.send('DOM.getDocument'); nid = c.send('DOM.querySelector', nodeId=doc['root']['nodeId'], selector='#bg-file')['nodeId']
+        c.send('DOM.setFileInputFiles', files=['%s/%s.jpg' % (tmp, name)], nodeId=nid); time.sleep(1.2)
+        st = c.js("RetroBg.state.k+' '+document.getElementById('bg-img').src.slice(0,5)")
+        ok = st == 'custom blob:'; print('  %s ảnh của bạn (%s) áp ngay bằng object URL: %s' % ('ok  ' if ok else 'LỖI', name, st)); bad += (not ok)
+        mn = c.js("RetroBg.min()")
+        for a in (69, 0):
+            c.js("RetroBg.set({a:%d})" % a); time.sleep(.3)
+            val = c.js("+document.getElementById('bg-a').value")
+            for pg in APP_PAGES:
+                c.js("location.hash='#%s'" % pg); time.sleep(.25)
+                b, lo, k = contrast_page(c, 'ảnh của bạn %s, mờ %d%%, %s' % (name, val, pg)); bad += b; cstat.append((lo, k, 'ảnh ' + name, val))
+        print('  ảnh của bạn %-5s: mức thấp nhất %d%%' % (name, mn))
+    # nhớ lựa chọn: bấm ô Sườn núi, tải lại, còn nguyên
+    c.goto(APP + '#cai-dat', wait=.5); c.js("localStorage.clear()"); c.goto(APP + '#cai-dat', wait=.5)
+    c.js("document.querySelector('#bg-list button[data-i=\"2\"]').click()"); time.sleep(.3)
+    c.goto(APP + '#cai-dat', wait=.6)
+    st = c.js("RetroBg.state.k+RetroBg.state.i+' '+document.getElementById('bg-img').getAttribute('src')")
+    ok = st == 'img2 assets/mist-slope.jpg'; print('  %s lựa chọn nền được nhớ sau khi tải lại: %s' % ('ok  ' if ok else 'LỖI', st)); bad += (not ok)
+    c.js("localStorage.clear()")
+    import shutil; shutil.rmtree(tmp, ignore_errors=True)
+    print('Tương phản trên mọi nền: %d dòng chữ ở %d lượt, thấp nhất %.2f' % (sum(k for _, k, _, _ in cstat), len(cstat), min(lo for lo, _, _, _ in cstat)))
+    return bad
+
+
 def app_check():
     c = Chrome(); bad = 0; n = 0; cstat = []
     try:
@@ -429,6 +487,7 @@ def app_check():
         c.js("document.querySelector('#nav a[data-p=\"cai-dat\"]').click()"); time.sleep(.2)
         ok = c.js("document.querySelector('.page.on').id") == 'p-cai-dat'; print('  %s thanh bên chuyển màn' % ('ok  ' if ok else 'LỖI')); bad += (not ok)
         print('JS lỗi:', c.errors or 'không'); bad += len(c.errors)
+        bad += app_bg_check(c)
         print('Tương phản chữ (WCAG AA, đo trên điểm ảnh đã vẽ): %d dòng chữ ở %d lượt màn, thấp nhất %.2f (cần >= %.1f, chữ lớn >= %.1f)' % (sum(k for _, k in cstat), len(cstat), min(lo for lo, _ in cstat), CONTRAST_MIN, CONTRAST_MIN_LARGE))
         print('Đã kiểm tra %d lượt màn, %d lỗi' % (n, bad))
     finally:
@@ -456,6 +515,14 @@ def app_shots(out):
         for name, pg, js in (('ghep-zigbee', 'thiet-bi', "document.getElementById('dv-pairbtn').click()"),
                              ('wifi-mat-khau', 'cai-dat', "document.querySelector('#wf-list button[data-i=\"1\"]').click()")):
             c.goto(APP + '#' + pg, wait=.8); c.js(js); time.sleep(.4); c.shot('%s/state-%s.png' % (out, name))
+        # phần Ảnh nền và mỗi nền có sẵn (nhớ xóa localStorage để không dính sang ảnh khác)
+        for name, pg, js in (('anh-nen', 'cai-dat', "document.getElementById('main').scrollTop=document.getElementById('bg-pane').offsetTop-24"),
+                             ('bg-nui-ho', 'tong-quan', "RetroBg.set({k:'img',i:1})"),
+                             ('bg-suon-nui', 'man-cho', "RetroBg.set({k:'img',i:2})"),
+                             ('bg-mau-tron', 'thong-bao', "RetroBg.set({k:'color',color:'#d9d3bd'})"),
+                             ('bg-cai-dat-nui-ho', 'cai-dat', "RetroBg.set({k:'img',i:1});document.getElementById('main').scrollTop=document.getElementById('bg-pane').offsetTop-24")):
+            c.goto(APP + '#' + pg, wait=.8); c.js("localStorage.clear()"); c.js(js); time.sleep(.5); c.shot('%s/state-%s.png' % (out, name))
+        c.js("localStorage.clear()")
         print('JS lỗi:', c.errors or 'không')
     finally:
         c.close()
@@ -527,7 +594,10 @@ def sheets(src, out):
     aw, ah = 1280, 800
     app = src.replace('/dock', '/app')
     shots = [('%s/1280-%s.png' % (app, pg), APP_NAMES[pg]) for pg in APP_PAGES]
-    shots += [('%s/state-ghep-zigbee.png' % app, 'Thiết bị: đang ghép Zigbee'), ('%s/state-wifi-mat-khau.png' % app, 'Cài đặt: chọn mạng Wi-Fi, nhập mật khẩu')]
+    shots += [('%s/state-ghep-zigbee.png' % app, 'Thiết bị: đang ghép Zigbee'), ('%s/state-wifi-mat-khau.png' % app, 'Cài đặt: chọn mạng Wi-Fi, nhập mật khẩu'),
+              ('%s/state-anh-nen.png' % app, 'Cài đặt: Ảnh nền (nền Rừng sương)'), ('%s/state-bg-cai-dat-nui-ho.png' % app, 'Cài đặt: Ảnh nền, đã chọn Núi và hồ'),
+              ('%s/state-bg-nui-ho.png' % app, 'Tổng quan trên nền Núi và hồ'), ('%s/state-bg-suon-nui.png' % app, 'Màn chờ trên nền Sườn núi'),
+              ('%s/state-bg-mau-tron.png' % app, 'Thông báo trên màu trơn')]
     M = Image.new('RGB', (aw + 2 * pad, 60 + len(shots) * (ah + head + pad)), BG); d = ImageDraw.Draw(M)
     d.text((pad, 14), 'Retro app máy tính, cửa sổ 1280×800', font=font(24), fill=FG)
     y = 60
