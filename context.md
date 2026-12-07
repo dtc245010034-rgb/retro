@@ -149,7 +149,9 @@ Nhánh `retro-dock`, đã push và đưa vào `main` ngày 2026-12-05 (hai nhán
    - Người dùng xác nhận (bước 6): chữ, màu 3 bộ (`dock.py set theme=1`), 3 nút, giữ OK để quay lại, độ sáng (`dock.py set brightness=20`), màn chờ (`dock.py set idleSec=30`).
    - Task 6 xong (2026-12-08). Còn: test rút dây DHT (`RETRO_DHT_UNPLUGGED=1`). App PC phải đọc cổng USB theo khối (readline từng byte làm CH343 rớt byte); mở cổng làm dock reset nên chờ `hello`.
    - Nếu màn lệch màu hoặc lệch mép: thử `INITR_GREENTAB` trong `src/board.cpp`. Nếu 921600 không ổn: đổi `kBaud` trong `src/app.cpp` và đặt `RETRO_BAUD`.
-2. Viết kế hoạch chi tiết chặng 3 (Wi-Fi, giờ, thời tiết), kèm tìm hiểu vì sao Wi-Fi nối chậm và mạng thứ nhất thất bại. Chuỗi thời tiết, tên thiết bị phải qua `cleanText` trước khi vào `Env`.
+2. Đầu chặng 3: sửa 3 lỗi nhỏ từ review Task 6 (DHT không đọc khi USB bận liên tục; `set` ngoài khoảng bị đổi ngầm, nên trả lỗi; lưu NVS lỗi không thử lại). Báo cáo review không vào git; tóm tắt ở đây.
+   Board thử chặng 7–8: ESP32-C6 Super Mini, thông số ở `docs/hardware/c6-super-mini.md`.
+3. Viết kế hoạch chi tiết chặng 3 (Wi-Fi, giờ, thời tiết), kèm tìm hiểu vì sao Wi-Fi nối chậm và mạng thứ nhất thất bại. Chuỗi thời tiết, tên thiết bị phải qua `cleanText` trước khi vào `Env`.
 3. Khi làm app thật: đổi tiêu đề "App đã từng gửi thông báo" thành "App được gửi lên dock"; mọi chuỗi từ app khác phải qua `esc()` hoặc `textContent`.
 4. Việc nhỏ còn để lại: thay "..." bằng "…" trong UI.
 
