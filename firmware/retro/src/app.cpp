@@ -61,6 +61,7 @@ static void sendLine(const std::string& s) {
   Serial.write('\n');
 }
 
+// So sanh co dau: moc nay ghi bang millis() moi, co the sau "now" dau vong lap.
 static uint32_t g_lastRxMs = 0;
 
 static void pollSerial(uint32_t now) {
@@ -82,7 +83,7 @@ static void pollSerial(uint32_t now) {
 static constexpr uint32_t kRxQuietMs = 300;
 
 static void pollSense(uint32_t now) {
-  if ((uint32_t)(now - g_lastRxMs) < kRxQuietMs || Serial.available() > 0) return;
+  if ((int32_t)(now - g_lastRxMs) < (int32_t)kRxQuietMs || Serial.available() > 0) return;
   static uint32_t last = 0;
   static int fails = 0;
   static bool first = true;
@@ -133,7 +134,7 @@ void appLoop() {
   pollSense(now);
   g_m.tick(now);
 
-  if (g_saveDue && (uint32_t)(now - g_changedAt) >= kSaveDelayMs) {
+  if (g_saveDue && (int32_t)(now - g_changedAt) >= (int32_t)kSaveDelayMs) {
     saveSettings(g_m.cfg);
     g_saveDue = false;
   }
