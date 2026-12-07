@@ -61,11 +61,14 @@ static void sendLine(const std::string& s) {
   Serial.write('\n');
 }
 
+static uint32_t g_lastRxMs = 0;
+
 static void pollSerial(uint32_t now) {
   size_t budget = kRxPerLoop;
   while (budget-- && Serial.available() > 0) {
     const int c = Serial.read();
     if (c < 0) break;
+    g_lastRxMs = millis();
     switch (g_rx.feed((char)c)) {
       case LineReader::Res::Line: sendLine(handleLine(g_rx.line(), g_m, g_host, now)); break;
       case LineReader::Res::TooLong: sendLine(tooLongReply()); break;
@@ -74,7 +77,12 @@ static void pollSerial(uint32_t now) {
   }
 }
 
+// Thu vien DHT tat ngat vai ms khi doc: FIFO UART 128 byte o 921600 baud tran trong ~1.4 ms,
+// nen chi doc cam bien khi cong USB da yen kRxQuietMs.
+static constexpr uint32_t kRxQuietMs = 300;
+
 static void pollSense(uint32_t now) {
+  if ((uint32_t)(now - g_lastRxMs) < kRxQuietMs || Serial.available() > 0) return;
   static uint32_t last = 0;
   static int fails = 0;
   static bool first = true;

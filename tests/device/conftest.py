@@ -21,21 +21,20 @@ class Dock:
     def __init__(self, ser):
         self.ser = ser
         self.next_id = 1000
+        self.rx = b""
         self.log = []  # moi dong nhan duoc, de in khi test hong
 
     def readline(self, timeout):
+        # Doc theo khoi: pyserial readline() doc tung byte, cham den muc CH343 nghen va lam rot byte chieu vao dock.
         end = time.time() + timeout
-        buf = b""
-        while time.time() < end:
-            b = self.ser.readline()
-            if not b:
-                continue
-            buf += b
-            if buf.endswith(b"\n"):
-                s = buf.decode("utf-8", "replace").strip()
-                self.log.append(s)
-                return s
-        return None
+        while b"\n" not in self.rx:
+            if time.time() >= end:
+                return None
+            self.rx += self.ser.read(max(1, self.ser.in_waiting))
+        line, self.rx = self.rx.split(b"\n", 1)
+        s = line.decode("utf-8", "replace").strip()
+        self.log.append(s)
+        return s
 
     def wait_json(self, pred, timeout=3.0):
         """Doc den khi gap dong JSON thoa pred. Bo qua dong log khac (vd. ROM boot)."""
@@ -44,8 +43,10 @@ class Dock:
             s = self.readline(end - time.time())
             if s is None:
                 break
-            if not s.startswith("{"):
+            i = s.find("{")
+            if i < 0:
                 continue
+            s = s[i:]
             try:
                 d = json.loads(s)
             except ValueError:
@@ -67,6 +68,7 @@ class Dock:
     def reset(self):
         """Reset qua mach tu nap cua CH343 (giong esptool): RTS keo EN xuong, DTR giu IO9 cao."""
         self.ser.reset_input_buffer()
+        self.rx = b""
         self.ser.dtr = False
         self.ser.rts = True
         time.sleep(0.15)
