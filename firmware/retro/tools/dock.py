@@ -57,6 +57,12 @@ def main():
     ser.port, ser.baudrate, ser.timeout = a.port, a.baud, 0.2
     ser.dtr = ser.rts = False  # khong keo EN/IO9: khong reset board
     ser.open()
+    # Mo cong co the van lam CH343 reset dock: neu thay rac khoi dong thi doi "hello" roi moi gui.
+    boot = ser.read(64)
+    if boot:
+        end = time.time() + 5
+        while time.time() < end and b'"hello"' not in boot:
+            boot = boot[-64:] + ser.read(max(1, ser.in_waiting))
     ser.reset_input_buffer()
     ser.write((line + "\n").encode())
     end = time.time() + 3
