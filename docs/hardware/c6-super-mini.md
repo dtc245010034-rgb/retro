@@ -21,6 +21,6 @@
 
 ## Chân
 - **LED RGB WS2812 ở GPIO8: đã xác nhận** (2026-12-08, `rgbLedWrite(8, r, g, b)` đổi màu mượt, người dùng nhìn thấy).
-- Nút BOOT: GPIO9. LED thường GPIO15: chưa xác nhận.
+- Nút BOOT: GPIO9. LED thường ở GPIO15: **đã xác nhận** (nhấp nháy, 2026-12-08).
 - Nạp được bằng `arduino-cli compile --fqbn esp32:esp32:esp32c6:FlashSize=4M,CDCOnBoot=cdc,PartitionScheme=default -u -p /dev/ttyACM0 firmware/supermini_rgb_test`.
 - GPIO12/13 là USB D-/D+: không dùng làm chân thường.
