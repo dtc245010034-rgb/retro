@@ -1,7 +1,7 @@
 // Giao thuc USB: JSON moi dong. Thuan tuy (ArduinoJson + Model), test tren may; phan cung goi qua ProtoHost.
 //   Vao:  {"id":7,"cmd":"hello|status|notify|set|beep|wifi_add|wifi_forget|wifi_list|wifi_scan",...}
 //   Ra:   {"id":7,"ok":true,...}  hoac  {"id":7,"ok":false,"err":"..."}   (id lap lai nguyen dang; thieu thi null)
-//   Su kien tu dock (khong tra loi lenh nao): {"evt":"hello","device":"retro","fw":"0.4.1"} luc khoi dong.
+//   Su kien tu dock (khong tra loi lenh nao): {"evt":"hello","device":"retro","fw":"0.5"} luc khoi dong.
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -10,7 +10,7 @@
 #include "model.h"
 #include "wifimgr.h"
 
-#define RETRO_FW "0.4.1"
+#define RETRO_FW "0.5"
 
 // Phan cung ma lenh can toi. retro.ino cai that, test cai gia.
 struct ProtoHost {

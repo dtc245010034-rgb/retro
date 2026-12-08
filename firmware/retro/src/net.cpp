@@ -76,6 +76,9 @@ bool saveNets(const WifiMgr& w) {
 // ---- trang thai
 bool g_scanning = false;
 uint32_t g_scanAt = 0;
+// Radio dang noi thi scanNetworks bao FAILED: giu yeu cau, thu lai moi vong toi 15 s roi tra danh sach rong.
+bool g_scanPending = false;
+uint32_t g_scanPendAt = 0;
 WifiState g_prevState = WifiState::NoSaved;
 int g_prevReason = 0;
 uint32_t g_rssiAt = 0;
@@ -106,7 +109,11 @@ bool netScan(bool wifiOn) {
   if (!wifiOn) return false;
   if (g_scanning) return true;
   WiFi.mode(WIFI_STA);
-  if (WiFi.scanNetworks(true, false) == WIFI_SCAN_FAILED) return false;
+  if (WiFi.scanNetworks(true, false) == WIFI_SCAN_FAILED) {
+    if (!g_scanPending) { g_scanPending = true; g_scanPendAt = millis(); }
+    return true;
+  }
+  g_scanPending = false;
   g_scanning = true;
   g_scanAt = millis();
   return true;
@@ -166,6 +173,17 @@ void netLoop(WifiMgr& w, Env& env, TimeSource& ts, uint32_t now, void (*emit)(co
     g_prevState = st;
     g_prevReason = w.lastReason();
     emit(wifiEvent(st, g_prevReason));
+  }
+
+  if (g_scanPending && !g_scanning) {
+    if (WiFi.scanNetworks(true, false) != WIFI_SCAN_FAILED) {
+      g_scanPending = false;
+      g_scanning = true;
+      g_scanAt = now;
+    } else if ((int32_t)(now - g_scanPendAt) >= 15000) {
+      g_scanPending = false;
+      emit(scanEvent({}));
+    }
   }
 
   if (g_scanning) {

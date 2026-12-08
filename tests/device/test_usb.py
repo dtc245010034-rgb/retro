@@ -14,13 +14,13 @@ SAVE_WAIT = 3.0  # firmware luu cai dat sau 2 s khong doi
 
 def test_hello(dock):
     r = dock.cmd("hello")
-    assert r["ok"] is True and r["fw"] == "0.4.1" and r["device"] == "retro"
+    assert r["ok"] is True and r["fw"] == "0.5" and r["device"] == "retro"
 
 
 @needs_reset
 def test_reset_says_hello(dock):
     h = dock.reset()
-    assert h["fw"] == "0.4.1"
+    assert h["fw"] == "0.5"
     assert dock.cmd("status")["ok"] is True
 
 
