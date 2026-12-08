@@ -15,14 +15,27 @@ def autostart_file() -> Path:
     return Path.home() / ".config" / "autostart" / "retro.desktop"
 
 
-def desktop_text(run_sh: Path, extra_args: str = "", name: str = "Retro") -> str:
-    p = str(run_sh)
-    if any(c in p for c in " \t\"'\\$`"):  # Exec: boc nhay kep, thoat ky tu dac biet
-        p = '"' + p.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$").replace("`", "\\`") + '"'
-    exec_line = p + (" " + extra_args if extra_args else "")
-    return ("[Desktop Entry]\nType=Application\n"
-            f"Name={name}\nComment=Dock thông báo Retro\n"
-            f"Exec={exec_line}\nPath={APP_DIR}\nTerminal=false\nX-GNOME-Autostart-enabled=true\n")
+EXEC_RESERVED = set(" \t\n\"'\\><~|&;$*?#()`")
+
+
+def exec_quote(path: str) -> str:
+    """Quy tac Desktop Entry: co ky tu dac biet thi boc nhay kep; trong nhay kep thoat " ` $ bang \\,
+    backslash viet bon lan (thoat chuoi roi thoat Exec); % viet %%."""
+    p = path.replace("%", "%%")
+    if not any(c in EXEC_RESERVED for c in p):
+        return p
+    p = p.replace("\\", "\\\\\\\\")
+    for c in '"`$':
+        p = p.replace(c, "\\" + c)
+    return '"' + p + '"'
+
+
+def desktop_text(run_sh: Path, extra_args: str = "", name: str = "Retro", autostart: bool = True) -> str:
+    exec_line = exec_quote(str(run_sh)) + (" " + extra_args if extra_args else "")
+    t = ("[Desktop Entry]\nType=Application\n"
+         f"Name={name}\nComment=Dock thông báo Retro\n"
+         f"Exec={exec_line}\nPath={APP_DIR}\nTerminal=false\n")
+    return t + ("X-GNOME-Autostart-enabled=true\n" if autostart else "Categories=Utility;\n")
 
 
 def is_enabled() -> bool:
@@ -44,11 +57,12 @@ def set_enabled(on: bool) -> None:
 
 
 class InstanceLock:
-    """flock khong chan tren ~/.config/retro/lock. Tien trinh chet thi he dieu hanh tu nha khoa.
-    Noi dung file: "<cong> <ma dang nhap>" de ban thu hai mo trinh duyet toi ban dang chay."""
+    """flock khong chan tren ~/.config/retro/lock (chi de khoa). Tien trinh chet thi he dieu hanh tu nha khoa.
+    Cong va ma dang nhap nam o file rieng ~/.config/retro/running, ghi nguyen tu (tmp + os.replace)."""
 
     def __init__(self):
         self.path = config_dir() / "lock"
+        self.state = config_dir() / "running"
         self.fd = None
 
     def acquire(self) -> bool:
@@ -59,19 +73,46 @@ class InstanceLock:
         except OSError:
             os.close(fd)
             return False
+        os.fchmod(fd, 0o600)
         self.fd = fd
+        try:
+            self.state.unlink()  # trang thai cua ban da chet, khong de ban thu hai doc nham
+        except FileNotFoundError:
+            pass
         return True
 
     def publish(self, port: int, token: str) -> None:
-        """Ghi cong va ma dang nhap con dung duoc (file 0600, chi chu may doc)."""
+        """Ghi cong va ma dang nhap con dung duoc (0600 ngay tu khi tao, doi ten nguyen tu)."""
         if self.fd is None:
             return
-        os.ftruncate(self.fd, 0)
-        os.pwrite(self.fd, f"{port} {token}\n".encode(), 0)
+        tmp = self.state.with_name(self.state.name + ".tmp")
+        try:
+            try:
+                tmp.unlink()
+            except FileNotFoundError:
+                pass
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "w") as f:
+                f.write(f"{port} {token}\n")
+            os.replace(tmp, self.state)
+        except OSError:
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+            raise
 
     def read_running(self) -> tuple[int, str] | None:
         try:
-            parts = self.path.read_text().split()
+            parts = self.state.read_text().split()
             return int(parts[0]), parts[1]
         except (OSError, ValueError, IndexError):
             return None
+
+
+if __name__ == "__main__":  # install.sh: python -m retro.autostart launcher > retro.desktop
+    import sys
+    if sys.argv[1:] == ["launcher"]:
+        sys.stdout.write(desktop_text(APP_DIR / "run.sh", autostart=False))
+    else:
+        sys.exit(2)

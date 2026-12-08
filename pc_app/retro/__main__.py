@@ -29,8 +29,10 @@ async def amain(args, lock):
     box["port"] = port
     lock.publish(port, token)
     url = f"http://127.0.0.1:{port}/?t={token}"
-    print(f"Retro: {url}", flush=True)
-    if not args.no_browser:
+    if args.no_browser:
+        print(f"Retro đang chạy ở cổng {port}.", flush=True)
+    else:
+        print(f"Retro: http://127.0.0.1:{port}/", flush=True)
         webbrowser.open(url)
     task = asyncio.create_task(link.run())
 

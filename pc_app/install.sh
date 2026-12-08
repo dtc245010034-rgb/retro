@@ -3,15 +3,14 @@
 set -e
 DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$DIR"
-[ -d .venv ] || python3 -m venv .venv
+if [ ! -x .venv/bin/pip ]; then
+  rm -rf .venv
+  python3 -m venv .venv || { echo "Không tạo được môi trường ảo. Thử: sudo apt install python3-venv" >&2; rm -rf .venv; exit 1; }
+fi
 .venv/bin/pip install -q -r requirements.txt
 APPS="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 mkdir -p "$APPS"
 F="$APPS/retro.desktop"
-{
-  printf '[Desktop Entry]\nType=Application\nName=Retro\n'
-  printf 'Comment=Dock thông báo Retro\n'
-  printf 'Exec="%s/run.sh"\nPath=%s\nTerminal=false\nCategories=Utility;\n' "$DIR" "$DIR"
-} > "$F.tmp"
+.venv/bin/python -m retro.autostart launcher > "$F.tmp"
 mv "$F.tmp" "$F"
 echo "Đã cài xong. Lối tắt: $F"

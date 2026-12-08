@@ -111,7 +111,11 @@ def make_app(link: Link, cfg, token: str, filt=None, sender=None, rotate=None) -
             if state["token_used"] or not hmac.compare_digest(tb, state["token"].encode()):
                 raise web.HTTPForbidden()
             if rotate is not None:
-                state["token"] = rotate()  # ma moi, van dung mot lan
+                try:
+                    state["token"] = rotate()  # ma moi, van dung mot lan
+                except OSError:
+                    log.warning("khong ghi duoc ma dang nhap moi, dung ma mot lan")
+                    state["token_used"] = True
             else:
                 state["token_used"] = True  # ma tren URL dung mot lan; cookie la gia tri ngau nhien khac
             sid = secrets.token_urlsafe(32)

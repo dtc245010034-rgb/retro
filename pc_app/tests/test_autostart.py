@@ -47,7 +47,10 @@ def test_khoa_ban_thu_hai(home):
     assert not b.acquire()
     a.publish(1234, "abc")
     assert b.read_running() == (1234, "abc")
-    assert (home / ".config" / "retro" / "lock").stat().st_mode & 0o777 == 0o600
+    d = home / ".config" / "retro"
+    assert (d / "lock").stat().st_mode & 0o777 == 0o600
+    assert (d / "running").stat().st_mode & 0o777 == 0o600
+    assert not (d / "running.tmp").exists()
     import os
     os.close(a.fd)  # nha khoa
     assert b.acquire()
@@ -56,13 +59,13 @@ def test_khoa_ban_thu_hai(home):
 def test_ban_thu_hai_thoat_ma_0(home):
     a = InstanceLock()
     assert a.acquire()
-    a.publish(4321, "tk")
+    a.publish(4321, "tk-secret-9f8e7d6c5b4a")
     env = {"HOME": str(home), "PATH": "/usr/bin:/bin"}
     r = subprocess.run([sys.executable, "-m", "retro", "--no-browser"], cwd=APP_DIR, env=env,
                        capture_output=True, text=True, timeout=30)
     assert r.returncode == 0
     assert "đang chạy" in r.stdout and "127.0.0.1:4321" in r.stdout
-    assert "tk" not in r.stdout  # khong in ma dang nhap
+    assert "tk-secret" not in r.stdout  # khong in ma dang nhap
 
 
 async def _srv(tmp_path):
@@ -112,3 +115,51 @@ async def test_ma_dang_nhap_xoay(tmp_path):
                     assert r.status == code, t
     finally:
         await runner.cleanup()
+
+
+def test_khoa_cu_bi_xoa_va_chmod(home):
+    d = home / ".config" / "retro"
+    d.mkdir(parents=True)
+    (d / "lock").write_text("1 cu\n")
+    (d / "lock").chmod(0o644)
+    (d / "running").write_text("9999 matcu\n")
+    a, b = InstanceLock(), InstanceLock()
+    assert a.acquire()
+    assert (d / "lock").stat().st_mode & 0o777 == 0o600
+    assert b.read_running() is None  # trang thai cu da bi xoa ngay sau khi lay khoa
+    a.publish(5, "moi")
+    a.publish(6, "moi2")  # ghi de nguyen tu
+    assert b.read_running() == (6, "moi2")
+
+
+def test_publish_loi_khong_de_file_hong(home, monkeypatch):
+    a = InstanceLock()
+    assert a.acquire()
+    a.publish(5, "ok")
+    monkeypatch.setattr("os.replace", lambda *x: (_ for _ in ()).throw(OSError("day dia")))
+    with pytest.raises(OSError):
+        a.publish(6, "hong")
+    assert a.read_running() == (5, "ok")
+    assert not a.state.with_name("running.tmp").exists()
+
+
+@pytest.mark.parametrize("path,exec_", [
+    ("/opt/retro/run.sh", "/opt/retro/run.sh"),
+    ("/tmp/a b/run.sh", '"/tmp/a b/run.sh"'),
+    ("/tmp/a(b)/run.sh", '"/tmp/a(b)/run.sh"'),
+    ("/tmp/a&b;c/run.sh", '"/tmp/a&b;c/run.sh"'),
+    ("/tmp/100%/run.sh", "/tmp/100%%/run.sh"),
+    ("/tmp/a b%/run.sh", '"/tmp/a b%%/run.sh"'),
+    ('/tmp/q"$x`y/run.sh', '"/tmp/q\\"\\$x\\`y/run.sh"'),
+    ("/tmp/b\\s/run.sh", '"/tmp/b\\\\\\\\s/run.sh"'),
+])
+def test_exec_quote(path, exec_):
+    assert autostart.exec_quote(path) == exec_
+
+
+def test_launcher_dung_helper():
+    r = subprocess.run([sys.executable, "-m", "retro.autostart", "launcher"], cwd=APP_DIR,
+                       capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0
+    assert r.stdout == autostart.desktop_text(APP_DIR / "run.sh", autostart=False)
+    assert "Categories=Utility;" in r.stdout and "--no-browser" not in r.stdout
