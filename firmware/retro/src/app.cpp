@@ -6,6 +6,7 @@
 #include <cmath>
 #include "board.h"
 #include "model.h"
+#include "net.h"
 #include "proto.h"
 #include "settings.h"
 #include "ui.h"
@@ -20,6 +21,7 @@ static constexpr int kSenseFailMax = 3;          // DHT11 hay loi le: 3 lan lien
 static constexpr size_t kRxPerLoop = 4096;       // byte doc toi da moi vong, de UI khong dung
 
 static Model g_m;
+static WifiMgr g_wifi;
 static LineReader g_rx;
 static bool g_saveDue = false;
 static uint32_t g_saveErr = 0;                   // so lan luu loi lien tiep (0 = tot), bao trong "status"
@@ -46,6 +48,8 @@ struct Host : ProtoHost {
     g_saveErr = 0;  // doi moi: dem lai tu dau
     g_changedAt = millis();
   }
+  WifiMgr& wifi() override { return g_wifi; }
+  bool wifiScan() override { return netScan(g_wifi.enabled()); }
   Stats stats() override {
     Stats s;
     s.heap = esp_get_free_heap_size();
@@ -117,6 +121,8 @@ void appSetup() {
   clearSpikeNvs();
   g_m.cfg = loadSettings();
   boardBacklight(g_m.cfg.brightness);
+  netInit(g_wifi);
+  g_wifi.setEnabled(g_m.cfg.wifi, millis());
 
   lv_init();
   lv_tick_set_cb(tickCb);
@@ -141,6 +147,7 @@ void appLoop() {
     g_m.press(k, now);
   }
   pollSense(now);
+  netLoop(g_wifi, g_m.env, now, sendLine);
   g_m.tick(now);
 
   if (g_saveDue && (int32_t)(now - g_changedAt) >= (int32_t)kSaveDelayMs) {

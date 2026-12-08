@@ -61,6 +61,7 @@ void putCfg(JsonObject o, const Settings& s) {
   o["clock"] = s.clock;
   o["idleSec"] = s.idleSec;
   o["sound"] = s.sound;
+  o["wifi"] = s.wifi;
   o["tempOffset"] = std::round(s.tempOffset * 10.0f) / 10.0f;
 }
 
@@ -80,8 +81,8 @@ bool getInt(JsonObjectConst o, const char* k, bool& has, long& v) {
   return true;
 }
 
-std::string cmdSet(JsonObjectConst o, JsonVariantConst id, Model& m, ProtoHost& host) {
-  static const char* const kKeys[] = {"id", "cmd", "brightness", "theme", "clock", "idleSec", "sound", "tempOffset"};
+std::string cmdSet(JsonObjectConst o, JsonVariantConst id, Model& m, ProtoHost& host, uint32_t now) {
+  static const char* const kKeys[] = {"id", "cmd", "brightness", "theme", "clock", "idleSec", "sound", "tempOffset", "wifi"};
   for (JsonPairConst kv : o) {
     bool known = false;
     for (const char* k : kKeys) if (kv.key() == k) { known = true; break; }
@@ -104,6 +105,11 @@ std::string cmdSet(JsonObjectConst o, JsonVariantConst id, Model& m, ProtoHost& 
     if (!snd.is<bool>()) return failKey(id, "sound");
     s.sound = snd.as<bool>();
   }
+  JsonVariantConst wf = o["wifi"];
+  if (!wf.isNull()) {
+    if (!wf.is<bool>()) return failKey(id, "wifi");
+    s.wifi = wf.as<bool>();
+  }
   JsonVariantConst off = o["tempOffset"];
   if (!off.isNull()) {
     if (!off.is<float>() && !off.is<long>()) return failKey(id, "tempOffset");
@@ -112,6 +118,7 @@ std::string cmdSet(JsonObjectConst o, JsonVariantConst id, Model& m, ProtoHost& 
     s.tempOffset = f;
   }
   s = sanitize(s);
+  if (s.wifi != m.cfg.wifi) host.wifi().setEnabled(s.wifi, now);
   if (!sameSettings(s, m.cfg)) {
     m.cfg = s;
     host.settingsChanged();
@@ -146,6 +153,45 @@ std::string cmdNotify(JsonObjectConst o, JsonVariantConst id, Model& m, ProtoHos
   return dump(r);
 }
 
+// Chuoi bat ky (SSID co the la byte la) -> chuoi dung cho khoa JSON
+bool getStr(JsonObjectConst o, const char* k, bool& has, std::string& v) {
+  JsonVariantConst x = o[k];
+  has = !x.isNull();
+  if (!has) return true;
+  if (!x.is<const char*>()) return false;
+  v = x.as<const char*>();
+  return true;
+}
+
+std::string cmdWifi(const std::string& cmd, JsonObjectConst o, JsonVariantConst id, ProtoHost& host) {
+  JsonDocument r;
+  r["id"] = id;
+  r["ok"] = true;
+  if (cmd == "wifi_list") {
+    JsonArray a = r["nets"].to<JsonArray>();
+    for (const WifiNet& n : host.wifi().nets()) a.add(n.ssid);  // chi SSID, khong bao gio mat khau
+    return dump(r);
+  }
+  if (cmd == "wifi_scan") {
+    if (!host.wifiScan()) return fail(id, "scan failed");
+    return dump(r);
+  }
+  bool has;
+  std::string ssid, pass;
+  if (!getStr(o, "ssid", has, ssid) || !has) return failKey(id, "ssid");
+  if (cmd == "wifi_forget") {
+    if (!host.wifi().forget(ssid)) return fail(id, "unknown ssid");
+    return dump(r);
+  }
+  if (!getStr(o, "pass", has, pass)) return failKey(id, "pass");
+  if (!host.wifi().add(ssid, pass)) {
+    // add chi sai o do dai: ssid 1..32 byte, mat khau rong hoac 8..63
+    const bool ssidOk = !ssid.empty() && ssid.size() <= 32;
+    return failKey(id, ssidOk ? "pass" : "ssid");
+  }
+  return dump(r);
+}
+
 }  // namespace
 
 std::string handleLine(const std::string& line, Model& m, ProtoHost& host, uint32_t now) {
@@ -158,8 +204,10 @@ std::string handleLine(const std::string& line, Model& m, ProtoHost& host, uint3
   if (!cv.is<const char*>()) return fail(id, "no cmd");
   const std::string cmd = cv.as<const char*>();
 
-  if (cmd == "set") return cmdSet(o, id, m, host);
+  if (cmd == "set") return cmdSet(o, id, m, host, now);
   if (cmd == "notify") return cmdNotify(o, id, m, host, now);
+
+  if (cmd == "wifi_add" || cmd == "wifi_forget" || cmd == "wifi_list" || cmd == "wifi_scan") return cmdWifi(cmd, o, id, host);
 
   JsonDocument r;
   r["id"] = id;
@@ -186,6 +234,13 @@ std::string handleLine(const std::string& line, Model& m, ProtoHost& host, uint3
     r["uiUs"] = st.uiUs;
     r["drawUs"] = st.drawUs;
     r["saveErr"] = st.saveErr;
+    JsonObject w = r["wifi"].to<JsonObject>();
+    w["state"] = wifiStateName(m.env.wst);
+    w["ssid"] = m.env.ssid;
+    w["ip"] = m.env.ip;
+    w["rssi"] = m.env.rssi;
+    w["err"] = wifiErrName(m.env.werr);
+    w["reason"] = host.wifi().lastReason();
   } else if (cmd == "beep") {
     JsonVariantConst ms = o["ms"];
     long v = 100;
@@ -207,5 +262,26 @@ std::string helloEvent() {
   r["evt"] = "hello";
   r["device"] = "retro";
   r["fw"] = RETRO_FW;
+  return dump(r);
+}
+
+std::string wifiEvent(WifiState st, int reason) {
+  JsonDocument r;
+  r["evt"] = "wifi";
+  r["state"] = wifiStateName(st);
+  r["reason"] = reason;
+  return dump(r);
+}
+
+std::string scanEvent(const std::vector<ScanNet>& nets) {
+  JsonDocument r;
+  r["evt"] = "scan";
+  JsonArray a = r["nets"].to<JsonArray>();
+  for (const ScanNet& n : nets) {
+    JsonObject o = a.add<JsonObject>();
+    o["ssid"] = cleanText(n.ssid, 32);
+    o["rssi"] = n.rssi;
+    o["open"] = n.open;
+  }
   return dump(r);
 }

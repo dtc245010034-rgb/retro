@@ -54,6 +54,7 @@ int main() {
   {
     Settings a, b; CHECK(sameSettings(a, b));
     b.sound = false; CHECK(!sameSettings(a, b));
+    b = a; b.wifi = false; CHECK(!sameSettings(a, b));
     b = a; b.tempOffset = 0.04f; CHECK(sameSettings(a, b));  // cung 0,0 sau lam tron
     b.tempOffset = 0.1f; CHECK(!sameSettings(a, b));
   }

@@ -22,7 +22,8 @@ sources_for() {
     test_model) echo "model.cpp text.cpp" ;;
     test_settings) echo "settings.cpp" ;;
     test_keys) echo "keys.cpp" ;;
-    test_proto) echo "proto.cpp settings.cpp model.cpp text.cpp" ;;
+    test_wifimgr) echo "wifimgr.cpp" ;;
+    test_proto) echo "proto.cpp settings.cpp model.cpp text.cpp wifimgr.cpp" ;;
     *) echo "khong co danh sach nguon cho test: $1 (them vao sources_for trong tests/host/run.sh)" >&2; return 1 ;;
   esac
 }

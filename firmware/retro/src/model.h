@@ -5,6 +5,7 @@
 #include <deque>
 #include <string>
 #include <vector>
+#include "wifimgr.h"
 
 enum class Page { Home, Weather, Notify, Devices, Settings };
 enum class Key { Up, Ok, Down, Back };  // Back = giu OK 600 ms
@@ -14,6 +15,7 @@ struct Settings {
   uint8_t brightness = 200, theme = 0, clock = 0;
   uint16_t idleSec = 60;
   bool sound = true;
+  bool wifi = true;  // bat Wi-Fi
   float tempOffset = 0;
 };
 
@@ -33,7 +35,11 @@ struct Env {
   int minutes = -1;      // gio trong ngay, phut ke tu 0:00; -1 = chua co gio
   std::string date;      // vd. "T5 3/12", hien o man cho
   bool wifi = false;     // dang noi mang
-  int bars = 0;          // vach song 0..3
+  int bars = 0;          // vach song 0..3 (barsFromRssi)
+  std::string ssid, ip;  // mang dang noi (da qua cleanText), dia chi IP
+  int rssi = 0;          // dBm, 0 = chua co
+  WifiState wst = WifiState::NoSaved;
+  WifiErr werr = WifiErr::None;
   Weather wx;
   std::vector<Device> devs;
 };

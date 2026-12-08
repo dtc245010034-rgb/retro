@@ -19,6 +19,11 @@ struct FakeHost : ProtoHost {
   int changed = 0;
   void beep(uint16_t ms) override { beeps.push_back(ms); }
   void settingsChanged() override { ++changed; }
+  WifiMgr mgr;
+  int scans = 0;
+  WifiMgr& wifi() override { return mgr; }
+  bool wifiScan() override { ++scans; return scanOk; }
+  bool scanOk = true;
   Stats stats() override { Stats s; s.heap = 150000; s.minHeap = 130000; s.maxBlock = 110000; s.up = 42; s.uiUs = 900; s.drawUs = 12000; return s; }
 };
 
@@ -148,6 +153,47 @@ int main() {
     run(m, h, R"({"id":24,"cmd":"beep","ms":"dai"})"); CHECK(err("bad value") && h.beeps.size() == 4);
     m.cfg.sound = false;  // beep la lenh thu coi, chay ca khi tat am bao
     run(m, h, R"({"id":25,"cmd":"beep","ms":30})"); CHECK(ok() && h.beeps.back() == 30);
+  }
+  // ---- Wi-Fi (Task 7)
+  {
+    Model m; FakeHost h;
+    const std::string pw = "matkhau123";
+    run(m, h, R"({"id":1,"cmd":"wifi_add"})"); CHECK(!ok() && h.mgr.nets().empty());
+    run(m, h, R"({"id":1,"cmd":"wifi_add","ssid":""})"); CHECK(!ok());
+    run(m, h, R"({"id":1,"cmd":"wifi_add","ssid":5})"); CHECK(!ok());
+    run(m, h, R"({"id":1,"cmd":"wifi_add","ssid":"Dog","pass":"ngan"})"); CHECK(!ok() && h.mgr.nets().empty());
+    run(m, h, R"({"id":1,"cmd":"wifi_add","ssid":"Dog","pass":7})"); CHECK(!ok());
+    run(m, h, R"({"id":2,"cmd":"wifi_add","ssid":"Dog","pass":"matkhau123"})");
+    CHECK(ok() && raw.find(pw) == std::string::npos && h.mgr.nets().size() == 1 && h.mgr.nets()[0].pass == pw);
+    run(m, h, R"({"id":3,"cmd":"wifi_add","ssid":"402"})"); CHECK(ok() && h.mgr.nets().size() == 2);  // mang mo: khong co pass
+    run(m, h, R"({"id":4,"cmd":"wifi_list"})");
+    CHECK(ok() && R["nets"].size() == 2 && R["nets"][0] == "Dog" && R["nets"][1] == "402");
+    CHECK(raw.find(pw) == std::string::npos && raw.find("\"pass\"") == std::string::npos);
+    m.env.ssid = "Dog"; m.env.ip = "192.168.1.9"; m.env.rssi = -55; m.env.wst = WifiState::Failed; m.env.werr = WifiErr::BadPass;
+    h.mgr.onDisconnected(15, 0);
+    run(m, h, R"({"id":5,"cmd":"status"})");
+    CHECK(ok() && raw.find(pw) == std::string::npos && raw.find("\"pass\"") == std::string::npos);
+    CHECK(R["wifi"]["state"] == "failed" && R["wifi"]["ssid"] == "Dog" && R["wifi"]["ip"] == "192.168.1.9" && R["wifi"]["rssi"] == -55);
+    CHECK(R["wifi"]["err"] == "badpass" && R["wifi"]["reason"] == 15 && R["cfg"]["wifi"] == true);
+    run(m, h, R"({"id":6,"cmd":"wifi_forget","ssid":"Dog"})"); CHECK(ok() && h.mgr.nets().size() == 1);
+    run(m, h, R"({"id":6,"cmd":"wifi_forget","ssid":"Dog"})"); CHECK(!ok());
+    run(m, h, R"({"id":6,"cmd":"wifi_forget"})"); CHECK(!ok());
+    run(m, h, R"({"id":7,"cmd":"wifi_scan"})"); CHECK(ok() && h.scans == 1);
+    h.scanOk = false; run(m, h, R"({"id":7,"cmd":"wifi_scan"})"); CHECK(!ok() && h.scans == 2);
+    // bat tat
+    run(m, h, R"({"id":8,"cmd":"set","wifi":false})");
+    CHECK(ok() && m.cfg.wifi == false && R["cfg"]["wifi"] == false && !h.mgr.enabled() && h.changed == 1);
+    run(m, h, R"({"id":9,"cmd":"set","wifi":"co"})"); CHECK(!ok() && R["key"] == "wifi" && !h.mgr.enabled());
+    run(m, h, R"({"id":10,"cmd":"set","wifi":true})"); CHECK(ok() && h.mgr.enabled() && m.cfg.wifi);
+    // su kien
+    JsonDocument e;
+    CHECK(!deserializeJson(e, wifiEvent(WifiState::Failed, 15)) && e["evt"] == "wifi" && e["state"] == "failed" && e["reason"] == 15);
+    std::vector<ScanNet> sn = {{"Dog", -50, false}, {"Cafe \xF0\x9F\x98\x80 Vi\xE1\xBB\x87t", -70, true}};
+    const std::string se = scanEvent(sn);
+    CHECK(!deserializeJson(e, se) && e["evt"] == "scan" && e["nets"].size() == 2);
+    CHECK(e["nets"][0]["ssid"] == "Dog" && e["nets"][0]["rssi"] == -50 && e["nets"][0]["open"] == false && e["nets"][1]["open"] == true);
+    CHECK(e["nets"][1]["ssid"] == "Cafe Vi\xE1\xBB\x87t");  // emoji bi loc, chu Viet giu
+    CHECK(se.find('\n') == std::string::npos);
   }
   // ---- LineReader
   {

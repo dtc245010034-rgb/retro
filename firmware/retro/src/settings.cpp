@@ -17,7 +17,7 @@ Settings sanitize(Settings s) {
 
 bool sameSettings(const Settings& a, const Settings& b) {
   return a.brightness == b.brightness && a.theme == b.theme && a.clock == b.clock && a.idleSec == b.idleSec &&
-         a.sound == b.sound && std::lround(a.tempOffset * 10.0f) == std::lround(b.tempOffset * 10.0f);
+         a.sound == b.sound && a.wifi == b.wifi && std::lround(a.tempOffset * 10.0f) == std::lround(b.tempOffset * 10.0f);
 }
 
 #ifdef ARDUINO
@@ -37,6 +37,7 @@ Settings loadSettings() {
     s.idleSec = p.getUShort("idle", s.idleSec);
     s.sound = p.getUChar("sound", s.sound ? 1 : 0) != 0;
     s.tempOffset = p.getFloat("toff", s.tempOffset);
+    s.wifi = p.getUChar("wifi", s.wifi ? 1 : 0) != 0;
     p.end();
   }
   s = sanitize(s);
@@ -57,6 +58,7 @@ bool saveSettings(const Settings& in) {
   if (all || s.clock != g_saved.clock) ok &= p.putUChar("clock", s.clock) > 0;
   if (all || s.idleSec != g_saved.idleSec) ok &= p.putUShort("idle", s.idleSec) > 0;
   if (all || s.sound != g_saved.sound) ok &= p.putUChar("sound", s.sound ? 1 : 0) > 0;
+  if (all || s.wifi != g_saved.wifi) ok &= p.putUChar("wifi", s.wifi ? 1 : 0) > 0;
   if (all || std::lround(s.tempOffset * 10.0f) != std::lround(g_saved.tempOffset * 10.0f)) ok &= p.putFloat("toff", s.tempOffset) > 0;
   p.end();
   if (!ok) return false;  // g_saved giu nguyen: lan sau van thay khac biet va ghi lai

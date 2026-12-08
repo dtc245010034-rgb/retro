@@ -1,12 +1,14 @@
 // Giao thuc USB: JSON moi dong. Thuan tuy (ArduinoJson + Model), test tren may; phan cung goi qua ProtoHost.
-//   Vao:  {"id":7,"cmd":"hello|status|notify|set|beep",...}
+//   Vao:  {"id":7,"cmd":"hello|status|notify|set|beep|wifi_add|wifi_forget|wifi_list|wifi_scan",...}
 //   Ra:   {"id":7,"ok":true,...}  hoac  {"id":7,"ok":false,"err":"..."}   (id lap lai nguyen dang; thieu thi null)
 //   Su kien tu dock (khong tra loi lenh nao): {"evt":"hello","device":"retro","fw":"0.4.1"} luc khoi dong.
 #pragma once
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <vector>
 #include "model.h"
+#include "wifimgr.h"
 
 #define RETRO_FW "0.4.1"
 
@@ -19,6 +21,8 @@ struct ProtoHost {
   // so lan luu NVS loi lien tiep (0 = tot).
   struct Stats { uint32_t heap = 0, minHeap = 0, maxBlock = 0, up = 0, uiUs = 0, drawUs = 0, saveErr = 0; };
   virtual Stats stats() = 0;
+  virtual WifiMgr& wifi() = 0;    // danh sach mang + may trang thai; net.cpp thi hanh
+  virtual bool wifiScan() = 0;    // bat dau quet khong chan; ket qua toi qua su kien "scan". false = khong quet duoc
 };
 
 constexpr size_t kMaxLine = 2048;
@@ -40,3 +44,7 @@ class LineReader {
 std::string handleLine(const std::string& line, Model& m, ProtoHost& host, uint32_t now);
 std::string tooLongReply();
 std::string helloEvent();
+// {"evt":"wifi","state":..,"reason":N}: moi lan doi trang thai Wi-Fi
+std::string wifiEvent(WifiState st, int reason);
+// {"evt":"scan","nets":[{"ssid","rssi","open"}]}: SSID qua cleanText (bo emoji/ky tu la)
+std::string scanEvent(const std::vector<ScanNet>& nets);
