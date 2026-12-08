@@ -1,3 +1,4 @@
+import math
 """May chu web cuc bo: chi 127.0.0.1, moi yeu cau can cookie phien, WebSocket kiem Origin.
 Khong log than yeu cau (mat khau Wi-Fi) va khong bat access log (URL dau tien mang token)."""
 import asyncio
@@ -19,6 +20,15 @@ STATIC = Path(__file__).parent / "static"
 
 SET_KEYS = {"brightness", "theme", "clock", "idleSec", "sound", "tempOffset", "wifi", "lat", "lon", "city"}
 
+
+
+def _utf8_ok(s: str) -> bool:
+    """False neu chuoi co surrogate le (tu JSON \\ud800), khong ma hoa UTF-8 duoc."""
+    try:
+        s.encode()
+        return True
+    except UnicodeEncodeError:
+        return False
 
 def _allowed_hosts(req: web.Request) -> set[str]:
     sock = req.transport.get_extra_info("sockname") if req.transport else None
@@ -144,21 +154,25 @@ def make_app(link: Link, cfg, token: str) -> web.Application:
                 raise _bad("key", key=k)
             if not isinstance(v, (bool, int, float, str)):
                 raise _bad("type", key=k)
+            if isinstance(v, float) and not math.isfinite(v):  # NaN/Infinity -> JSON hong tren day
+                raise _bad("type", key=k)
+            if isinstance(v, str) and not _utf8_ok(v):
+                raise _bad("type", key=k)
         return web.json_response(await call("set", d))
 
     async def wifi_add(req):
         d = await body(req)
         ssid, pw = d.get("ssid"), d.get("pass", "")
-        if not isinstance(ssid, str) or not 1 <= len(ssid.encode()) <= 32:
+        if not isinstance(ssid, str) or not _utf8_ok(ssid) or not 1 <= len(ssid.encode()) <= 32:
             raise _bad("ssid")
-        if not isinstance(pw, str) or not (pw == "" or 8 <= len(pw) <= 63):
+        if not isinstance(pw, str) or not _utf8_ok(pw) or not (pw == "" or 8 <= len(pw) <= 63):
             raise _bad("pass")
         return web.json_response(await call("wifi_add", {"ssid": ssid, "pass": pw}))
 
     async def wifi_forget(req):
         d = await body(req)
         ssid = d.get("ssid")
-        if not isinstance(ssid, str) or not 1 <= len(ssid.encode()) <= 32:
+        if not isinstance(ssid, str) or not _utf8_ok(ssid) or not 1 <= len(ssid.encode()) <= 32:
             raise _bad("ssid")
         return web.json_response(await call("wifi_forget", {"ssid": ssid}))
 

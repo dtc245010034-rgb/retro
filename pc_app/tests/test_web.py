@@ -208,3 +208,17 @@ async def test_shutdown_closes_ws(srv):
         await asyncio.wait_for(runner.cleanup(), 5)
         m = await asyncio.wait_for(ws.receive(), 2)
         assert m.type in (aiohttp.WSMsgType.CLOSE, aiohttp.WSMsgType.CLOSING, aiohttp.WSMsgType.CLOSED)
+
+
+
+async def test_set_rejects_nan_and_lone_surrogate(srv):
+    base, _, dock, _, _ = srv
+    s = await authed_session(base)
+    hdr = {"Content-Type": "application/json"}
+    async with s:
+        for raw in ('{"tempOffset": NaN}', '{"lat": Infinity}', '{"city": "\\ud800"}'):
+            async with s.post(base + "/api/dock/set", data=raw, headers=hdr) as r:
+                assert r.status == 400, raw
+        async with s.post(base + "/api/wifi/add", data='{"ssid": "\\ud800", "pass": ""}', headers=hdr) as r:
+            assert r.status == 400
+        assert not any(d["cmd"] in ("set", "wifi_add") for d in dock.received)
