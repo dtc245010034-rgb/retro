@@ -56,3 +56,15 @@ def test_save_failure_keeps_old(tmp_path, monkeypatch):
         cfg.save()
     assert p.read_bytes() == old
     assert not (tmp_path / "config.json.tmp").exists()
+
+
+def test_bg_roundtrip_and_bad_values(tmp_path):
+    p = tmp_path / "config.json"
+    p.write_text(json.dumps({"bg": {"mode": "color", "path": "", "preset": "mist-lake", "color": "#ABCDEF", "alpha": 80}}))
+    cfg = Config.load(p)
+    assert (cfg.bg.mode, cfg.bg.preset, cfg.bg.color, cfg.bg.alpha) == ("color", "mist-lake", "#abcdef", 80)
+    cfg.save()
+    assert Config.load(p).bg.alpha == 80
+    p.write_text(json.dumps({"bg": {"mode": "../x", "path": "", "preset": "../../etc", "color": "red", "alpha": 5}}))
+    cfg = Config.load(p)
+    assert (cfg.bg.mode, cfg.bg.preset, cfg.bg.color, cfg.bg.alpha) == ("theme", "forest-mist", "#d9d3bd", 50)

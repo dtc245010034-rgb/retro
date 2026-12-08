@@ -1,24 +1,33 @@
-import math
 """May chu web cuc bo: chi 127.0.0.1, moi yeu cau can cookie phien, WebSocket kiem Origin.
 Khong log than yeu cau (mat khau Wi-Fi) va khong bat access log (URL dau tien mang token)."""
 import asyncio
 import hmac
 import json
+import math
 import logging
+import os
+import re
 import secrets
 import unicodedata
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlencode
 
-from aiohttp import web
+import aiohttp
+from aiohttp import web, web_fileresponse
 
 from .link import CmdTimeout, DockError, Link, LinkDown
 
 log = logging.getLogger("retro.web")
+web_fileresponse.CONTENT_TYPES.add_type("font/woff2", ".woff2")
 COOKIE = "retro_session"
 STATIC = Path(__file__).parent / "static"
+WSS = web.AppKey("wss", set)  # o muc module: AppKey doc ten module tu khung goi, tao trong coroutine cua luong khac thi loi
 
 
+BG_MAX = 8 * 1024 * 1024
+BG_NAME_RE = re.compile(r"^user\.(jpg|png|webp)$")
+BG_MIME = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
+GEO_URL = "https://geocoding-api.open-meteo.com/v1/search"
 SET_KEYS = {"brightness", "theme", "clock", "idleSec", "sound", "tempOffset", "wifi", "lat", "lon", "city"}
 
 
@@ -45,6 +54,30 @@ def _origin_ok(req: web.Request) -> bool:
         return False
     o = req.headers.get("Origin")
     return o is None or o in {"http://" + h for h in ok}
+
+
+def image_kind(head: bytes) -> str | None:
+    """Doan dinh dang bang byte dau file: jpg | png | webp, khong thi None. Khong tin Content-Type hay ten file."""
+    if head[:3] == b"\xff\xd8\xff":
+        return "jpg"
+    if head[:8] == b"\x89PNG\r\n\x1a\n":
+        return "png"
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return "webp"
+    return None
+
+
+def geo_url(q: str) -> str:
+    return GEO_URL + "?" + urlencode({"name": q, "language": "vi", "count": 8})
+
+
+async def _geo_fetch(url: str) -> dict:
+    """Goi Open-Meteo geocoding (chi gui chuoi tim kiem). Test thay ham nay bang ham gia."""
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=6)) as s:
+        async with s.get(url, headers={"Accept": "application/json"}) as r:
+            if r.status != 200:
+                raise OSError(f"geo {r.status}")
+            return await r.json(content_type=None)
 
 
 def _bad(err, **kw):
@@ -90,7 +123,6 @@ def make_app(link: Link, cfg, token: str, filt=None, sender=None) -> web.Applica
         resp.headers["Referrer-Policy"] = "no-referrer"
 
     app = web.Application(middlewares=[guard])
-    WSS = web.AppKey("wss", set)
     app[WSS] = set()
 
     async def relay(app_):
@@ -257,8 +289,113 @@ def make_app(link: Link, cfg, token: str, filt=None, sender=None) -> web.Applica
     async def notify_test(req):
         if sender is None:
             raise _bad("nosender")
-        sender.submit(Note("Retro", "Thu thong bao", "Neu thay dong nay la dock da nhan duoc.", True))
+        sender.submit(Note("Retro", "Thu thong bao", "Neu thay dong nay la dock da nhan duoc.", True, force=True))
         return web.json_response({"ok": True})
+
+    def bg_json():
+        b = cfg.bg
+        user = bool(BG_NAME_RE.match(b.path)) and (cfg.path.parent / "bg" / b.path).is_file()
+        return {"mode": b.mode if (b.mode != "image" or user) else "theme", "preset": b.preset,
+                "color": b.color, "alpha": b.alpha, "image": user}
+
+    async def bg_get(req):
+        return web.json_response(bg_json())
+
+    async def bg_set(req):
+        from .config import ALPHA_MAX, ALPHA_MIN, BG_MODES, BG_PRESETS, COLOR_RE
+        d = await body(req)
+        if set(d) - {"mode", "preset", "color", "alpha"}:
+            raise _bad("key")
+        b = cfg.bg
+        new = {}
+        if "mode" in d:
+            if d["mode"] not in BG_MODES or (d["mode"] == "image" and not bg_json()["image"]):
+                raise _bad("mode")
+            new["mode"] = d["mode"]
+        if "preset" in d:
+            if d["preset"] not in BG_PRESETS:
+                raise _bad("preset")
+            new["preset"] = d["preset"]
+        if "color" in d:
+            if not isinstance(d["color"], str) or not COLOR_RE.match(d["color"]):
+                raise _bad("color")
+            new["color"] = d["color"].lower()
+        if "alpha" in d:
+            a = d["alpha"]
+            if not isinstance(a, int) or isinstance(a, bool) or not ALPHA_MIN <= a <= ALPHA_MAX:
+                raise _bad("alpha")
+            new["alpha"] = a
+        for k, v in new.items():
+            setattr(b, k, v)
+        _save()
+        return web.json_response({"ok": True, **bg_json()})
+
+    async def bg_upload(req):
+        """Than yeu cau la byte anh tho. Toi da 8 MB, chi JPEG/PNG/WebP, kiem bang byte dau file."""
+        cl = req.content_length
+        if cl is not None and cl > BG_MAX:
+            raise web.HTTPRequestEntityTooLarge(max_size=BG_MAX, actual_size=cl)
+        data = bytearray()
+        async for chunk in req.content.iter_chunked(65536):
+            data += chunk
+            if len(data) > BG_MAX:
+                raise web.HTTPRequestEntityTooLarge(max_size=BG_MAX, actual_size=len(data))
+        kind = image_kind(bytes(data[:16]))
+        if kind is None or len(data) < 32:
+            raise _bad("image")
+        bgdir = cfg.path.parent / "bg"
+        bgdir.mkdir(parents=True, exist_ok=True)
+        name = f"user.{kind}"
+        tmp = bgdir / (name + ".tmp")
+        try:
+            tmp.write_bytes(bytes(data))
+            os.replace(tmp, bgdir / name)
+        except OSError:
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+            log.warning("khong luu duoc anh nen")
+            raise web.HTTPInternalServerError(text=_j({"ok": False, "err": "save"}), content_type="application/json")
+        for other in BG_MIME:
+            if other != kind:
+                try:
+                    (bgdir / f"user.{other}").unlink()
+                except OSError:
+                    pass
+        cfg.bg.mode, cfg.bg.path = "image", name
+        _save()
+        return web.json_response({"ok": True, **bg_json()})
+
+    async def bg_image(req):
+        m = BG_NAME_RE.match(cfg.bg.path)
+        f = cfg.path.parent / "bg" / cfg.bg.path
+        if not m or not f.is_file():
+            raise web.HTTPNotFound()
+        return web.Response(body=f.read_bytes(), content_type=BG_MIME[m.group(1)],
+                            headers={"X-Content-Type-Options": "nosniff"})
+
+    async def geo(req):
+        q = unicodedata.normalize("NFC", req.query.get("q", "")).strip()
+        if not 1 <= len(q) <= 64 or not _utf8_ok(q) or any(ord(c) < 32 for c in q):
+            raise _bad("q")
+        try:
+            raw = await _geo_fetch(geo_url(q))
+            res = raw.get("results") or []
+        except (OSError, aiohttp.ClientError, asyncio.TimeoutError, ValueError, AttributeError):
+            raise web.HTTPBadGateway(text=_j({"ok": False, "err": "geo"}), content_type="application/json")
+        out = []
+        for r in res if isinstance(res, list) else []:
+            try:
+                lat, lon, name = float(r["latitude"]), float(r["longitude"]), str(r["name"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if not (math.isfinite(lat) and math.isfinite(lon) and -90 <= lat <= 90 and -180 <= lon <= 180):
+                continue
+            out.append({"name": name[:64], "admin1": str(r.get("admin1") or "")[:64],
+                        "country": str(r.get("country") or "")[:64], "lat": round(lat, 4), "lon": round(lon, 4),
+                        "tz": str(r.get("timezone") or "")[:40]})
+        return web.json_response({"ok": True, "results": out[:8]})
 
     async def ws_handler(req):
         ws = web.WebSocketResponse(heartbeat=20)
@@ -285,7 +422,13 @@ def make_app(link: Link, cfg, token: str, filt=None, sender=None) -> web.Applica
     app.router.add_get("/api/apps/installed", apps_installed)
     app.router.add_delete("/api/apps/{name}", apps_del)
     app.router.add_post("/api/notify/test", notify_test)
+    app.router.add_get("/api/bg", bg_get)
+    app.router.add_post("/api/bg", bg_set)
+    app.router.add_post("/api/bg/upload", bg_upload)
+    app.router.add_get("/api/bg/image", bg_image)
+    app.router.add_get("/api/geo", geo)
     app.router.add_get("/ws", ws_handler)
+    app.router.add_static("/static", STATIC, follow_symlinks=False)
     return app
 
 

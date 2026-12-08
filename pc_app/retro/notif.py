@@ -21,6 +21,7 @@ class Note:
     body: str
     sound: bool
     key: str = ""  # khoa trong cfg.apps (de kiem lai luc gui / xoa khoi hang doi)
+    force: bool = False  # thong bao thu tu giao dien: khong qua bo loc app
 
 
 def app_key(name: str) -> str:
@@ -227,7 +228,7 @@ class Sender:
         while True:
             while self.q:
                 n = self.q.popleft()
-                if self.still_ok and not self.still_ok(n):
+                if self.still_ok and not n.force and not self.still_ok(n):
                     continue
                 try:
                     await self.link.cmd("notify", app=n.app, sender=n.sender, body=n.body, beep=n.sound)

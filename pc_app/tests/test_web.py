@@ -245,3 +245,91 @@ async def test_apps_api(srv):
             assert (await r.json())["apps"] == []
         async with s.post(base + "/api/notify/test") as r:
             assert r.status == 400  # khong co sender trong fixture
+
+
+# ---- Task 14: anh nen, geocoding, tinh ----
+PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 64
+JPG = b"\xff\xd8\xff\xe0" + b"\0" * 64
+WEBP = b"RIFF\x40\0\0\0WEBPVP8 " + b"\0" * 64
+
+
+async def test_static_needs_cookie_and_serves_fonts(srv):
+    base = srv[0]
+    async with aiohttp.ClientSession() as s:
+        async with s.get(base + "/static/app.css") as r:
+            assert r.status == 403
+    s = await authed_session(base)
+    async with s:
+        for path, ctype in (("/", "text/html"), ("/static/app.css", "text/css"), ("/static/app.js", "javascript"),
+                            ("/static/fonts/BeVietnamPro-Regular.woff2", "font"), ("/static/bg/mist-lake.jpg", "image/jpeg")):
+            async with s.get(base + path) as r:
+                assert r.status == 200 and ctype in r.headers["Content-Type"], path
+        async with s.get(base + "/static/../retro/web.py") as r:
+            assert r.status in (403, 404)
+
+
+async def test_bg_get_set(srv, tmp_path):
+    base = srv[0]
+    s = await authed_session(base)
+    async with s:
+        async with s.get(base + "/api/bg") as r:
+            assert await r.json() == {"mode": "theme", "preset": "forest-mist", "color": "#d9d3bd", "alpha": 69, "image": False}
+        async with s.post(base + "/api/bg", json={"mode": "color", "color": "#2C3A2A", "alpha": 80}) as r:
+            d = await r.json()
+            assert r.status == 200 and d["mode"] == "color" and d["color"] == "#2c3a2a" and d["alpha"] == 80
+        for bad in ({"mode": "image"}, {"mode": "x"}, {"preset": "../../etc"}, {"color": "red"}, {"alpha": 10},
+                    {"alpha": True}, {"alpha": "70"}, {"path": "x"}):
+            async with s.post(base + "/api/bg", json=bad) as r:
+                assert r.status == 400, bad
+    assert Config.load(tmp_path / "c.json").bg.alpha == 80  # da ghi ra file cau hinh
+
+
+async def test_bg_upload(srv, tmp_path):
+    base = srv[0]
+    s = await authed_session(base)
+    async with s:
+        for body in (b"GIF89a" + b"\0" * 64, b"<svg xmlns='x'></svg>" * 5, b"", PNG[:8]):
+            async with s.post(base + "/api/bg/upload", data=body, headers={"Content-Type": "image/png"}) as r:
+                assert r.status == 400, body[:8]
+        async with s.post(base + "/api/bg/upload", data=b"\xff\xd8\xff" + b"\0" * (8 * 1024 * 1024)) as r:
+            assert r.status == 413
+        for body, kind in ((JPG, "jpg"), (PNG, "png"), (WEBP, "webp")):
+            async with s.post(base + "/api/bg/upload", data=body, headers={"Content-Type": "text/plain"}) as r:  # tin byte dau, khong tin header
+                d = await r.json()
+                assert r.status == 200 and d["mode"] == "image" and d["image"] is True
+            async with s.get(base + "/api/bg/image") as r:
+                assert r.status == 200 and r.headers["Content-Type"] == {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}[kind]
+                assert r.headers["X-Content-Type-Options"] == "nosniff" and await r.read() == body
+        assert sorted(p.name for p in (tmp_path / "bg").iterdir()) == ["user.webp"]  # ban cu bi don
+        async with s.post(base + "/api/bg", json={"mode": "image"}) as r:
+            assert r.status == 200
+    cfg = Config.load(tmp_path / "c.json")
+    assert cfg.bg.mode == "image" and cfg.bg.path == "user.webp"
+
+
+async def test_geo_proxy(srv, monkeypatch):
+    from retro import web as W
+    seen = []
+
+    async def fake(url):
+        seen.append(url)
+        return {"results": [
+            {"name": "Đà Lạt", "latitude": 11.9404, "longitude": 108.4583, "admin1": "Lâm Đồng", "country": "Việt Nam", "timezone": "Asia/Ho_Chi_Minh"},
+            {"name": "hỏng", "latitude": "x"}, {"name": "ngoài", "latitude": 99, "longitude": 1}]}
+    monkeypatch.setattr(W, "_geo_fetch", fake)
+    base = srv[0]
+    s = await authed_session(base)
+    async with s:
+        async with s.get(base + "/api/geo", params={"q": "Đà Lạt"}) as r:
+            d = await r.json()
+        assert r.status == 200 and [x["name"] for x in d["results"]] == ["Đà Lạt"] and d["results"][0]["lat"] == 11.9404
+        assert seen[0].startswith("https://geocoding-api.open-meteo.com/v1/search?")
+        assert "language=vi" in seen[0] and "count=8" in seen[0] and "name=%C4%90%C3%A0+L%E1%BA%A1t" in seen[0]
+        for q in ("", "   ", "x" * 65, "a\nb"):
+            async with s.get(base + "/api/geo", params={"q": q}) as r:
+                assert r.status == 400
+        async def boom(url):
+            raise OSError("mang")
+        monkeypatch.setattr(W, "_geo_fetch", boom)
+        async with s.get(base + "/api/geo", params={"q": "x"}) as r:
+            assert r.status == 502

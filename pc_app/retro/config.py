@@ -2,10 +2,15 @@
 import json
 import logging
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
 log = logging.getLogger("retro.config")
+BG_MODES = ("theme", "image", "color")
+BG_PRESETS = ("forest-mist", "mist-lake", "mist-slope")
+COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+ALPHA_MIN, ALPHA_MAX = 50, 96
 
 
 @dataclass
@@ -17,8 +22,11 @@ class AppRule:
 
 @dataclass
 class BgSetting:
-    mode: str = "theme"  # theme | image
+    mode: str = "theme"  # theme (anh co san, ten o preset) | image (anh cua nguoi dung, ten file o path) | color
     path: str = ""
+    preset: str = "forest-mist"
+    color: str = "#d9d3bd"
+    alpha: int = 69  # do mo kinh, %; giao dien tu nang len neu anh qua toi
 
 
 @dataclass
@@ -60,7 +68,15 @@ class Config:
             log.warning("'apps' sai kieu: bo qua")
         bg = d.get("bg")
         if isinstance(bg, dict) and isinstance(bg.get("mode"), str) and isinstance(bg.get("path", ""), str):
-            cfg.bg = BgSetting(bg["mode"], bg.get("path", ""))
+            cfg.bg = BgSetting(bg["mode"] if bg["mode"] in BG_MODES else "theme", bg.get("path", ""))
+            if bg.get("preset") in BG_PRESETS:
+                cfg.bg.preset = bg["preset"]
+            col = bg.get("color")
+            if isinstance(col, str) and COLOR_RE.match(col):
+                cfg.bg.color = col.lower()
+            al = bg.get("alpha")
+            if isinstance(al, int) and not isinstance(al, bool):
+                cfg.bg.alpha = max(ALPHA_MIN, min(ALPHA_MAX, al))
         elif bg is not None:
             log.warning("'bg' sai kieu: bo qua")
         po = d.get("port_override")
@@ -74,7 +90,8 @@ class Config:
         data = {
             "apps": {k: {"enabled": v.enabled, "sound": v.sound, "added_by_user": v.added_by_user}
                      for k, v in self.apps.items()},
-            "bg": {"mode": self.bg.mode, "path": self.bg.path},
+            "bg": {"mode": self.bg.mode, "path": self.bg.path, "preset": self.bg.preset,
+                   "color": self.bg.color, "alpha": self.bg.alpha},
             "port_override": self.port_override,
         }
         self.path.parent.mkdir(parents=True, exist_ok=True)

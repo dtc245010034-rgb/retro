@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Retro</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="bg" id="bg" aria-hidden="true"><img id="bg-img" src="/static/bg/forest-mist.jpg" alt=""></div>
+
+<div class="app">
+ <aside class="pane">
+  <div class="brand">Retro</div>
+  <nav aria-label="Các màn" id="nav">
+   <a href="#tong-quan" data-p="tong-quan">Tổng quan</a>
+   <a href="#thong-bao" data-p="thong-bao">Thông báo</a>
+   <a href="#thoi-tiet" data-p="thoi-tiet">Thời tiết</a>
+   <a href="#man-cho" data-p="man-cho">Màn chờ</a>
+   <a href="#thiet-bi" data-p="thiet-bi">Thiết bị</a>
+   <a href="#cai-dat" data-p="cai-dat">Cài đặt</a>
+  </nav>
+  <svg class="vine" viewBox="0 0 60 250" aria-hidden="true"><path d="M30 248C12 222 46 204 28 178 14 156 44 138 30 112 20 92 40 76 31 52" fill="none" stroke="#3d6a30" stroke-width="2" stroke-linecap="round"/><g fill="#5f8a4c"><ellipse cx="40" cy="221" rx="9" ry="4" transform="rotate(-28 40 221)"/><ellipse cx="17" cy="196" rx="9" ry="4" transform="rotate(28 17 196)"/><ellipse cx="41" cy="160" rx="9" ry="4" transform="rotate(-28 41 160)"/><ellipse cx="17" cy="134" rx="9" ry="4" transform="rotate(28 17 134)"/><ellipse cx="40" cy="96" rx="8" ry="3.6" transform="rotate(-28 40 96)"/><ellipse cx="22" cy="72" rx="8" ry="3.6" transform="rotate(30 22 72)"/><ellipse cx="33" cy="46" rx="6" ry="3" transform="rotate(-70 33 46)"/></g></svg>
+  <div class="side-foot" id="side-foot"><b>Đang kết nối</b>Chờ dock</div>
+ </aside>
+
+ <main id="main">
+  <div class="lost" id="lost" role="alert" hidden>Mất kết nối dock — đang thử lại</div>
+
+  <!-- ============ 1. TỔNG QUAN ============ -->
+  <section class="page" id="p-tong-quan" aria-labelledby="h-tq">
+   <div class="head"><h1 id="h-tq">Tổng quan</h1></div>
+   <div class="cols">
+    <div class="pane pad">
+     <div class="lcd" id="pv" role="img" aria-label="Hình dock xem trước"></div>
+     <p class="small muted hint">Dựng lại từ trạng thái dock, cập nhật mỗi 3 giây.</p>
+     <h2 class="gap">Việc vừa xảy ra</h2>
+     <ul class="logs" id="ov-log"></ul>
+    </div>
+    <div class="pane pad">
+     <div id="ov-conn"></div>
+     <div id="ov-now" class="gap"></div>
+    </div>
+   </div>
+  </section>
+
+  <!-- ============ 2. THÔNG BÁO ============ -->
+  <section class="page" id="p-thong-bao" aria-labelledby="h-tb">
+   <div class="head"><h1 id="h-tb">Thông báo</h1></div>
+   <div class="cols">
+    <div class="pane pad">
+     <div class="row sp wrap" style="margin-bottom:4px"><h2 style="margin:0">App đã từng gửi thông báo</h2><button class="lnk" id="tb-add" type="button" aria-expanded="false" aria-controls="tb-addp">Thêm app…</button></div>
+     <p class="small muted" style="margin-bottom:10px">Mặc định tắt hết, bạn tự bật. App mới gửi thông báo lần đầu cũng tự hiện ở đây. <span id="tb-count" style="white-space:nowrap"></span></p>
+     <div class="addp" id="tb-addp" hidden>
+      <label class="f" for="tb-q">Chọn từ app đã cài</label>
+      <input type="search" id="tb-q" placeholder="Tìm app" autocomplete="off">
+      <ul class="inst" id="tb-inst"></ul>
+      <p class="small muted" style="margin-top:8px">Linux đọc danh sách app từ menu ứng dụng.</p>
+      <label class="f" for="tb-name" style="margin-top:16px">Không thấy app? Nhập tên đúng như app gửi:</label>
+      <div class="row"><input type="text" id="tb-name" class="grow" maxlength="40" autocomplete="off" placeholder="Tên app"><button class="btn" id="tb-name-go" type="button">Thêm</button></div>
+      <p class="toast" id="tb-msg" role="status"></p>
+     </div>
+     <ul class="list apps rule" id="tb-apps"></ul>
+    </div>
+    <div class="pane pad">
+     <h2>Gửi thử lên dock</h2>
+     <p class="small muted" style="margin-bottom:16px">Gửi một thông báo thử để biết đường từ máy tính tới dock còn thông.</p>
+     <button class="btn" id="t-send" type="button" data-needs-link>Gửi lên dock</button>
+     <p class="toast" id="t-ok" role="status"></p>
+     <p class="small muted gap">Đọc thông báo qua D-Bus. Dock giữ 20 thông báo gần nhất trong RAM, mất điện là hết. App không lưu nội dung thông báo ra đĩa.</p>
+    </div>
+   </div>
+  </section>
+
+  <!-- ============ 3. THỜI TIẾT ============ -->
+  <section class="page" id="p-thoi-tiet" aria-labelledby="h-tt">
+   <div class="head"><h1 id="h-tt">Thời tiết</h1></div>
+   <div class="cols even">
+    <div class="pane pad">
+     <label class="f" for="w-q">Tìm khu vực</label>
+     <input type="search" id="w-q" placeholder="Nhập tên thành phố hoặc huyện" autocomplete="off" maxlength="64">
+     <p class="small muted" id="w-msg" role="status" style="margin-top:12px"></p>
+     <ul class="list res" id="w-res" role="radiogroup" aria-label="Kết quả tìm khu vực" style="margin-top:6px"></ul>
+    </div>
+    <div class="pane pad">
+     <p class="small muted">Dock đang hiện</p>
+     <h2 id="w-name" class="brk" style="font-size:22px;margin:2px 0 2px"></h2>
+     <p class="small muted" id="w-meta" style="margin-bottom:16px"></p>
+     <div id="w-now"></div>
+     <p class="small muted gap">Dock tự lấy từ Open-Meteo qua HTTPS, 15 phút một lần. Mất mạng thì dock giữ số cũ kèm giờ cập nhật.</p>
+    </div>
+   </div>
+  </section>
+
+  <!-- ============ 4. MÀN CHỜ ============ -->
+  <section class="page" id="p-man-cho" aria-labelledby="h-mc">
+   <div class="head"><h1 id="h-mc">Màn chờ</h1></div>
+   <div class="pane pad later">
+    <h2>Có ở bản sau</h2>
+    <p class="muted">Kéo thả ảnh và GIF, cắt khung, xem trước đúng 160×128 và sắp thứ tự phát sẽ có ở bản sau.</p>
+   </div>
+  </section>
+
+  <!-- ============ 5. THIẾT BỊ ============ -->
+  <section class="page" id="p-thiet-bi" aria-labelledby="h-tb2">
+   <div class="head"><h1 id="h-tb2">Thiết bị</h1></div>
+   <div class="pane pad later">
+    <h2>Có ở bản sau</h2>
+    <p class="muted">Ghép và điều khiển thiết bị ESP-NOW, Zigbee sẽ có ở bản sau.</p>
+   </div>
+  </section>
+
+  <!-- ============ 6. CÀI ĐẶT ============ -->
+  <section class="page" id="p-cai-dat" aria-labelledby="h-cd">
+   <div class="head"><h1 id="h-cd">Cài đặt</h1></div>
+   <div class="cols even">
+    <div class="pane pad">
+     <div class="row sp wrap" style="margin-bottom:2px"><h2 style="margin:0">Wi-Fi của dock</h2><button class="lnk" id="wf-scan" type="button" data-needs-link>Quét lại</button></div>
+     <p class="small muted" style="margin-bottom:10px">Dock chỉ nối được mạng 2,4 GHz. Mật khẩu chỉ gửi qua USB, không lưu ở app.</p>
+     <ul class="list wifi" id="wf-list" role="radiogroup" aria-label="Mạng Wi-Fi"></ul>
+     <div id="wf-form" style="margin-top:16px" hidden>
+      <label class="f" for="wf-pw" id="wf-lab">Mật khẩu</label>
+      <div class="row"><input type="password" id="wf-pw" class="grow" autocomplete="off" placeholder="Nhập mật khẩu của mạng" maxlength="63"><button class="btn" id="wf-go" type="button" data-needs-link>Lưu và nối</button></div>
+      <div class="row" style="margin-top:10px"><button class="lnk bad" id="wf-forget" type="button" data-needs-link hidden>Quên mạng này</button></div>
+     </div>
+     <p class="toast" id="wf-msg" role="status"></p>
+    </div>
+    <div class="pane pad">
+     <h2>Hiển thị</h2>
+     <div style="margin-bottom:18px"><label class="f" for="hz-b" id="hz-b-lab">Độ sáng</label><input class="range" type="range" id="hz-b" min="1" max="5" value="4" data-needs-link></div>
+     <div style="margin-bottom:18px"><span class="f" style="display:block">Bộ màu</span><div class="swatch" id="hz-theme"></div></div>
+     <div class="field3" style="margin-bottom:18px">
+      <div><label class="f" for="hz-idle">Vào chờ sau</label><select id="hz-idle" data-needs-link><option value="30">30 giây</option><option value="60">1 phút</option><option value="300">5 phút</option><option value="0">Không</option></select></div>
+      <div><label class="f" for="hz-clk">Kiểu giờ</label><select id="hz-clk" data-needs-link><option value="0">24 giờ</option><option value="1">12 giờ</option></select></div>
+      <div><label class="f" for="hz-off">Bù nhiệt độ</label><select id="hz-off" data-needs-link></select></div>
+     </div>
+     <div class="row sp"><div><h3>Âm báo</h3><span class="small muted">Dock kêu khi có thông báo</span></div><label class="sw"><input type="checkbox" id="hz-snd" aria-label="Âm báo" data-needs-link><span></span></label></div>
+     <p class="toast" id="hz-msg" role="status"></p>
+    </div>
+   </div>
+   <div class="pane pad" style="margin-top:16px" id="bg-pane">
+    <h2>Ảnh nền</h2>
+    <div class="bgs" id="bg-list" role="radiogroup" aria-label="Ảnh nền"></div>
+    <div class="bgctl">
+     <div class="row wrap" style="gap:22px">
+      <button class="btn" id="bg-pick" type="button">Chọn ảnh của bạn…</button>
+      <input type="file" id="bg-file" accept="image/jpeg,image/png,image/webp" hidden>
+      <label class="row" style="gap:10px;font-size:14px;font-weight:600;color:var(--ink2)">Màu trơn <input type="color" id="bg-color" value="#d9d3bd" aria-label="Màu trơn"></label>
+     </div>
+     <div class="grow" style="min-width:250px;max-width:460px"><label class="f" for="bg-a" id="bg-a-lab">Độ mờ kính</label><input class="range" type="range" id="bg-a" min="50" max="96" value="69"><p class="small muted" id="bg-a-note" style="margin-top:4px"></p></div>
+    </div>
+    <p class="small" id="bg-msg" role="status" hidden style="margin-top:12px;color:var(--warn);font-weight:600"></p>
+    <p class="small muted" style="margin-top:12px">Ảnh của bạn (JPEG, PNG hoặc WebP, tối đa 8 MB) chỉ lưu trên máy này, không gửi đi đâu.</p>
+   </div>
+   <div class="pane pad" style="margin-top:16px">
+    <div class="row sp wrap" style="margin-bottom:10px"><h2 style="margin:0">Nhật ký</h2><span class="small muted">200 dòng gần nhất, chỉ ghi sự kiện, không ghi nội dung thông báo.</span></div>
+    <pre class="log" id="lg" tabindex="0" aria-label="Nhật ký"></pre>
+    <div class="row" style="margin-top:10px;gap:18px"><button class="lnk" id="lg-copy" type="button">Sao chép</button><span class="small muted" id="lg-msg" role="status"></span></div>
+   </div>
+  </section>
+
+ </main>
+</div>
+<script src="/static/app.js"></script>
+</body></html>

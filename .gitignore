@@ -7,3 +7,4 @@ __pycache__/
 .pytest_cache/
 .venv/
 pc_app/.venv/
+pc_app/tests/out/
