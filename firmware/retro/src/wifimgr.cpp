@@ -67,6 +67,20 @@ bool WifiMgr::forget(const std::string& ssid) {
   return true;
 }
 
+bool WifiMgr::connectTo(const std::string& ssid, uint32_t) {
+  const int i = indexOf(ssid);
+  if (i < 0 || !enabled_) return false;
+  const WifiNet* t = target();
+  if (t && t->ssid == ssid && state_ == WifiState::Connected) return true;  // da noi mang nay
+  meta_[i] = Meta();
+  lastOk_ = ssid;  // vong moi thu mang nay truoc
+  retry_ = advance_ = false;
+  needRound_ = true;
+  rests_ = 0;
+  if (state_ == WifiState::Connected || state_ == WifiState::Connecting) pendDisc_ = true;
+  return true;
+}
+
 void WifiMgr::setEnabled(bool on, uint32_t) {
   if (on == enabled_) return;
   enabled_ = on;

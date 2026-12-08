@@ -13,7 +13,9 @@ void Model::press(Key k, uint32_t now) {
   switch (k) {
     case Key::Up:
     case Key::Down:
-      if (inside && detail) {  // chi tiet thong bao: cuon 2 dong, het cuon thi sang thong bao ke
+      if (inside && confirm) {
+        confirmSel = confirmSel ? 0 : 1;
+      } else if (inside && detail) {  // chi tiet thong bao: cuon 2 dong, het cuon thi sang thong bao ke
         const int n = static_cast<int>(notes.size());
         if (k == Key::Down) {
           if (scroll < scrollMax) scroll = scroll + 2 < scrollMax ? scroll + 2 : scrollMax;
@@ -35,6 +37,19 @@ void Model::press(Key k, uint32_t now) {
     case Key::Ok:
       if (!inside) {
         inside = true;
+      } else if (page == Page::Settings && confirm) {
+        if (confirmSel == 0) { act.kind = UiAct::Forget; act.idx = sel - 1; }
+        confirm = false;
+      } else if (page == Page::Settings && sub == 0) {
+        if (sel == 1) { sub = 1; sel = 0; }
+      } else if (page == Page::Settings && sub == 1) {
+        if (sel == 0) {
+          cfg.wifi = !cfg.wifi;
+          act.kind = UiAct::SetWifi;
+        } else if (sel - 1 < static_cast<int>(env.nets.size())) {
+          act.kind = UiAct::Connect;
+          act.idx = sel - 1;
+        }
       } else if (page == Page::Notify && !detail && sel >= 0 && sel < static_cast<int>(notes.size())) {
         detail = true;
         scroll = 0;
@@ -42,7 +57,12 @@ void Model::press(Key k, uint32_t now) {
       }
       break;
     case Key::Back:
-      if (inside) {
+      if (inside && confirm) {
+        confirm = false;
+      } else if (inside && page == Page::Settings && sub == 1) {
+        if (sel >= 1 && sel - 1 < static_cast<int>(env.nets.size())) { confirm = true; confirmSel = 1; }  // giu OK tren mang: hoi quen
+        else { sub = 0; sel = 1; }
+      } else if (inside) {
         if (detail) { detail = false; scroll = 0; } else inside = false;
       } else {
         page = Page::Home;
@@ -64,6 +84,8 @@ void Model::addNote(Notification n, uint32_t now) {
   detail = false;
   scroll = 0;
   sel = 0;
+  sub = 0;
+  confirm = false;
   idle = false;
   lastInput = now;
 }
@@ -76,6 +98,7 @@ void Model::tick(uint32_t now) {
     clockAt = now + 1000;
     const LocalTime t = toLocal(timeSrc.epochAt(now));
     env.minutes = t.minutes;
+    env.epoch = static_cast<uint32_t>(timeSrc.epochAt(now));
     env.date = dateLabel(t);
   }
 }

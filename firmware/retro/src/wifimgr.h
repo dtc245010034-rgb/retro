@@ -32,6 +32,8 @@ class WifiMgr {
   // Trung SSID thi thay mat khau (giu vi tri, xoa dau "sai mat khau"); day 5 thi bo mang cu nhat.
   bool add(const std::string& ssid, const std::string& pass);
   bool forget(const std::string& ssid);
+  // Nguoi dung chon mang tu danh sach: noi mang do ngay (ngat mang dang noi, xoa dau "sai mat khau"). false: khong co mang do hoac Wi-Fi tat.
+  bool connectTo(const std::string& ssid, uint32_t now);
   void setEnabled(bool on, uint32_t now);
   bool enabled() const { return enabled_; }
   void onConnected(uint32_t now);

@@ -28,7 +28,8 @@ enum class DevIcon : uint8_t { Bulb, Fan, Plug };
 struct WxDay { std::string dow; WxIcon icon = WxIcon::Sun; int lo = 0, hi = 0; };
 struct Weather {
   bool valid = false;             // chua lay duoc lan nao thi false
-  std::string city, desc, updated;  // updated: gio cap nhat cuoi ("09:30"), hien khi mat mang
+  std::string city, desc, updated;  // updated: gio cap nhat cuoi ("09:30"), hien khi du lieu cu
+  uint32_t fetchedAt = 0;           // epoch (giay) luc lay duoc; 0 = khong biet gio
   WxIcon icon = WxIcon::Sun;
   int temp = 0, rain = 0, wind = 0;  // do C, % mua, km/h
   WxDay days[3];
@@ -36,6 +37,7 @@ struct Weather {
 struct Device { std::string name; bool on = false, ok = true, pending = false; DevIcon icon = DevIcon::Plug; };
 struct Env {
   int minutes = -1;      // gio trong ngay, phut ke tu 0:00; -1 = chua co gio
+  uint32_t epoch = 0;    // epoch UTC (giay) luc Model::tick cap nhat gio; 0 = chua co gio
   std::string date;      // vd. "T5 3/12", hien o man cho
   bool wifi = false;     // dang noi mang
   int bars = 0;          // vach song 0..3 (barsFromRssi)
@@ -43,8 +45,22 @@ struct Env {
   int rssi = 0;          // dBm, 0 = chua co
   WifiState wst = WifiState::NoSaved;
   WifiErr werr = WifiErr::None;
+  std::vector<std::string> nets;  // SSID cac mang da luu, dung thu tu WifiMgr::nets() (app.cpp nap); khong co mat khau
   Weather wx;
   std::vector<Device> devs;
+};
+
+// Du lieu cu hon 30 phut (can biet ca gio hien tai lan gio luc lay) thi trang Thoi tiet hien "Cap nhat HH:MM".
+constexpr uint32_t kWxStaleSec = 30u * 60u;
+inline bool wxStale(const Env& e) {
+  return e.wx.valid && e.wx.fetchedAt != 0 && e.epoch != 0 && !e.wx.updated.empty() &&
+         e.epoch > e.wx.fetchedAt && e.epoch - e.wx.fetchedAt > kWxStaleSec;
+}
+
+// Viec UI nho app.cpp lam (Model khong cham radio/NVS): app doc act sau moi lan bam phim roi dat ve None.
+struct UiAct {
+  enum Kind : uint8_t { None, SetWifi, Connect, Forget } kind = None;
+  int idx = -1;  // Connect/Forget: chi so trong Env::nets
 };
 
 struct Model {
@@ -60,6 +76,11 @@ struct Model {
   bool detail = false;  // Notify: dang xem noi dung day du cua thong bao sel
   int scroll = 0;       // dong da cuon trong chi tiet (moi lan bam cuon 2 dong)
   int scrollMax = 0;    // UI dat: so dong cuon duoc toi da cua chi tiet hien tai
+  // Cai dat > Wi-Fi: sub = 1 la trang con. Muc: 0 = Bat/tat, 1..N = mang da luu (N = env.nets.size()).
+  int sub = 0;
+  bool confirm = false;  // dang hoi "Quen mang nay?" cho mang sel-1
+  int confirmSel = 1;    // 0 = Co, 1 = Khong (mac dinh Khong)
+  UiAct act;
   Env env;
   TimeSource timeSrc;    // nguon gio (NTP hoac PC); tick() day Env.minutes/date moi giay
   uint32_t clockAt = 0;  // millis() den luot cap nhat gio ke tiep

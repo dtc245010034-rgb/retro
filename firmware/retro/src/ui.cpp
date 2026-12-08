@@ -164,7 +164,7 @@ void header(lv_obj_t* p, const Theme& t, const Model& m, bool back) {
   int wx = cx - 6 - 14;
   ico(p, up ? &icon_wifi : &icon_wifix, wx, 3, up ? t.moss : t.warn);
   lab(p, cx, 2, cw + 1, Fnt::S11B, t.cream, clk, Mode::Clip);
-  lab(p, 26, 2, wx - 6 - 26, Fnt::S11B, t.cream, titleOf(m.page), Mode::Dots);
+  lab(p, 26, 2, wx - 6 - 26, Fnt::S11B, t.cream, m.page == Page::Settings && m.inside && m.sub == 1 ? "Wi-Fi" : titleOf(m.page), Mode::Dots);
 }
 
 lv_obj_t* wxIcon(lv_obj_t* p, WxIcon i, int cx, int cy, lv_color_t c) {
@@ -229,8 +229,8 @@ void pageWeather(lv_obj_t* p, const Theme& t, const Model& m) {
   lab(p, 38, 26, 52, Fnt::S28, t.cream, fmt("%d°", w.temp), Mode::Clip);
   lab(p, 92, 24, 62, Fnt::S11, t.cream, w.desc);
   lab(p, 92, 38, 62, Fnt::S11, t.sand, fmt("Mưa %d%%", w.rain));
-  if (e.wifi) lab(p, 92, 52, 62, Fnt::S11, t.sand, fmt("Gió %d km/h", w.wind));
-  else lab(p, 92, 52, 62, Fnt::S11B, t.warn, "Lúc " + w.updated);
+  if (wxStale(e)) lab(p, 38, 52, 116, Fnt::S11B, t.warn, "Cập nhật " + w.updated, Mode::Clip, Al::Right);
+  else lab(p, 92, 52, 62, Fnt::S11, t.sand, fmt("Gió %d km/h", w.wind));
   for (int i = 0; i < 3; ++i) {
     const WxDay& d = w.days[i];
     int x = 12 + i * 49;
@@ -368,7 +368,68 @@ void pageDevices(lv_obj_t* p, const Theme& t, const Model& m) {
 // ---------------------------------------------------------------- Cai dat (menu cap 1; trang con la Task 6)
 struct MenuItem { const lv_image_dsc_t* ic; const char* label; std::string value; };
 
+// Trang con Wi-Fi: o trang thai (dong chu + vach song + IP), "Bat/tat Wi-Fi", mang da luu (chon = noi ngay,
+// giu OK = hoi quen), dong cuoi chi dan dung app may tinh.
+void pageWifi(lv_obj_t* p, const Theme& t, const Model& m) {
+  const Env& e = m.env;
+  const bool on = m.cfg.wifi;
+  std::string st;
+  lv_color_t sc = t.sand;
+  if (!on || e.wst == WifiState::Off) { st = "Wi-Fi tắt"; sc = t.dim; }
+  else switch (e.wst) {
+    case WifiState::Connected: st = "Đã nối " + e.ssid; sc = t.moss; break;
+    case WifiState::Connecting: st = "Đang nối…"; break;
+    case WifiState::NoSaved: st = "Chưa có mạng"; break;
+    default:
+      sc = t.warn;
+      st = e.werr == WifiErr::BadPass ? "Sai mật khẩu" : e.werr == WifiErr::NoAp ? "Không thấy mạng" : "Không nối được";
+  }
+  const bool up = on && e.wst == WifiState::Connected;
+  rect(p, 12, 21, 144, 34, t.panel, 6);
+  lab(p, 17, 23, up ? 100 : 134, Fnt::S11B, sc, st, Mode::Dots);
+  if (up) signalBars(p, 136, 24, e.bars, e.bars >= 2 ? t.moss : t.warn, t.off);
+  lab(p, 17, 38, 134, Fnt::S11, t.sand, up ? e.ip : std::string(), Mode::Dots);
+
+  const int n = (int)e.nets.size(), total = 1 + n, rows = 3, y0 = 58, rh = 16;
+  const int sel = m.sel;
+  if (m.confirm && sel >= 1 && sel <= n) {
+    rect(p, 12, y0, 144, 48, t.panel, 6);
+    lab(p, 17, y0 + 1, 134, Fnt::S11B, t.cream, "Quên mạng này?", Mode::Dots, Al::Center);
+    lab(p, 17, y0 + 14, 134, Fnt::S11, t.sand, e.nets[sel - 1], Mode::Dots, Al::Center);
+    for (int b = 0; b < 2; ++b) {
+      const bool hot = m.confirmSel == b;
+      const int x = 24 + b * 62;
+      rect(p, x, y0 + 31, 50, 14, hot ? t.moss : t.off, 7);
+      lab(p, x, y0 + 32, 50, Fnt::S11B, hot ? t.bg : t.cream, b == 0 ? "Có" : "Không", Mode::Clip, Al::Center);
+    }
+  } else {
+    int start = sel - rows + 1 < 0 ? 0 : sel - rows + 1;
+    if (start > total - rows) start = total - rows;
+    if (start < 0) start = 0;
+    for (int i = 0; i < total - start && i < rows; ++i) {
+      const int k = start + i, y = y0 + i * rh;
+      if (k == sel) {
+        rect(p, 12, y, 144, rh - 1, t.sel, 5);
+        rect(p, 12, y + 3, 2, rh - 7, t.moss, 1);
+      }
+      if (k == 0) {
+        lab(p, 18, y + 1, 90, Fnt::S11B, t.cream, "Bật/tắt Wi-Fi", Mode::Clip);
+        rect(p, 126, y + 2, 24, 11, on ? t.moss : t.off, 5);
+        rect(p, 126 + (on ? 14 : 2), y + 4, 7, 7, on ? t.bg : t.cream, 3);
+      } else {
+        const std::string& nm = e.nets[k - 1];
+        const bool cur = up && nm == e.ssid;
+        lab(p, 18, y + 1, cur ? 112 : 134, cur ? Fnt::S11B : Fnt::S11, cur ? t.moss : t.cream, nm, Mode::Dots);
+        if (cur) ico(p, &icon_wifi, 136, y + 1, t.moss);
+      }
+    }
+    if (total > rows) scrollbar(p, t, y0, rows * rh - 1, total, rows, start);
+  }
+  lab(p, 12, 108, 144, Fnt::S11, t.sand, "Thêm mạng: dùng app máy tính", Mode::Marquee);   // dai hon 144 px: chay vong
+}
+
 void pageSettings(lv_obj_t* p, const Theme& t, const Model& m) {
+  if (m.inside && m.sub == 1) { pageWifi(p, t, m); return; }
   const MenuItem items[5] = {
       {&icon_display, "Màn hình", ""},
       {&icon_wifi, "Wi-Fi", m.env.wifi ? "Đã nối" : "Mất"},
@@ -451,7 +512,7 @@ int itemCountOf(const Model& m) {
   switch (m.page) {
     case Page::Notify: return (int)m.notes.size();
     case Page::Devices: return (int)m.env.devs.size();
-    case Page::Settings: return 5;
+    case Page::Settings: return m.inside && m.sub == 1 ? 1 + (int)m.env.nets.size() : 5;
     default: return 0;
   }
 }
@@ -467,6 +528,13 @@ uint32_t signature(const Model& m) {
   }
   const Env& e = m.env;
   h.u(e.minutes); h.s(e.date); h.u(e.wifi); h.u(e.bars);
+  h.u(wxStale(e));
+  if (m.page == Page::Settings && m.inside && m.sub == 1) {  // trang con Wi-Fi: moi thu no hien
+    h.u(m.cfg.wifi); h.u(m.confirm); h.u(m.confirmSel); h.u((int)e.wst); h.u((int)e.werr);
+    h.s(e.ssid); h.s(e.ip); h.u((int)e.nets.size());
+    for (const std::string& n : e.nets) h.s(n);
+  }
+  h.u(m.sub); h.u(m.confirm);
   h.u(e.wx.valid); h.s(e.wx.city); h.s(e.wx.desc); h.s(e.wx.updated);
   h.u((int)e.wx.icon); h.u(e.wx.temp); h.u(e.wx.rain); h.u(e.wx.wind);
   for (const WxDay& d : e.wx.days) { h.s(d.dow); h.u((int)d.icon); h.u(d.lo); h.u(d.hi); }
@@ -502,6 +570,8 @@ void uiSync(Model& m, uint32_t) {
   const int hi = m.itemCount > 0 ? m.itemCount - 1 : 0;
   if (m.sel > hi) m.sel = hi;
   if (m.sel < 0) m.sel = 0;
+  if (m.sub && (m.page != Page::Settings || !m.inside)) { m.sub = 0; m.confirm = false; }
+  if (m.confirm && (m.sub != 1 || m.sel < 1 || m.sel > (int)m.env.nets.size())) m.confirm = false;
   if (m.detail && (m.page != Page::Notify || !m.inside || m.notes.empty())) { m.detail = false; m.scroll = 0; }
   if (m.detail) {
     int lines = detailLines(m.notes[m.sel]);

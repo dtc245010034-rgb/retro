@@ -177,6 +177,30 @@ int main() {
     CHECK(w.tick(2000) == Act::Disconnect);
     CHECK(w.tick(2001) == Act::Begin && w.target()->ssid == "B");
   }
+  // ---- chon mang tu UI: noi ngay mang do
+  {
+    WifiMgr w;
+    w.add("A", ""); w.add("B", "");
+    CHECK(w.tick(0) == Act::Begin && w.target()->ssid == "A");
+    w.onConnected(1000);
+    CHECK(w.connectTo("A", 2000) && w.tick(2000) == Act::None && w.state() == WifiState::Connected);  // da noi: khong lam gi
+    CHECK(!w.connectTo("zzz", 2000));
+    CHECK(w.connectTo("B", 3000));
+    CHECK(w.tick(3000) == Act::Disconnect);
+    CHECK(w.tick(3001) == Act::Begin && w.target()->ssid == "B" && w.state() == WifiState::Connecting);
+    w.setEnabled(false, 4000);
+    CHECK(!w.connectTo("A", 4000));
+  }
+  // ---- chon lai mang da bi bo vi sai mat khau: duoc thu lai
+  {
+    WifiMgr w;
+    w.add("A", "12345678");
+    CHECK(w.tick(0) == Act::Begin);
+    w.onDisconnected(15, 100); w.tick(2100); w.onDisconnected(15, 2200);
+    CHECK(w.tick(2300) == Act::None && w.state() == WifiState::Failed);
+    CHECK(w.connectTo("A", 3000));
+    CHECK(w.tick(3000) == Act::Begin && w.target()->ssid == "A");
+  }
   // ---- rev tang khi danh sach doi
   {
     WifiMgr w; uint32_t r0 = w.rev();

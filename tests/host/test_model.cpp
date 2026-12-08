@@ -261,6 +261,74 @@ int main() {
       CHECK(!m.detail || (m.inside && m.page == Page::Notify));
     }
   }
+  // --- Cai dat > Wi-Fi ---
+  {
+    Model m;
+    m.page = Page::Settings; m.env.nets = {"Dog", "402"};
+    m.press(Key::Ok, 1);                       // vao Cai dat
+    m.itemCount = 5;
+    m.press(Key::Down, 2);
+    CHECK(m.sel == 1 && m.sub == 0);
+    m.press(Key::Ok, 3);                       // vao Wi-Fi
+    CHECK(m.sub == 1 && m.sel == 0 && m.inside);
+    m.itemCount = 1 + (int)m.env.nets.size();
+    CHECK(m.cfg.wifi);
+    m.press(Key::Ok, 4);                       // Bat/tat: doi cfg.wifi + viec SetWifi cho app.cpp
+    CHECK(!m.cfg.wifi && m.act.kind == UiAct::SetWifi);
+    m.act = UiAct();
+    m.press(Key::Ok, 5);
+    CHECK(m.cfg.wifi && m.act.kind == UiAct::SetWifi);
+    m.act = UiAct();
+    for (int i = 0; i < 5; ++i) m.press(Key::Down, 10 + i);   // di qua du muc, ket o cuoi
+    CHECK(m.sel == 2);
+    m.press(Key::Up, 20);
+    CHECK(m.sel == 1);
+    m.press(Key::Ok, 21);                      // chon mang 0: noi ngay
+    CHECK(m.act.kind == UiAct::Connect && m.act.idx == 0);
+    m.act = UiAct();
+    // giu OK tren mang: hoi quen, mac dinh Khong
+    m.press(Key::Back, 30);
+    CHECK(m.confirm && m.confirmSel == 1 && m.sub == 1 && m.inside);
+    m.press(Key::Ok, 31);                      // Khong
+    CHECK(!m.confirm && m.act.kind == UiAct::None && m.env.nets.size() == 2 && m.sub == 1 && m.sel == 1);
+    // Co: yeu cau quen mang sel-1
+    m.press(Key::Down, 32); m.press(Key::Back, 33);
+    CHECK(m.confirm && m.sel == 2);
+    m.press(Key::Up, 34);                      // doi sang Co
+    CHECK(m.confirmSel == 0 && m.sel == 2);
+    m.press(Key::Ok, 35);
+    CHECK(!m.confirm && m.act.kind == UiAct::Forget && m.act.idx == 1);
+    m.act = UiAct();
+    // Back khi dang hoi = huy
+    m.press(Key::Back, 36); CHECK(m.confirm);
+    m.press(Key::Back, 37); CHECK(!m.confirm && m.sub == 1 && m.act.kind == UiAct::None);
+    // giu OK o trang con (khong tren mang): ve Cai dat, con tro o muc Wi-Fi
+    m.press(Key::Up, 38); m.press(Key::Up, 39);
+    CHECK(m.sel == 0);
+    m.press(Key::Back, 40);
+    CHECK(m.sub == 0 && m.inside && m.page == Page::Settings && m.sel == 1);
+    m.press(Key::Back, 41);
+    CHECK(!m.inside);
+  }
+  {  // khong co mang: giu OK o trang con ve Cai dat ngay; Ok o muc Cai dat khac khong vao Wi-Fi
+    Model m;
+    m.page = Page::Settings; m.press(Key::Ok, 1); m.itemCount = 5;
+    m.press(Key::Ok, 2);
+    CHECK(m.sub == 0 && m.act.kind == UiAct::None);
+    m.press(Key::Down, 3); m.press(Key::Ok, 4); m.itemCount = 1;
+    m.press(Key::Back, 5);
+    CHECK(m.sub == 0 && m.inside);
+  }
+  {  // du lieu thoi tiet cu: > 30 phut (can ca gio hien tai lan gio luc lay)
+    Env e;
+    e.wx.valid = true; e.wx.updated = "09:30"; e.wx.fetchedAt = 1800000000u; e.epoch = 1800000000u + 1800;
+    CHECK(!wxStale(e));
+    e.epoch += 1; CHECK(wxStale(e));
+    e.epoch = 0; CHECK(!wxStale(e));
+    e.epoch = 1800000000u + 3600; e.wx.fetchedAt = 0; CHECK(!wxStale(e));
+    e.wx.fetchedAt = 1800000000u; e.wx.valid = false; CHECK(!wxStale(e));
+    e.wx.valid = true; e.epoch = 1800000000u - 5; CHECK(!wxStale(e));
+  }
   std::printf("test_model: %d kiem tra DAT\n", g_checks);
   return 0;
 }

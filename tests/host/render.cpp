@@ -250,9 +250,11 @@ static Model makeModel(bool longData, int theme) {
   e.wifi = true; e.bars = 3;
   Weather& w = e.wx;
   w.valid = true; w.updated = "09:30";
+  e.epoch = 1800000000u; w.fetchedAt = e.epoch - 120;   // moi lay 2 phut truoc
   if (!longData) {
     w.city = "Đà Lạt"; w.desc = "Mây rải rác"; w.icon = WxIcon::Part; w.temp = 29; w.rain = 40; w.wind = 8;
     w.days[0] = {"T6", WxIcon::Part, 24, 31}; w.days[1] = {"T7", WxIcon::Rain, 23, 30}; w.days[2] = {"CN", WxIcon::Sun, 24, 32};
+    e.ssid = "Dog"; e.ip = "192.168.1.23"; e.wst = WifiState::Connected; e.nets = {"Dog", "402"};
     e.devs = {{"Đèn bàn", true, true, false, DevIcon::Bulb}, {"Quạt mini", false, true, false, DevIcon::Fan},
               {"Đèn ngủ ở cửa sổ phòng khách", false, false, false, DevIcon::Bulb}, {"Ổ cắm bàn làm việc", true, true, false, DevIcon::Plug}};
     m.notes = {note("Discord", "Bạn Hoa", "Tối nay họp nhóm lúc 8 giờ nhé, nhớ mang theo bảng mạch đã hàn xong.", 9 * 60 + 38, false),
@@ -519,7 +521,13 @@ static void extraShots() {
     shot("6-home-matwifi", m); expect({"Mất"});
     Model w = makeModel(false, 0);
     w.env.wifi = false; w.page = Page::Weather;
-    shot("6-thoitiet-matmang", w); expect({"Lúc 09:30"}); expectNo({"Gió 8 km/h"});
+    shot("6-thoitiet-matmang-moi", w); expect({"Gió 8 km/h"}); expectNo({"Cập nhật"});   // mat mang nhung moi: van hien gio
+    w.env.wx.fetchedAt = w.env.epoch - 40 * 60;
+    shot("6-thoitiet-cu", w); expect({"Cập nhật 09:30"}); expectNo({"Gió 8 km/h"});
+    w.env.wx.fetchedAt = w.env.epoch - 30 * 60;   // dung 30 phut: chua cu
+    shot("6-thoitiet-30phut", w); expect({"Gió 8 km/h"});
+    Model w2 = makeModel(true, 1); w2.page = Page::Weather; w2.env.wx.fetchedAt = w2.env.epoch - 3 * 3600;
+    shot("6-thoitiet-cu-dai", w2); expect({"Cập nhật 09:30"});
   }
   {  // chua co thoi tiet; chua co gio
     Model m = makeModel(false, 0);
@@ -588,6 +596,35 @@ static void extraShots() {
     shot("6-caidat-khongchon", m);
     m.inside = true; m.sel = 4;
     shot("6-caidat-cuoi", m); CHECK(m.sel == 4);
+  }
+  {  // Cai dat > Wi-Fi
+    auto wifi = [](int theme) { Model m = makeModel(false, theme); m.page = Page::Settings; m.inside = true; m.sub = 1; return m; };
+    Model a = wifi(0);
+    shot("6-wifi-danoi", a); expect({"Wi-Fi", "Đã nối Dog", "192.168.1.23", "Bật/tắt Wi-Fi", "402", "Thêm mạng: dùng app máy tính"});
+    Model b = wifi(1); b.env.wst = WifiState::Connecting; b.env.wifi = false; b.env.ssid.clear(); b.env.ip.clear();
+    shot("6-wifi-dangnoi", b); expect({"Đang nối…"});
+    Model c = wifi(2); c.env.wst = WifiState::Failed; c.env.werr = WifiErr::BadPass; c.env.wifi = false; c.env.ssid.clear(); c.env.ip.clear(); c.sel = 2;
+    shot("6-wifi-saimk", c); expect({"Sai mật khẩu"});
+    c.env.werr = WifiErr::NoAp; shot("6-wifi-khongthay", c); expect({"Không thấy mạng"});
+    c.env.werr = WifiErr::Other; shot("6-wifi-loikhac", c); expect({"Không nối được"});
+    Model d = wifi(0); d.cfg.wifi = false; d.env.wst = WifiState::Off; d.env.wifi = false; d.env.ssid.clear(); d.env.ip.clear();
+    shot("6-wifi-tat", d); expect({"Wi-Fi tắt"});
+    Model n = wifi(0); n.env.wst = WifiState::NoSaved; n.env.nets.clear(); n.env.wifi = false; n.env.ssid.clear(); n.env.ip.clear();
+    shot("6-wifi-chuacomang", n); expect({"Chưa có mạng"});
+    // 5 mang, SSID 32 byte co dau, dang noi mang dai nhat
+    Model f = wifi(0);
+    const std::string long32 = "Nhà Bạn Hoa Đà Lạt Phòng";   // dung 32 byte, co dau
+    CHECK(long32.size() == 32);
+    f.env.nets = {long32, "Quán Cà Phê Số Một", "402", "Ký túc xá B3 - Tầng 4 - P.4", "Dog"};
+    f.env.ssid = long32; f.env.ip = "192.168.100.200"; f.env.bars = 1;
+    shot("6-wifi-5mang-dau", f);
+    f.sel = 3; shot("6-wifi-5mang-giua", f);
+    f.sel = 5; shot("6-wifi-5mang-cuoi", f); CHECK(f.sel == 5);
+    f.confirm = true; f.sel = 4; f.confirmSel = 1;
+    shot("6-wifi-quen-khong", f); expect({"Quên mạng này?", "Có", "Không"});
+    f.confirmSel = 0; shot("6-wifi-quen-co", f);
+    Model g = wifi(2); g.confirm = true; g.sel = 1; g.env.nets[0] = std::string(32, 'W');
+    shot("6-wifi-quen-32W", g);
   }
   {  // sel vuot gioi han khi danh sach co lai: uiSync ep ve hop le
     Model m = makeModel(false, 0);
