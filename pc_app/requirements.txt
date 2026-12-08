@@ -4,3 +4,4 @@ pyserial-asyncio
 pytest
 pytest-asyncio
 pytest-aiohttp
+dbus-next

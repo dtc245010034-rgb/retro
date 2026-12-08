@@ -222,3 +222,26 @@ async def test_set_rejects_nan_and_lone_surrogate(srv):
         async with s.post(base + "/api/wifi/add", data='{"ssid": "\\ud800", "pass": ""}', headers=hdr) as r:
             assert r.status == 400
         assert not any(d["cmd"] in ("set", "wifi_add") for d in dock.received)
+
+
+async def test_apps_api(srv):
+    base = srv[0]
+    s = await authed_session(base)
+    async with s:
+        async with s.post(base + "/api/apps/add", json={"name": "Zalo"}) as r:
+            assert r.status == 200
+        async with s.get(base + "/api/apps") as r:
+            a = (await r.json())["apps"]
+        assert a == [{"name": "Zalo", "enabled": True, "sound": True, "added_by_user": True, "seen": False}]
+        async with s.post(base + "/api/apps", json={"name": "zalo", "enabled": False, "sound": False}) as r:
+            assert r.status == 200
+        async with s.post(base + "/api/apps", json={"name": "nope", "enabled": False, "sound": False}) as r:
+            assert r.status == 400
+        async with s.get(base + "/api/apps/installed") as r:
+            assert r.status == 200 and "apps" in await r.json()
+        async with s.delete(base + "/api/apps/Zalo") as r:
+            assert r.status == 200
+        async with s.get(base + "/api/apps") as r:
+            assert (await r.json())["apps"] == []
+        async with s.post(base + "/api/notify/test") as r:
+            assert r.status == 400  # khong co sender trong fixture

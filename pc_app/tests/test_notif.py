@@ -1,0 +1,122 @@
+import asyncio
+import os
+import shutil
+import subprocess
+import sys
+import unicodedata
+from pathlib import Path
+
+import pytest
+
+from retro.config import AppRule, Config
+from retro.link import LinkDown
+from retro.notif import Filter, Note, NotifyMonitor, Sender, app_key
+
+
+def mk(tmp_path):
+    return Filter(Config.load(tmp_path / "c.json"))
+
+
+def test_unknown_app_off(tmp_path):
+    f = mk(tmp_path)
+    assert f.decide("Telegram", "s", "b") is None
+    r = f.cfg.apps["Telegram"]
+    assert (r.enabled, r.added_by_user) == (False, False)
+    r.enabled = True
+    n = f.decide("Telegram", "s", "b")
+    assert n and n.app == "Telegram" and n.sound
+    assert f.decide("telegram", "s", "b")  # cung app
+    assert len(f.cfg.apps) == 1
+
+
+def test_nfd_matches_nfc(tmp_path):
+    f = mk(tmp_path)
+    nfc = "Tiếng Việt"
+    f.cfg.apps[nfc] = AppRule(True, True, True)
+    assert f.decide(unicodedata.normalize("NFD", nfc), "s", "b")
+    assert len(f.cfg.apps) == 1
+
+
+def test_empty_app(tmp_path):
+    f = mk(tmp_path)
+    assert f.decide("", "s", "b") is None
+    assert app_key("") == "" and "" in f.cfg.apps and not f.cfg.apps[""].enabled
+
+
+def test_user_added_and_mute(tmp_path):
+    f = mk(tmp_path)
+    f.cfg.apps["Zalo"] = AppRule(True, True, True)
+    assert f.decide("Zalo", "s", "b").sound
+    f.cfg.apps["Zalo"].sound = False
+    assert f.decide("Zalo", "s", "b").sound is False
+
+
+def test_body_clean_and_cut(tmp_path):
+    f = mk(tmp_path)
+    f.cfg.apps["A"] = AppRule(True, True, False)
+    assert f.decide("A", "s", "<b>Hoa</b> &amp; <a href='x'>Lan</a>").body == "Hoa & Lan"
+    n = f.decide("A", "s" * 500, "ế" * 1667)
+    assert len(n.body.encode()) <= 1024 and len(n.sender.encode()) <= 64
+    n.body.encode("utf-8")
+
+
+def test_on_new_called_once(tmp_path):
+    f = mk(tmp_path)
+    got = []
+    f.on_new = got.append
+    f.decide("X", "", ""); f.decide("x", "", "")
+    assert got == ["X"]
+
+
+class SlowLink:
+    def __init__(self, fail_first=False):
+        self.sent = []
+        self.fail_first = fail_first
+
+    async def cmd(self, cmd, timeout=3.0, **kw):
+        await asyncio.sleep(0.1)
+        if self.fail_first and not self.sent:
+            self.sent.append(None)
+            raise LinkDown("x")
+        self.sent.append(kw["body"])
+        return {"ok": True}
+
+
+async def test_sender_queue():
+    link = SlowLink()
+    s = Sender(link)
+    for i in range(50):
+        s.submit(Note("A", "s", str(i), True))
+        assert len(s.q) <= 20
+    await asyncio.sleep(2.6)
+    await s.close()
+    # cai dau da duoc lay ra gui; 20 cai moi nhat con lai, dung thu tu
+    got = [int(x) for x in link.sent]
+    assert got == sorted(got) and got[-20:] == list(range(30, 50)) and len(got) <= 21
+
+
+async def test_sender_linkdown_swallowed():
+    link = SlowLink(fail_first=True)
+    s = Sender(link)
+    s.submit(Note("A", "s", "1", True))
+    s.submit(Note("A", "s", "2", True))
+    await asyncio.sleep(0.5)
+    await s.close()
+    assert link.sent == [None, "2"]
+
+
+@pytest.mark.dbus
+@pytest.mark.skipif(not shutil.which("dbus-run-session") or not shutil.which("notify-send"), reason="khong co dbus-run-session")
+def test_dbus_real(tmp_path):
+    script = Path(__file__).with_name("dbus_child.py")
+    home = tmp_path / "home"
+    (home / ".config" / "retro").mkdir(parents=True)
+    env = {**os.environ, "HOME": str(home), "PYTHONPATH": str(Path(__file__).parents[1])}
+    env.pop("DBUS_SESSION_BUS_ADDRESS", None)
+    r = subprocess.run(["dbus-run-session", "--", sys.executable, str(script)], env=env,
+                       capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stdout + r.stderr
+    files = sorted(p.name for p in (home / ".config" / "retro").rglob("*") if p.is_file())
+    assert files == ["config.json"]
+    assert "Nội dung" not in (home / ".config" / "retro" / "config.json").read_text(encoding="utf-8")
+    assert "Nội dung" not in r.stderr

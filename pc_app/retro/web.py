@@ -6,6 +6,7 @@ import hmac
 import json
 import logging
 import secrets
+import unicodedata
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -50,7 +51,10 @@ def _bad(err, **kw):
     return web.HTTPBadRequest(text=_j({"ok": False, "err": err, **kw}), content_type="application/json")
 
 
-def make_app(link: Link, cfg, token: str) -> web.Application:
+def make_app(link: Link, cfg, token: str, filt=None, sender=None) -> web.Application:
+    from .apps import installed_apps
+    from .notif import Filter, Note, app_key, cut_bytes
+    filt = filt or Filter(cfg)
     state = {"token_used": False}
     sessions: set[str] = set()
 
@@ -101,6 +105,13 @@ def make_app(link: Link, cfg, token: str) -> web.Application:
         for ws in list(app_[WSS]):
             await ws.close(code=1001, message=b"shutdown")
     app.on_shutdown.append(close_ws)
+
+    def push(ev):
+        for ws in list(app[WSS]):
+            asyncio.ensure_future(_push(ws, ev))
+    app[web.AppKey("push", object)] = push
+    prev_new = filt.on_new
+    filt.on_new = lambda n: (prev_new(n) if prev_new else None, push({"evt": "app_seen", "name": n}))
 
     async def _push(ws, ev):
         try:
@@ -182,6 +193,67 @@ def make_app(link: Link, cfg, token: str) -> web.Application:
     async def wifi_list(req):
         return web.json_response(await call("wifi_list"))
 
+    def _name(d, field="name"):
+        n = d.get(field)
+        if not isinstance(n, str) or not _utf8_ok(n) or len(n.encode()) > 64:
+            raise _bad("name")
+        return n.strip()
+
+    def _save():
+        try:
+            cfg.save()
+        except OSError:
+            log.warning("khong luu duoc cau hinh")
+            raise web.HTTPInternalServerError(text=_j({"ok": False, "err": "save"}), content_type="application/json")
+
+    async def apps_list(req):
+        return web.json_response({"apps": [
+            {"name": k, "enabled": r.enabled, "sound": r.sound, "added_by_user": r.added_by_user,
+             "seen": k in filt.seen} for k, r in cfg.apps.items()]})
+
+    async def apps_set(req):
+        d = await body(req)
+        n = _name(d)
+        k = filt.find(n)
+        if k is None or not isinstance(d.get("enabled"), bool) or not isinstance(d.get("sound"), bool):
+            raise _bad("app")
+        cfg.apps[k].enabled, cfg.apps[k].sound = d["enabled"], d["sound"]
+        _save()
+        return web.json_response({"ok": True})
+
+    async def apps_add(req):
+        from .config import AppRule
+        d = await body(req)
+        n = unicodedata.normalize("NFC", _name(d))
+        k = filt.find(n)
+        if k is None:
+            k = n
+            cfg.apps[k] = AppRule(True, True, True)
+        else:
+            cfg.apps[k].enabled = True
+            cfg.apps[k].added_by_user = True
+        _save()
+        return web.json_response({"ok": True, "name": k})
+
+    async def apps_del(req):
+        k = filt.find(req.match_info["name"])
+        if k is None:
+            raise _bad("app")
+        del cfg.apps[k]
+        filt.seen.discard(k)
+        _save()
+        return web.json_response({"ok": True})
+
+    async def apps_installed(req):
+        r = await asyncio.get_running_loop().run_in_executor(None, installed_apps)
+        return web.json_response({"apps": [{"display": a, "name": b} for a, b in r]})
+
+    async def notify_test(req):
+        if sender is None:
+            raise _bad("nosender")
+        sender.submit(Note("Retro", "Thu thong bao", "Neu thay dong nay la dock da nhan duoc.", True))
+        return web.json_response({"ok": True})
+
     async def ws_handler(req):
         ws = web.WebSocketResponse(heartbeat=20)
         await ws.prepare(req)
@@ -201,6 +273,12 @@ def make_app(link: Link, cfg, token: str) -> web.Application:
     app.router.add_post("/api/wifi/forget", wifi_forget)
     app.router.add_post("/api/wifi/scan", wifi_scan)
     app.router.add_get("/api/wifi/list", wifi_list)
+    app.router.add_get("/api/apps", apps_list)
+    app.router.add_post("/api/apps", apps_set)
+    app.router.add_post("/api/apps/add", apps_add)
+    app.router.add_get("/api/apps/installed", apps_installed)
+    app.router.add_delete("/api/apps/{name}", apps_del)
+    app.router.add_post("/api/notify/test", notify_test)
     app.router.add_get("/ws", ws_handler)
     return app
 
