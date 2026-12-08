@@ -16,7 +16,7 @@ async def amain(args):
     link = Link(lambda: cfg.port_override or find_dock_port())
     token = secrets.token_urlsafe(32)
     filt = Filter(cfg)
-    sender = Sender(link)
+    sender = Sender(link, filt.allows)
     runner, port = await start_server(make_app(link, cfg, token, filt, sender))
     url = f"http://127.0.0.1:{port}/?t={token}"
     print(f"Retro: {url}", flush=True)

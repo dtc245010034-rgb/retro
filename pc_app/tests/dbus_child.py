@@ -18,11 +18,15 @@ async def main():
         await got.put((a, s, b, f.decide(a, s, b)))
     mon = asyncio.create_task(NotifyMonitor().run(on_note))
     await asyncio.sleep(1.0)
-    p = await asyncio.create_subprocess_exec("notify-send", "-a", "ThuRetro", "Tiêu đề", "Nội dung")
-    await p.wait()
-    a, s, b, n = await asyncio.wait_for(got.get(), 5)
-    assert (a, s, b) == ("ThuRetro", "Tiêu đề", "Nội dung"), (a,)
-    assert n and n.body == "Nội dung"
+    for i in range(5):
+        p = await asyncio.create_subprocess_exec("notify-send", "-a", "ThuRetro", "Tiêu đề", f"Nội dung {i}")
+        await p.wait()
+        await asyncio.sleep(0.3)
+    for i in range(5):
+        a, s_, b, n = await asyncio.wait_for(got.get(), 5)
+        assert (a, s_, b) == ("ThuRetro", "Tiêu đề", f"Nội dung {i}"), (a, i)
+        assert n and n.body == f"Nội dung {i}"
+    assert not mon.done(), "monitor bi dong"
     cfg.save()
     mon.cancel()
 

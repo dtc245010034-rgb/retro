@@ -27,6 +27,7 @@ class Config:
     apps: dict[str, AppRule] = field(default_factory=dict)
     bg: BgSetting = field(default_factory=BgSetting)
     port_override: str | None = None
+    corrupt: bool = False  # file hong luc nap: khong ghi de cho toi khi nguoi dung luu
 
     @staticmethod
     def load(path: Path) -> "Config":
@@ -37,6 +38,7 @@ class Config:
             return cfg
         except OSError as e:
             log.warning("khong doc duoc cau hinh (%s): dung mac dinh", e)
+            cfg.corrupt = True
             return cfg
         try:
             d = json.loads(raw)
@@ -44,6 +46,7 @@ class Config:
                 raise ValueError("goc khong phai object")
         except ValueError as e:
             log.warning("cau hinh hong (%s): dung mac dinh, giu nguyen file toi khi luu", e)
+            cfg.corrupt = True
             return cfg
         apps = d.get("apps")
         if isinstance(apps, dict):
@@ -82,6 +85,7 @@ class Config:
                 f.flush()
                 os.fsync(f.fileno())
             os.replace(tmp, self.path)
+            self.corrupt = False
         except BaseException:
             try:
                 os.unlink(tmp)

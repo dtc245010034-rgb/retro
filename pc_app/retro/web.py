@@ -109,7 +109,6 @@ def make_app(link: Link, cfg, token: str, filt=None, sender=None) -> web.Applica
     def push(ev):
         for ws in list(app[WSS]):
             asyncio.ensure_future(_push(ws, ev))
-    app[web.AppKey("push", object)] = push
     prev_new = filt.on_new
     filt.on_new = lambda n: (prev_new(n) if prev_new else None, push({"evt": "app_seen", "name": n}))
 
@@ -218,6 +217,8 @@ def make_app(link: Link, cfg, token: str, filt=None, sender=None) -> web.Applica
         if k is None or not isinstance(d.get("enabled"), bool) or not isinstance(d.get("sound"), bool):
             raise _bad("app")
         cfg.apps[k].enabled, cfg.apps[k].sound = d["enabled"], d["sound"]
+        if not d["enabled"] and sender is not None:
+            sender.purge(k)
         _save()
         return web.json_response({"ok": True})
 
@@ -225,12 +226,15 @@ def make_app(link: Link, cfg, token: str, filt=None, sender=None) -> web.Applica
         from .config import AppRule
         d = await body(req)
         n = unicodedata.normalize("NFC", _name(d))
+        if not n:
+            raise _bad("name")
         k = filt.find(n)
         if k is None:
             k = n
             cfg.apps[k] = AppRule(True, True, True)
         else:
             cfg.apps[k].enabled = True
+            cfg.apps[k].sound = True
             cfg.apps[k].added_by_user = True
         _save()
         return web.json_response({"ok": True, "name": k})
@@ -240,6 +244,8 @@ def make_app(link: Link, cfg, token: str, filt=None, sender=None) -> web.Applica
         if k is None:
             raise _bad("app")
         del cfg.apps[k]
+        if sender is not None:
+            sender.purge(k)
         filt.seen.discard(k)
         _save()
         return web.json_response({"ok": True})

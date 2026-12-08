@@ -90,9 +90,8 @@ async def test_sender_queue():
         assert len(s.q) <= 20
     await asyncio.sleep(2.6)
     await s.close()
-    # cai dau da duoc lay ra gui; 20 cai moi nhat con lai, dung thu tu
     got = [int(x) for x in link.sent]
-    assert got == sorted(got) and got[-20:] == list(range(30, 50)) and len(got) <= 21
+    assert got == list(range(30, 50))  # 30 cai cu bi bo, thu tu giu nguyen
 
 
 async def test_sender_linkdown_swallowed():
@@ -103,6 +102,81 @@ async def test_sender_linkdown_swallowed():
     await asyncio.sleep(0.5)
     await s.close()
     assert link.sent == [None, "2"]
+
+
+async def test_disable_purges_queue(tmp_path):
+    f = mk(tmp_path)
+    f.cfg.apps["A"] = AppRule(True, True, True)
+    link = SlowLink()
+    s = Sender(link, f.allows)
+    for i in range(5):
+        s.submit(f.decide("A", "s", str(i)))
+    f.cfg.apps["A"].enabled = False
+    s.purge("A")
+    await asyncio.sleep(0.5)
+    await s.close()
+    assert link.sent == []
+
+
+async def test_recheck_at_send(tmp_path):
+    f = mk(tmp_path)
+    f.cfg.apps["A"] = AppRule(True, True, True)
+    link = SlowLink()
+    s = Sender(link, f.allows)
+    for i in range(5):
+        s.submit(f.decide("A", "s", str(i)))
+    f.cfg.apps["A"].enabled = False  # khong purge: worker phai tu kiem lai
+    await asyncio.sleep(0.5)
+    await s.close()
+    assert link.sent == []
+
+
+def test_cap_auto_apps(tmp_path):
+    f = mk(tmp_path)
+    f.cfg.apps["Mine"] = AppRule(True, True, True)
+    f.cfg.apps["On"] = AppRule(True, True, False)
+    for i in range(300):
+        f.decide(f"app{i}", "", "")
+    assert len([k for k in f.cfg.apps if k.startswith("app")]) <= 200
+    assert "Mine" in f.cfg.apps and "On" in f.cfg.apps
+    assert "app0" not in f.cfg.apps and "app299" in f.cfg.apps
+    n = f.decide("x" * 500, "", "")
+    assert n is None and all(len(k.encode()) <= 64 for k in f.cfg.apps)
+
+
+def test_frame_fits(tmp_path):
+    import json
+    from retro.link import MAX_FRAME
+    f = mk(tmp_path)
+    f.cfg.apps["A"] = AppRule(True, True, True)
+    n = f.decide("A", "s", '"\n' * 600)
+    line = json.dumps(dict(id=99999999, cmd="notify", app=n.app, sender=n.sender, body=n.body, beep=n.sound),
+                      ensure_ascii=False).encode() + b"\n"
+    assert n.body and len(line) <= MAX_FRAME
+
+
+def test_strip_tags():
+    import time
+    from retro.notif import clean_body
+    t = time.perf_counter()
+    clean_body("<" * 30000)
+    assert time.perf_counter() - t < 0.05
+    assert clean_body('<a href="x>y">link</a> ok') == "link ok"
+    assert clean_body("a < b and c > d") == "a < b and c > d"
+    assert clean_body("<b>unclosed") == "unclosed" or "unclosed" in clean_body("<b>unclosed")
+    assert clean_body("x&#x1b;y") == "xy"
+
+
+def test_saves_new_app_unless_corrupt(tmp_path):
+    p = tmp_path / "c.json"
+    f = Filter(Config.load(p))
+    f.decide("Telegram", "", "")
+    assert "Telegram" in p.read_text()
+    q = tmp_path / "bad.json"
+    q.write_text("{rac")
+    g = Filter(Config.load(q))
+    g.decide("Telegram", "", "")
+    assert q.read_text() == "{rac"
 
 
 @pytest.mark.dbus
