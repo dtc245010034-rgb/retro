@@ -23,7 +23,7 @@ sources_for() {
     test_settings) echo "settings.cpp text.cpp" ;;
     test_weather) echo "weather.cpp" ;;
     test_rv) echo "rv.cpp" ;;
-    test_imgstore) echo "imgstore.cpp rv.cpp" ;;
+    test_imgstore) echo "imgstore.cpp rv.cpp text.cpp" ;;
     test_keys) echo "keys.cpp" ;;
     test_wifimgr) echo "wifimgr.cpp" ;;
     test_clock) echo "clock.cpp model.cpp text.cpp" ;;

@@ -2,6 +2,7 @@
 #include <ArduinoJson.h>
 #include <algorithm>
 #include <cstdlib>
+#include "text.h"
 
 const char* imgErrName(ImgErr e) {
   switch (e) {
@@ -87,6 +88,9 @@ uint64_t ImgStore::freeBytes() const {
   const uint64_t t = fs_->total(), u = fs_->used();
   return t > u + kImgReserve ? t - u - kImgReserve : 0;
 }
+
+// Kich thuoc can trong that: lam tron len khoi 4 KiB + con tro CTZ (~1 khoi / MiB) + 1 khoi cho index.json/.tmp (copy-on-write).
+static uint64_t needBytes(uint32_t size) { return ((uint64_t)size + 4095) / 4096 * 4096 + size / 512 + 4096; }
 
 bool ImgStore::saveIndex() {
   JsonDocument d;
@@ -181,13 +185,16 @@ ImgErr ImgStore::start(const std::string& name, uint32_t size, uint32_t crc, uin
   if (!fs_) return ImgErr::NoFs;
   abort();
   if (!nameOk(name)) return ImgErr::BadName;
+  // ten qua cleanText (NFC, bo dieu khien/bidi/ky tu la); luu dang da loc; rong sau khi loc thi tu choi
+  const std::string clean = cleanText(name, kImgNameMax * 4);
+  if (clean.empty() || !nameOk(clean)) return ImgErr::BadName;
   if (size == 0 || size > kImgMaxSize) return ImgErr::TooBig;
   if (items_.size() >= kImgMaxItems) return ImgErr::Full;
-  if (size > freeBytes()) return ImgErr::NoSpace;
+  if (needBytes(size) > freeBytes()) return ImgErr::NoSpace;
   w_ = fs_->create(kTmp);
   if (!w_) { fs_->remove(kTmp); return ImgErr::Io; }
   active_ = true;
-  name_ = name;
+  name_ = clean;
   size_ = size;
   want_ = crc;
   crc_ = 0;
@@ -257,11 +264,15 @@ ImgErr ImgStore::del(int file) {
   if (readerFile_ == file) { reader_.reset(); readerFile_ = 0; }
   const ImgItem keep = items_[i];
   items_.erase(items_.begin() + i);
-  if (!saveIndex()) {
-    items_.insert(items_.begin() + i, keep);
-    return ImgErr::Io;
+  if (saveIndex()) {
+    fs_->remove(fileName(file));  // index da ghi: neu mat dien o day, begin() don file la
+    return ImgErr::Ok;
   }
-  fs_->remove(fileName(file));  // index da ghi: neu mat dien o day, begin() don file la
+  // Day bo nho: khong ghi noi index tam. Xoa file truoc de giai phong cho roi ghi lai (mat dien giua chung: begin() bo muc mat file).
+  fs_->remove(fileName(file));
+  if (!saveIndex()) {
+    // file da xoa; index tren flash con muc cu, begin() lan sau se bo no. Bo nho trong da dung.
+  }
   return ImgErr::Ok;
 }
 
@@ -303,12 +314,23 @@ namespace {
 
 struct LfsWriter : ImgWriter {
   File f;
-  bool write(const uint8_t* d, size_t n) override { return f && f.write(d, n) == n; }
+  std::string path;
+  size_t written = 0;
+  bool write(const uint8_t* d, size_t n) override {
+    if (!f || f.write(d, n) != n) return false;
+    written += n;
+    return true;
+  }
+  // File::close() la void: loi o lan day cache cuoi chi hien khi dong, nen mo lai va so kich thuoc voi so byte da ghi.
   bool close() override {
     if (!f) return false;
     f.flush();
     f.close();
-    return true;
+    File g = LittleFS.open(path.c_str(), "r");
+    if (!g) return false;
+    const size_t sz = g.size();
+    g.close();
+    return sz == written;
   }
   ~LfsWriter() override { if (f) f.close(); }
 };
@@ -325,7 +347,8 @@ struct LfsImg : ImgFs {
   static std::string path(const std::string& n) { return "/img/" + n; }
   std::unique_ptr<ImgWriter> create(const std::string& n) override {
     std::unique_ptr<LfsWriter> w(new LfsWriter());
-    w->f = LittleFS.open(path(n).c_str(), "w");
+    w->path = path(n);
+    w->f = LittleFS.open(w->path.c_str(), "w");
     if (!w->f) return nullptr;
     return std::unique_ptr<ImgWriter>(w.release());
   }
@@ -349,8 +372,9 @@ struct LfsImg : ImgFs {
     File f = LittleFS.open(path(n).c_str(), "w");
     if (!f) return false;
     const bool ok = f.write((const uint8_t*)d.data(), d.size()) == d.size();
+    f.flush();
     f.close();
-    return ok;
+    return ok && fileSize(n) == d.size();  // close() khong bao loi: kiem lai kich thuoc, khong de rename file cat ngan
   }
   bool rename(const std::string& a, const std::string& b) override { return LittleFS.rename(path(a).c_str(), path(b).c_str()); }
   bool remove(const std::string& n) override { return LittleFS.remove(path(n).c_str()); }

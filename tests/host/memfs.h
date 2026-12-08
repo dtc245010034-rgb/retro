@@ -14,6 +14,7 @@ struct MemFs : ImgFs {
   long failWriteAfter = -1;  // >= 0: so byte ghi duoc truoc khi write bat dau tra false
   long written = 0;
   bool failRename = false;
+  bool failClose = false;  // ImgWriter::close() that bai (loi flush cuoi)
 
   struct W : ImgWriter {
     MemFs& fs;
@@ -26,7 +27,7 @@ struct MemFs : ImgFs {
       fs.written += (long)n;
       return true;
     }
-    bool close() override { return true; }
+    bool close() override { return !fs.failClose; }
   };
   struct R : RvSrc {
     const std::string& d;

@@ -11,6 +11,8 @@
 #include "model.h"
 #include "wifimgr.h"
 
+// Ghi chu img_chunk: host PHAI cho tra loi (stop-and-wait), khong pipeline. Ghi/xoa flash khoa ngat UART, FIFO 128 byte
+// tran sau ~1,4 ms o 921600 baud nen gui chunk ke tiep khi chua co ack se mat byte. Muon nhanh hon thi tang kImgMaxChunk.
 #define RETRO_FW "0.5"
 
 // Phan cung ma lenh can toi. retro.ino cai that, test cai gia.

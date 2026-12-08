@@ -28,9 +28,10 @@ struct FakeHost : ProtoHost {
   bool wifiScan() override { ++scans; return scanOk; }
   bool scanOk = true;
   MemFs fs;
-  ImgStore store;
+  ImgStore store, bare;  // bare: chua gan FS (mount chua xong / that bai)
+  bool useBare = false;
   FakeHost() { store.begin(fs); }
-  ImgStore& img() override { return store; }
+  ImgStore& img() override { return useBare ? bare : store; }
   Stats stats() override { Stats s; s.heap = 150000; s.minHeap = 130000; s.maxBlock = 110000; s.up = 42; s.uiUs = 900; s.drawUs = 12000; return s; }
 };
 
@@ -285,6 +286,16 @@ int main() {
     run(m, h, R"({"id":1,"cmd":"set","idleClock":1.5})"); CHECK(err("bad value") && R["key"] == "idleClock");
     m.cfg.idleClock = 1;
     run(m, h, R"({"id":2,"cmd":"status"})"); CHECK(ok() && R["cfg"]["idleClock"] == 1);
+  }
+  // ---- img_* khi chua gan LittleFS: moi lenh tra "no fs"
+  {
+    Model m; FakeHost h; h.useBare = true;
+    for (const char* c : {R"({"id":1,"cmd":"img_begin","name":"a","size":10,"crc":1})", R"({"id":1,"cmd":"img_chunk","off":0,"data":"YWJj"})",
+                          R"({"id":1,"cmd":"img_end"})", R"({"id":1,"cmd":"img_abort"})", R"({"id":1,"cmd":"img_list"})",
+                          R"({"id":1,"cmd":"img_del","file":1})", R"({"id":1,"cmd":"img_order","files":[]})"}) {
+      run(m, h, c); CHECK(err("no fs"));
+    }
+    run(m, h, R"({"id":2,"cmd":"status"})"); CHECK(ok());  // phan con lai van chay
   }
   // ---- img_*
   {

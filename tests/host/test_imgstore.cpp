@@ -149,9 +149,12 @@ int main() {
   }
   // day cho
   {
-    MemFs fs; ImgStore s; s.begin(fs); fs.cap = fs.used() + 16384 + 3000;
-    CHECK(s.freeBytes() == 3000);
-    CHECK(s.start("a", 3001, 0, T) == ImgErr::NoSpace);
+    MemFs fs; ImgStore s; s.begin(fs); fs.cap = fs.used() + 16384 + 8197;
+    CHECK(s.freeBytes() == 8197);
+    CHECK(s.start("a", 3001, 0, T) == ImgErr::Ok);  // can 4096 + 5 + 4096 = 8197 (lam tron khoi + 1 khoi index)
+    fs.cap -= 1;
+    CHECK(s.start("a", 3000, 0, T) == ImgErr::NoSpace);
+    fs.cap += 1;
     CHECK(!fs.exists(".tmp") && fs.files.size() == 1);  // chi index.json
     CHECK(s.start("a", 3000, 0, T) == ImgErr::Ok);
     CHECK(s.start("a", 1048577, 0, T) == ImgErr::TooBig);
@@ -172,6 +175,73 @@ int main() {
     fs.failWriteAfter = fs.written + (long)small.size();
     CHECK(upload(s, "x", small, f) == ImgErr::Io);
     CHECK(s.items().size() == 1 && fs.files.size() == 2);
+  }
+  // loi close (flush cuoi): Io, khong them muc, don file tam
+  {
+    MemFs fs; ImgStore s; s.begin(fs);
+    int f = -1, a;
+    CHECK(upload(s, "cu", small, a) == ImgErr::Ok);
+    const std::string idx = fs.files["index.json"];
+    fs.failClose = true;
+    CHECK(upload(s, "x", small, f) == ImgErr::Io);
+    fs.failClose = false;
+    CHECK(s.items().size() == 1 && !fs.exists(".tmp") && !fs.exists("index.json.tmp") && fs.files["index.json"] == idx && fs.files.size() == 2);
+  }
+  // index.json.tmp ghi ngan/loi: khong doi ten de len index tot
+  {
+    MemFs fs; ImgStore s; s.begin(fs);
+    int a, f;
+    CHECK(upload(s, "cu", small, a) == ImgErr::Ok);
+    const std::string idx = fs.files["index.json"];
+    fs.failWriteAfter = fs.written + (long)small.size() + 10;  // du cho .tmp, khong du cho index
+    CHECK(upload(s, "x", small, f) == ImgErr::Io);
+    CHECK(fs.files["index.json"] == idx && !fs.exists("index.json.tmp"));
+    fs.failWriteAfter = -1;
+    CHECK(s.del(a) == ImgErr::Ok);
+    ImgStore s2; s2.begin(fs); CHECK(s2.items().empty());
+  }
+  // ten qua cleanText: luu dang da loc; tu choi neu rong; NFD -> NFC
+  {
+    MemFs fs; ImgStore s; s.begin(fs);
+    CHECK(s.start("\xF0\x9F\x98\x80", 100, 0, T) == ImgErr::BadName);            // chi co emoji: rong sau khi loc
+    CHECK(s.start("\xE2\x80\xAE" "ab", 100, 0, T) == ImgErr::Ok);                // bidi bi bo
+    int f; s.abort();
+    Bytes b = small;
+    CHECK(upload(s, "  me\xCC\x80o  x\xF0\x9F\x98\x80", b, f) == ImgErr::Ok);  // NFD "me" + huyen, emoji
+    CHECK(s.items().back().name == "m\xC3\xA8o x");
+  }
+  // day: del van thanh cong khi khong ghi noi index tam
+  {
+    MemFs fs; ImgStore s; s.begin(fs);
+    int a, b;
+    CHECK(upload(s, "a", small, a) == ImgErr::Ok && upload(s, "b", anim, b) == ImgErr::Ok);
+    fs.cap = fs.used();  // day tuyet doi
+    CHECK(s.del(a) == ImgErr::Ok);
+    CHECK(s.items().size() == 1 && s.items()[0].file == b && !fs.exists(std::to_string(a) + ".rv"));
+    ImgStore s2; s2.begin(fs); CHECK(s2.items().size() == 1 && s2.items()[0].file == b);
+  }
+  // mat dien giua rename va ghi index: N.rv mo coi, index cu -> begin() don
+  {
+    MemFs fs; ImgStore s; s.begin(fs);
+    int a, b;
+    CHECK(upload(s, "a", small, a) == ImgErr::Ok);
+    const std::string idxOld = fs.files["index.json"];
+    CHECK(upload(s, "b", anim, b) == ImgErr::Ok);
+    fs.files["index.json"] = idxOld;  // nhu chua kip ghi index moi
+    ImgStore s2; CHECK(s2.begin(fs));
+    CHECK(s2.items().size() == 1 && s2.items()[0].file == a && !fs.exists(std::to_string(b) + ".rv"));
+    int c; CHECK(upload(s2, "c", small, c) == ImgErr::Ok && c != a);
+  }
+  // mat dien giua ghi index (del) va remove file: file mo coi -> don
+  {
+    MemFs fs; ImgStore s; s.begin(fs);
+    int a, b;
+    upload(s, "a", small, a); upload(s, "b", anim, b);
+    const std::string copy = fs.files[std::to_string(a) + ".rv"];
+    CHECK(s.del(a) == ImgErr::Ok);
+    fs.files[std::to_string(a) + ".rv"] = copy;  // remove chua kip chay
+    ImgStore s2; CHECK(s2.begin(fs));
+    CHECK(s2.items().size() == 1 && s2.items()[0].file == b && !fs.exists(std::to_string(a) + ".rv"));
   }
   // ten
   {

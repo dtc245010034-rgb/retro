@@ -274,6 +274,7 @@ bool getRange(JsonObjectConst o, const char* k, int64_t lo, int64_t hi, int64_t&
 
 std::string cmdImg(const std::string& cmd, JsonObjectConst o, JsonVariantConst id, ProtoHost& host, uint32_t now) {
   ImgStore& st = host.img();
+  if (!st.mounted()) return failImg(id, ImgErr::NoFs);
   JsonDocument r;
   r["id"] = id;
   r["ok"] = true;

@@ -163,7 +163,6 @@ void appSetup() {
   clearSpikeNvs();
   g_m.cfg = loadSettings();
   boardBacklight(g_m.cfg.brightness);
-  if (ImgFs* fs = imgFsMount()) g_img.begin(*fs);
   netInit(g_wifi);
   g_fetchOk = fetchInit();
   g_wifi.setEnabled(g_m.cfg.wifi, millis());
@@ -208,6 +207,12 @@ void appLoop() {
       g_changedAt = now + kSaveRetryMs - kSaveDelayMs;  // lan thu lai cach 30 s
     }
   }
+
+  // Gan LittleFS sau khi da ve khung dau va gui hello: lan khoi dong dau phai dinh dang partition (co the vai giay).
+  // Den luc xong, img_* tra "no fs".
+  static uint8_t fsStep = 0;
+  if (fsStep < 3 && ++fsStep == 3)
+    if (ImgFs* fs = imgFsMount()) g_img.begin(*fs);
 
   uint32_t t0 = micros();
   uiSync(g_m, now);
