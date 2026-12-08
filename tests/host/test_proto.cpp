@@ -106,23 +106,35 @@ int main() {
   {
     Model m; FakeHost h;
     run(m, h, R"({"id":10,"cmd":"set","brightness":0})");
-    CHECK(ok() && m.cfg.brightness == 5 && R["cfg"]["brightness"] == 5 && h.changed == 1);
-    run(m, h, R"({"id":11,"cmd":"set","brightness":5})"); CHECK(ok() && h.changed == 1);  // khong doi thi khong bao
-    run(m, h, R"({"id":12,"cmd":"set","brightness":300})"); CHECK(ok() && m.cfg.brightness == 255);
-    run(m, h, R"({"id":12,"cmd":"set","brightness":-4})"); CHECK(ok() && m.cfg.brightness == 5);
+    CHECK(err("bad value") && std::string(R["key"].as<const char*>()) == "brightness" && h.changed == 0);
+    run(m, h, R"({"id":10,"cmd":"set","brightness":40})");
+    CHECK(ok() && m.cfg.brightness == 40 && R["cfg"]["brightness"] == 40 && h.changed == 1);
+    run(m, h, R"({"id":11,"cmd":"set","brightness":40})"); CHECK(ok() && h.changed == 1);  // khong doi thi khong bao
+    run(m, h, R"({"id":12,"cmd":"set","brightness":255})"); CHECK(ok() && m.cfg.brightness == 255);
     run(m, h, R"({"id":13,"cmd":"set","theme":2,"clock":1,"idleSec":300,"sound":false,"tempOffset":-1.26})");
     CHECK(ok() && m.cfg.theme == 2 && m.cfg.clock == 1 && m.cfg.idleSec == 300 && !m.cfg.sound);
     CHECK(std::fabs(m.cfg.tempOffset + 1.3f) < 1e-4f && std::fabs(R["cfg"]["tempOffset"].as<float>() + 1.3f) < 1e-4f);
-    run(m, h, R"({"id":14,"cmd":"set","theme":9,"idleSec":7,"tempOffset":50,"clock":9})");
-    CHECK(ok() && m.cfg.theme == 0 && m.cfg.idleSec == 60 && m.cfg.tempOffset == 0 && m.cfg.clock == 0);
-    run(m, h, R"({"id":14,"cmd":"set","theme":70000})"); CHECK(ok() && m.cfg.theme == 0);
-    // sai kieu hoac khoa la: khong doi gi
+    // ngoai khoang: bao loi kem ten khoa, KHONG ap dung khoa nao trong lenh (ke ca khoa hop le dung truoc)
     Settings before = m.cfg; int c = h.changed;
-    run(m, h, R"({"id":15,"cmd":"set","brightness":100,"theme":"xanh"})"); CHECK(err("bad value"));
-    run(m, h, R"({"id":15,"cmd":"set","brightness":100,"sound":1})"); CHECK(err("bad value"));
-    run(m, h, R"({"id":15,"cmd":"set","brightness":100,"wifiPass":"x"})"); CHECK(err("unknown key"));
-    run(m, h, R"({"id":15,"cmd":"set","brightness":1.5})"); CHECK(err("bad value"));
-    run(m, h, R"({"id":15,"cmd":"set","tempOffset":"1"})"); CHECK(err("bad value"));
+    auto badKey = [&](const char* line, const char* key) {
+      run(m, h, line);
+      CHECK(err("bad value") && R["key"].is<const char*>() && std::string(R["key"].as<const char*>()) == key);
+      CHECK(sameSettings(before, m.cfg) && h.changed == c);
+    };
+    badKey(R"({"id":14,"cmd":"set","brightness":100,"tempOffset":11})", "tempOffset");
+    badKey(R"({"id":14,"cmd":"set","brightness":100,"tempOffset":-10.5})", "tempOffset");
+    badKey(R"({"id":14,"cmd":"set","brightness":300})", "brightness");
+    badKey(R"({"id":14,"cmd":"set","brightness":-4})", "brightness");
+    badKey(R"({"id":14,"cmd":"set","theme":9})", "theme");
+    badKey(R"({"id":14,"cmd":"set","theme":70000})", "theme");
+    badKey(R"({"id":14,"cmd":"set","clock":9})", "clock");
+    badKey(R"({"id":14,"cmd":"set","brightness":100,"idleSec":7})", "idleSec");
+    // sai kieu hoac khoa la: khong doi gi
+    badKey(R"({"id":15,"cmd":"set","brightness":100,"theme":"xanh"})", "theme");
+    badKey(R"({"id":15,"cmd":"set","brightness":100,"sound":1})", "sound");
+    badKey(R"({"id":15,"cmd":"set","brightness":1.5})", "brightness");
+    badKey(R"({"id":15,"cmd":"set","tempOffset":"1"})", "tempOffset");
+    run(m, h, R"({"id":15,"cmd":"set","brightness":100,"wifiPass":"x"})"); CHECK(err("unknown key") && R["key"].isNull());
     CHECK(sameSettings(before, m.cfg) && h.changed == c);
     run(m, h, R"({"id":16,"cmd":"set"})"); CHECK(ok() && h.changed == c);
   }

@@ -45,21 +45,24 @@ Settings loadSettings() {
   return s;
 }
 
-void saveSettings(const Settings& in) {
+bool saveSettings(const Settings& in) {
   const Settings s = sanitize(in);
-  if (g_savedValid && sameSettings(s, g_saved)) return;
+  if (g_savedValid && sameSettings(s, g_saved)) return true;
   Preferences p;
-  if (!p.begin(kNs, false)) return;
+  if (!p.begin(kNs, false)) return false;
   const bool all = !g_savedValid;
-  if (all || s.brightness != g_saved.brightness) p.putUChar("bri", s.brightness);
-  if (all || s.theme != g_saved.theme) p.putUChar("theme", s.theme);
-  if (all || s.clock != g_saved.clock) p.putUChar("clock", s.clock);
-  if (all || s.idleSec != g_saved.idleSec) p.putUShort("idle", s.idleSec);
-  if (all || s.sound != g_saved.sound) p.putUChar("sound", s.sound ? 1 : 0);
-  if (all || std::lround(s.tempOffset * 10.0f) != std::lround(g_saved.tempOffset * 10.0f)) p.putFloat("toff", s.tempOffset);
+  bool ok = true;
+  if (all || s.brightness != g_saved.brightness) ok &= p.putUChar("bri", s.brightness) > 0;
+  if (all || s.theme != g_saved.theme) ok &= p.putUChar("theme", s.theme) > 0;
+  if (all || s.clock != g_saved.clock) ok &= p.putUChar("clock", s.clock) > 0;
+  if (all || s.idleSec != g_saved.idleSec) ok &= p.putUShort("idle", s.idleSec) > 0;
+  if (all || s.sound != g_saved.sound) ok &= p.putUChar("sound", s.sound ? 1 : 0) > 0;
+  if (all || std::lround(s.tempOffset * 10.0f) != std::lround(g_saved.tempOffset * 10.0f)) ok &= p.putFloat("toff", s.tempOffset) > 0;
   p.end();
+  if (!ok) return false;  // g_saved giu nguyen: lan sau van thay khac biet va ghi lai
   g_saved = s;
   g_savedValid = true;
+  return true;
 }
 
 void clearSpikeNvs() {

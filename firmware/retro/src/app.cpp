@@ -13,6 +13,8 @@
 // UART0 qua chip CH343 (cong USB co chip, khong phai cong USB native). Toc do theo spec muc 5.
 static constexpr uint32_t kBaud = 921600;
 static constexpr uint32_t kSaveDelayMs = 2000;   // luu cai dat sau 2 s khong doi
+static constexpr uint32_t kSaveRetryMs = 30000;  // luu NVS loi: thu lai sau 30 s
+static constexpr uint32_t kSaveErrMax = 5;       // toi da 5 lan loi lien tiep roi bo
 static constexpr uint32_t kSenseMs = 2000;       // doc DHT11 moi 2 s
 static constexpr int kSenseFailMax = 3;          // DHT11 hay loi le: 3 lan lien thi moi hien "--"
 static constexpr size_t kRxPerLoop = 4096;       // byte doc toi da moi vong, de UI khong dung
@@ -20,6 +22,7 @@ static constexpr size_t kRxPerLoop = 4096;       // byte doc toi da moi vong, de
 static Model g_m;
 static LineReader g_rx;
 static bool g_saveDue = false;
+static uint32_t g_saveErr = 0;                   // so lan luu loi lien tiep (0 = tot), bao trong "status"
 static uint32_t g_changedAt = 0;
 static uint32_t g_uiUs = 0, g_drawUs = 0;        // lon nhat tu lan "status" truoc
 
@@ -40,6 +43,7 @@ struct Host : ProtoHost {
   void settingsChanged() override {
     boardBacklight(g_m.cfg.brightness);
     g_saveDue = true;
+    g_saveErr = 0;  // doi moi: dem lai tu dau
     g_changedAt = millis();
   }
   Stats stats() override {
@@ -50,6 +54,7 @@ struct Host : ProtoHost {
     s.up = millis() / 1000;
     s.uiUs = g_uiUs;
     s.drawUs = g_drawUs;
+    s.saveErr = g_saveErr;
     g_uiUs = g_drawUs = 0;
     return s;
   }
@@ -80,14 +85,18 @@ static void pollSerial(uint32_t now) {
 
 // Thu vien DHT tat ngat vai ms khi doc: FIFO UART 128 byte o 921600 baud tran trong ~1.4 ms,
 // nen chi doc cam bien khi cong USB da yen kRxQuietMs.
+// Neu USB ban lien tuc (host gui khong ngung) thi DHT bi bo doi mai: qua kSenseStarveMs chua doc duoc lan nao
+// thi doc bat chap, chap nhan co the rot byte (lenh co id nen host gui lai duoc).
 static constexpr uint32_t kRxQuietMs = 300;
+static constexpr uint32_t kSenseStarveMs = 10000;
 
 static void pollSense(uint32_t now) {
-  if ((int32_t)(now - g_lastRxMs) < (int32_t)kRxQuietMs || Serial.available() > 0) return;
   static uint32_t last = 0;
   static int fails = 0;
   static bool first = true;
-  if (!first && (uint32_t)(now - last) < kSenseMs) return;
+  const bool starved = (int32_t)(now - last) >= (int32_t)kSenseStarveMs;  // last = lan doc gan nhat (ke ca loi)
+  if (!starved && ((int32_t)(now - g_lastRxMs) < (int32_t)kRxQuietMs || Serial.available() > 0)) return;
+  if (!first && (int32_t)(now - last) < (int32_t)kSenseMs) return;
   first = false;
   last = now;
   float t, h;
@@ -135,8 +144,14 @@ void appLoop() {
   g_m.tick(now);
 
   if (g_saveDue && (int32_t)(now - g_changedAt) >= (int32_t)kSaveDelayMs) {
-    saveSettings(g_m.cfg);
-    g_saveDue = false;
+    if (saveSettings(g_m.cfg)) {
+      g_saveDue = false;
+      g_saveErr = 0;
+    } else if (++g_saveErr >= kSaveErrMax) {
+      g_saveDue = false;  // bo cuoc; g_saveErr van de bao trong "status" toi khi co lan doi moi
+    } else {
+      g_changedAt = now + kSaveRetryMs - kSaveDelayMs;  // lan thu lai cach 30 s
+    }
   }
 
   uint32_t t0 = micros();

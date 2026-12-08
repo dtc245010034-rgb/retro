@@ -35,6 +35,15 @@ std::string fail(JsonVariantConst id, const char* e) {
   return dump(r);
 }
 
+std::string failKey(JsonVariantConst id, const char* key) {
+  JsonDocument r;
+  r["id"] = id;
+  r["ok"] = false;
+  r["err"] = "bad value";
+  r["key"] = key;
+  return dump(r);
+}
+
 const char* pageName(Page p) {
   switch (p) {
     case Page::Home: return "home";
@@ -81,24 +90,26 @@ std::string cmdSet(JsonObjectConst o, JsonVariantConst id, Model& m, ProtoHost& 
   Settings s = m.cfg;
   bool has;
   long v;
-  // ca lenh phai hop le truoc khi doi bat cu muc nao
-  if (!getInt(o, "brightness", has, v)) return fail(id, "bad value");
-  if (has) s.brightness = (uint8_t)(v < 5 ? 5 : (v > 255 ? 255 : v));
-  if (!getInt(o, "theme", has, v)) return fail(id, "bad value");
-  if (has) s.theme = (uint8_t)(v >= 0 && v <= 2 ? v : 255);       // 255: sanitize dua ve mac dinh
-  if (!getInt(o, "clock", has, v)) return fail(id, "bad value");
-  if (has) s.clock = (uint8_t)(v >= 0 && v <= 1 ? v : 255);
-  if (!getInt(o, "idleSec", has, v)) return fail(id, "bad value");
-  if (has) s.idleSec = (uint16_t)(v >= 0 && v <= 300 ? v : 7);    // 7: khong hop le -> mac dinh
+  // ca lenh phai hop le (dung kieu, trong khoang) truoc khi doi bat cu muc nao; sai thi bao khoa sai, khong doi gi
+  if (!getInt(o, "brightness", has, v) || (has && (v < 5 || v > 255))) return failKey(id, "brightness");
+  if (has) s.brightness = (uint8_t)v;
+  if (!getInt(o, "theme", has, v) || (has && (v < 0 || v > 2))) return failKey(id, "theme");
+  if (has) s.theme = (uint8_t)v;
+  if (!getInt(o, "clock", has, v) || (has && (v < 0 || v > 1))) return failKey(id, "clock");
+  if (has) s.clock = (uint8_t)v;
+  if (!getInt(o, "idleSec", has, v) || (has && v != 0 && v != 30 && v != 60 && v != 300)) return failKey(id, "idleSec");
+  if (has) s.idleSec = (uint16_t)v;
   JsonVariantConst snd = o["sound"];
   if (!snd.isNull()) {
-    if (!snd.is<bool>()) return fail(id, "bad value");
+    if (!snd.is<bool>()) return failKey(id, "sound");
     s.sound = snd.as<bool>();
   }
   JsonVariantConst off = o["tempOffset"];
   if (!off.isNull()) {
-    if (!off.is<float>() && !off.is<long>()) return fail(id, "bad value");
-    s.tempOffset = off.as<float>();
+    if (!off.is<float>() && !off.is<long>()) return failKey(id, "tempOffset");
+    const float f = off.as<float>();
+    if (!std::isfinite(f) || f < -10.0f || f > 10.0f) return failKey(id, "tempOffset");
+    s.tempOffset = f;
   }
   s = sanitize(s);
   if (!sameSettings(s, m.cfg)) {
@@ -174,6 +185,7 @@ std::string handleLine(const std::string& line, Model& m, ProtoHost& host, uint3
     r["up"] = st.up;
     r["uiUs"] = st.uiUs;
     r["drawUs"] = st.drawUs;
+    r["saveErr"] = st.saveErr;
   } else if (cmd == "beep") {
     JsonVariantConst ms = o["ms"];
     long v = 100;

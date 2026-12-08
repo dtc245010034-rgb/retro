@@ -1,4 +1,4 @@
-"""Test firmware 0.4 tren board that (Task 6, buoc 2). Chay: pytest -v tests/device/test_usb.py
+"""Test firmware 0.4.1 tren board that (Task 6, buoc 2). Chay: pytest -v tests/device/test_usb.py
 Can: dock cam USB cong CH343, da nap firmware/retro (build.sh). Xem conftest.py cho RETRO_PORT/RETRO_BAUD.
 Test tu doi do sang roi tra lai gia tri cu.
 """
@@ -14,13 +14,13 @@ SAVE_WAIT = 3.0  # firmware luu cai dat sau 2 s khong doi
 
 def test_hello(dock):
     r = dock.cmd("hello")
-    assert r["ok"] is True and r["fw"] == "0.4" and r["device"] == "retro"
+    assert r["ok"] is True and r["fw"] == "0.4.1" and r["device"] == "retro"
 
 
 @needs_reset
 def test_reset_says_hello(dock):
     h = dock.reset()
-    assert h["fw"] == "0.4"
+    assert h["fw"] == "0.4.1"
     assert dock.cmd("status")["ok"] is True
 
 
@@ -42,11 +42,16 @@ def test_set_brightness_survives_reset(dock):
 def test_set_sanitizes(dock):
     before = dock.cmd("status")["cfg"]
     try:
-        r = dock.cmd("set", brightness=0, idleSec=7)
-        assert r["ok"] is True and r["cfg"]["brightness"] == 5 and r["cfg"]["idleSec"] == 60
+        r = dock.cmd("set", brightness=100, tempOffset=11)
+        assert r["ok"] is False and r["err"] == "bad value" and r["key"] == "tempOffset"
+        r = dock.cmd("set", brightness=100, idleSec=7)
+        assert r["ok"] is False and r["err"] == "bad value" and r["key"] == "idleSec"
         r = dock.cmd("set", brightness=100, theme="xanh")
-        assert r["ok"] is False and r["err"] == "bad value"
-        assert dock.cmd("status")["cfg"]["brightness"] == 5  # lenh hong khong doi gi
+        assert r["ok"] is False and r["err"] == "bad value" and r["key"] == "theme"
+        assert dock.cmd("status")["cfg"] == before  # lenh hong khong doi gi
+        r = dock.cmd("set", brightness=100, bogus=1)
+        assert r["ok"] is False and r["err"] == "unknown key"
+        assert dock.cmd("status")["cfg"] == before
     finally:
         dock.cmd("set", **before)
         time.sleep(SAVE_WAIT)
@@ -84,7 +89,7 @@ def test_notify(dock):
 
 def test_status_shape_and_heap(dock):
     s = dock.cmd("status")
-    for k in ("temp", "tempRaw", "hum", "page", "notes", "unread", "cfg", "heap", "minHeap", "maxBlock", "up", "uiUs", "drawUs"):
+    for k in ("temp", "tempRaw", "hum", "page", "notes", "unread", "cfg", "heap", "minHeap", "maxBlock", "up", "uiUs", "drawUs", "saveErr"):
         assert k in s, k
     # DHT doc duoc thi la so, loi thi la null; khong bao gio la chuoi hay so gia
     assert s["temp"] is None or isinstance(s["temp"], (int, float))

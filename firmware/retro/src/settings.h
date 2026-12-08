@@ -15,7 +15,8 @@ bool sameSettings(const Settings& a, const Settings& b);
 // NVS namespace "retro", moi muc mot khoa: mat dien giua luc ghi chi mat muc dang ghi, muc do ve mac dinh khi doc.
 Settings loadSettings();
 // Chi ghi khoa co gia tri khac lan luu truoc (do mon flash). Caller tu hoan 2 s sau lan doi cuoi.
-void saveSettings(const Settings& s);
+// Tra false neu ghi NVS loi (caller thu lai sau).
+bool saveSettings(const Settings& s);
 // Xoa namespace "spike" do ban thu suc chua de lai (neu co).
 void clearSpikeNvs();
 #endif
