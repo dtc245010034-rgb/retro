@@ -137,7 +137,8 @@ void netLoop(WifiMgr& w, Env& env, TimeSource& ts, uint32_t now, void (*emit)(co
     }
   }
   switch (w.tick(now)) {
-    case WifiMgr::Act::Begin: if (w.target()) connectTo(*w.target()); break;
+    // Dang quet (hoac cho quet): bo lan thu nay, WifiMgr tu chuyen luot sau 20 s; quet xong la thu tiep.
+    case WifiMgr::Act::Begin: if (w.target() && !g_scanning && !g_scanPending) connectTo(*w.target()); break;
     case WifiMgr::Act::Disconnect: WiFi.disconnect(!w.enabled(), false); break;  // tat han radio khi nguoi dung tat Wi-Fi
     case WifiMgr::Act::None: break;
   }
@@ -176,6 +177,7 @@ void netLoop(WifiMgr& w, Env& env, TimeSource& ts, uint32_t now, void (*emit)(co
   }
 
   if (g_scanPending && !g_scanning) {
+    if (WiFi.status() != WL_CONNECTED) WiFi.disconnect(false, false);  // dung lan noi dang do de radio quet duoc
     if (WiFi.scanNetworks(true, false) != WIFI_SCAN_FAILED) {
       g_scanPending = false;
       g_scanning = true;
