@@ -2,6 +2,7 @@
 chan UART), img_end. Mat ket noi giua chung thi bao loi va goi img_abort neu con cong: anh cu van con nguyen."""
 import base64
 import logging
+import string
 import unicodedata
 import zlib
 
@@ -44,8 +45,8 @@ def clean_name(s) -> str:
     s = unicodedata.normalize("NFC", str(s))
     out = []
     for c in s:
-        cat = unicodedata.category(c)
-        if cat[0] in "LN" and (cat[0] == "N" or "LATIN" in unicodedata.name(c, "")) or c.isspace() or c in "-_.()":
+        if (unicodedata.category(c)[0] == "L" and "LATIN" in unicodedata.name(c, "")) or c in string.digits \
+                or c.isspace() or c in "-_.()":
             out.append(" " if c.isspace() else c)
     t = " ".join("".join(out).split())
     return unicodedata.normalize("NFC", t[:MAX_NAME]).strip() or "Ảnh"
@@ -95,6 +96,7 @@ async def send(link, data: bytes, name: str, progress_cb=None) -> int:
                 if e.err != "offset":
                     raise SendError(dock_msg(e.err)) from None
                 have = e.reply.get("have")
+                timeouts = 0
                 stuck += 1
                 if not isinstance(have, int) or isinstance(have, bool) or not 0 <= have <= total or stuck > MAX_REOFFSET:
                     raise SendError(dock_msg("offset")) from None
@@ -125,7 +127,7 @@ async def send(link, data: bytes, name: str, progress_cb=None) -> int:
         if started:
             await _abort(link)
         raise SendError(LOST) from None
-    except SendError:
+    except Exception:   # SendError hoac loi bat ngo: bo dang do ngay, dung de dock cho 30 s
         if started:
             await _abort(link)
         raise

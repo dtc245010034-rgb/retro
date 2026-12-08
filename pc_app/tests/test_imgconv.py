@@ -113,3 +113,44 @@ def test_crop_is_clamped():
     assert imgconv.check_crop(src, (-5, -5, 9999, 9999)) == (0, 0, 100, 80)
     with pytest.raises(imgconv.ImgError):
         imgconv.check_crop(src, ("a", 0, 1, 1))
+
+
+def test_gif_long_delays_groups_never_exceed_10s_and_total_kept():
+    # 300 x 2 s = 600 s: gop theo thoi gian, moi nhom <= 10 s, tong giu +-1 %
+    fs = [Image.new("RGB", (40, 32), (i % 256, 0, 0)) for i in range(300)]
+    src = imgconv.load(gif(fs, 2000))
+    out = rv.decode(imgconv.convert(src, (0, 0, 40, 32)))
+    assert len(out) <= 120 and all(20 <= d <= 10000 for _, d in out)
+    assert abs(sum(d for _, d in out) - 600000) <= 6000
+
+
+def test_gif_300_x_5s_is_best_possible():
+    # 300 x 5 s = 1,5 trieu ms nhung RV1 chi chua toi da 120 khung x 10 s = 1,2 trieu ms: khong the giu +-1 %.
+    # Ket qua phai la toi uu: du 120 khung, moi khung 10 s, khong sai lech them.
+    fs = [Image.new("RGB", (40, 32), (i % 256, 0, 0)) for i in range(300)]
+    src = imgconv.load(gif(fs, 5000))
+    out = rv.decode(imgconv.convert(src, (0, 0, 40, 32)))
+    assert len(out) <= 120 and all(d <= 10000 for _, d in out)
+    assert sum(d for _, d in out) == 1_200_000
+
+
+def test_group_by_time_preserves_total_when_feasible():
+    items = [(i, d) for i, d in enumerate([30, 5000, 40, 9000, 20, 20, 7000, 3000] * 40)]
+    out = imgconv.group_by_time(items, 120)
+    assert len(out) <= 120 and all(d <= 10000 for _, d in out)
+    assert sum(d for _, d in out) == sum(d for _, d in items)
+
+
+def test_corrupt_file_fails_at_load():
+    data = bytearray(png(300, 200, (1, 2, 3)))
+    data[len(data) // 2:len(data) // 2 + 20] = b"\x00" * 20     # hong giua IDAT, header van doc duoc
+    with pytest.raises(imgconv.ImgError, match="Không đọc được ảnh"):
+        imgconv.load(bytes(data[:-30]))
+
+
+def test_total_pixel_cap(monkeypatch):
+    assert imgconv.MAX_TOTAL_PIXELS <= 120_000_000
+    monkeypatch.setattr(imgconv, "MAX_TOTAL_PIXELS", 100_000)
+    fs = [Image.new("RGB", (100, 100), (i, 0, 0)) for i in range(11)]  # 110 000 diem
+    with pytest.raises(imgconv.ImgError, match="Ảnh quá lớn"):
+        imgconv.load(gif(fs, 100))

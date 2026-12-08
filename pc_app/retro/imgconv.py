@@ -6,7 +6,7 @@ phinh bo nho. Chi nhan PNG, JPEG, GIF, WebP.
 import io
 import struct
 import warnings
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from PIL import Image, ImageOps
 
@@ -14,8 +14,9 @@ from . import rv
 
 Image.MAX_IMAGE_PIXELS = 40_000_000
 MAX_PIXELS = Image.MAX_IMAGE_PIXELS
-MAX_SRC_FRAMES = 2000            # GIF nhieu hon the la qua lon
-MAX_TOTAL_PIXELS = 600_000_000   # tong diem anh moi khung cong lai, chan GIF "bom"
+MAX_SRC_FRAMES = 1000            # GIF nhieu hon the la qua lon
+MAX_TOTAL_PIXELS = 120_000_000   # tong diem anh moi khung cong lai, chan GIF "bom"
+CACHE_PIXELS = 8_000_000         # khung dau nho hon muc nay duoc giu da giai ma de keo khung cat khong giai ma lai
 MAX_FILE = 1048576               # gioi han moi file tren dock
 FORMATS = ["PNG", "JPEG", "GIF", "WEBP"]
 DEFAULT_DELAY = 100
@@ -30,6 +31,7 @@ class Src:
     data: bytes
     size: tuple
     frames: int
+    prep: object = field(default=None, repr=False, compare=False)  # khung dau da chuan hoa (neu nho)
 
 
 def _open(data):
@@ -39,6 +41,19 @@ def _open(data):
             im = Image.open(io.BytesIO(data), formats=FORMATS)
     except Exception:
         raise ImgError("Không đọc được ảnh") from None
+    return im
+
+
+def _prep(im, still):
+    """Khung PIL -> anh o he toa do cua nguoi dung: dung chieu EXIF (chi khi can), mode RGB/RGBA/L/LA."""
+    if still:
+        try:
+            if im.getexif().get(274, 1) in (2, 3, 4, 5, 6, 7, 8):
+                im = ImageOps.exif_transpose(im)
+        except Exception:
+            pass
+    if im.mode not in ("RGB", "RGBA", "L", "LA"):
+        im = im.convert("RGBA" if (im.mode == "P" and "transparency" in im.info) or "A" in im.mode else "RGB")
     return im
 
 
@@ -53,13 +68,10 @@ def load(data: bytes) -> Src:
         n = max(1, getattr(im, "n_frames", 1))
         if n > MAX_SRC_FRAMES or w * h * n > MAX_TOTAL_PIXELS:
             raise ImgError("Ảnh quá lớn")
-        if n == 1:
-            try:
-                if im.getexif().get(274, 1) in (5, 6, 7, 8):
-                    w, h = h, w
-            except Exception:
-                pass
-        return Src(bytes(data), (w, h), n)
+        im.load()  # giai ma khung dau ngay: file hong bao loi luc tha, khong doi toi luc xem truoc
+        first = _prep(im, n == 1)
+        size = first.size if n == 1 else (w, h)
+        return Src(bytes(data), size, n, first if size[0] * size[1] <= CACHE_PIXELS else None)
     except ImgError:
         raise
     except Exception:  # DecompressionBombError, file cut, SyntaxError cua plugin...
@@ -77,13 +89,9 @@ def check_crop(src: Src, crop):
     return x, y, w, h
 
 
-def _render(im, crop, still):
-    """Mot khung PIL -> anh RGB 160x128 (cat, thu nho, ghep len nen den)."""
-    if still:
-        im = ImageOps.exif_transpose(im)
+def _render(im, crop):
+    """Mot khung da chuan hoa (_prep) -> anh RGB 160x128 (cat, thu nho, ghep len nen den)."""
     x, y, w, h = crop
-    if im.mode not in ("RGB", "RGBA", "L", "LA"):
-        im = im.convert("RGBA" if (im.mode == "P" and "transparency" in im.info) or "A" in im.mode else "RGB")
     out = im.resize((rv.W, rv.H), Image.LANCZOS, box=(x, y, x + w, y + h))
     if "A" in out.mode:
         out = out.convert("RGBA")
@@ -93,61 +101,67 @@ def _render(im, crop, still):
     return out.convert("RGB")
 
 
-def _group(items, k):
-    """Gop n phan tu (anh, delay) thanh k nhom deu: giu anh dau nhom, cong delay."""
-    n = len(items)
-    out = []
-    for i in range(k):
-        a, b = i * n // k, (i + 1) * n // k
-        out.append((items[a][0], sum(d for _, d in items[a:b])))
-    return out
-
-
 def _delay(d):
     d = int(d or 0)
     if d <= 10:
         d = DEFAULT_DELAY   # GIF ghi 0 hoac 10 ms: trinh duyet cung doc la 100 ms
-    return d
+    return max(rv.MIN_DELAY, min(rv.MAX_DELAY, d))
 
 
-def _frames(src: Src, crop):
-    """Danh sach (RGB 160x128, delay_ms thuc cong don) cho cac khung duoc giu (toi da 120)."""
-    im = _open(src.data)
-    n = src.frames
-    keep = n if n <= rv.MAX_FRAMES else rv.MAX_FRAMES
-    pick = {i * n // keep for i in range(keep)}
-    delays = []
-    imgs = {}
-    for i in range(n):
-        im.seek(i)
-        delays.append(_delay(im.info.get("duration")) if n > 1 else 0)
-        if i in pick:
-            imgs[i] = _render(im, crop, n == 1)
-    if n == 1:
-        return [(imgs[0], 0)]
+def group_by_time(items, k):
+    """Gop danh sach (anh, delay) thanh toi da k nhom theo THOI GIAN: moi nhom giu anh dau, delay cong lai va
+    khong qua MAX_DELAY, nen tong thoi gian duoc giu nguyen. Khong the (tong > k * MAX_DELAY) thi chia deu theo
+    so khung roi cat moi nhom o MAX_DELAY (tong ngan di, nhung giu ti le)."""
+    total = sum(d for _, d in items)
+    if len(items) <= k:
+        return list(items)
+    target = total / k
+    while target <= rv.MAX_DELAY:
+        out, cur, s = [], None, 0
+        for it in items:
+            if cur is not None and (s >= target or s + it[1] > rv.MAX_DELAY):
+                out.append((cur, s))
+                cur, s = None, 0
+            if cur is None:
+                cur = it[0]
+            s += it[1]
+        out.append((cur, s))
+        if len(out) <= k:
+            return out
+        target *= 1.03
+    n = len(items)
     out = []
-    for i in range(keep):
-        a, b = i * n // keep, (i + 1) * n // keep
-        out.append((imgs[a], sum(delays[a:b])))
+    for i in range(k):
+        a, b = i * n // k, (i + 1) * n // k
+        out.append((items[a][0], min(rv.MAX_DELAY, sum(d for _, d in items[a:b]))))
     return out
 
 
-def _clamp(d):
-    return max(rv.MIN_DELAY, min(rv.MAX_DELAY, d))
+def _frames(src: Src, crop):
+    """Moi khung nguon -> (RGB 160x128, delay_ms), chua gop."""
+    if src.frames == 1:
+        im = src.prep if src.prep is not None else _prep(_open(src.data), True)
+        return [(_render(im, crop), 0)]
+    im = _open(src.data)
+    out = []
+    for i in range(src.frames):
+        im.seek(i)
+        out.append((_render(_prep(im, False), crop), _delay(im.info.get("duration"))))
+    return out
 
 
 def convert(src: Src, crop) -> bytes:
     crop = check_crop(src, crop)
     try:
-        fr = _frames(src, crop)
-        px = [(rv.to_rgb565(im), d) for im, d in fr]
+        items = group_by_time(_frames(src, crop), rv.MAX_FRAMES)
+        px = [(rv.to_rgb565(im), d) for im, d in items]
         while True:
-            data = rv.encode([(p, 0 if len(px) == 1 else _clamp(d)) for p, d in px])
+            data = rv.encode([(p, 0 if len(px) == 1 else d) for p, d in px])
             if len(data) <= MAX_FILE:
                 return data
             if len(px) == 1:
                 raise ImgError("Ảnh quá phức tạp, không nén vừa 1 MB")
-            px = _group(px, (len(px) + 1) // 2)
+            px = group_by_time(px, (len(px) + 1) // 2)
     except ImgError:
         raise
     except Exception:
@@ -158,9 +172,12 @@ def preview_png(src: Src, crop) -> bytes:
     """Khung dau da qua RGB565 (dung nhu tren dock), PNG 160x128."""
     crop = check_crop(src, crop)
     try:
-        im = _open(src.data)
-        im.seek(0)
-        px = rv.to_rgb565(_render(im, crop, src.frames == 1))
+        im = src.prep
+        if im is None:
+            raw = _open(src.data)
+            raw.seek(0)
+            im = _prep(raw, src.frames == 1)
+        px = rv.to_rgb565(_render(im, crop))
     except ImgError:
         raise
     except Exception:

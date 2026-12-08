@@ -108,6 +108,24 @@ def test_clean_name():
     assert f("a" * 60) == "a" * 40
     assert f("cat 🐱 mèo") == "cat mèo"
     assert f("日本語") == "Ảnh"
+    assert f("²③٣7") == "7"
     assert f("  x\x00\ny ") == "x y"
     import unicodedata
     assert unicodedata.is_normalized("NFC", f(unicodedata.normalize("NFD", "Đà Lạt")))
+
+
+async def test_unexpected_exception_aborts_upload(env, monkeypatch):
+    dock, link = env
+    real = link.cmd
+    n = {"c": 0}
+
+    async def boom(cmd, timeout=3.0, **kw):
+        if cmd == "img_chunk":
+            n["c"] += 1
+            if n["c"] == 2:
+                raise RuntimeError("loi bat ngo")
+        return await real(cmd, timeout, **kw)
+    monkeypatch.setattr(link, "cmd", boom)
+    with pytest.raises(RuntimeError):
+        await imgsend.send(link, blob(5000), "x")
+    assert dock.received[-1]["cmd"] == "img_abort"

@@ -162,3 +162,48 @@ async def test_idle_clock_through_dock_set(srv):
         async with s.post(base + "/api/dock/set", json={"idleClock": 2}) as r:
             assert r.status == 200
     assert dock.cfg["idleClock"] == 2
+
+
+async def test_previews_never_run_in_parallel_and_newest_wins(srv, monkeypatch):
+    import threading
+    import time
+    from retro import imgconv
+    real = imgconv.preview_png
+    state = {"now": 0, "max": 0, "calls": 0}
+    lock = threading.Lock()
+
+    def slow(src, crop):
+        with lock:
+            state["now"] += 1
+            state["calls"] += 1
+            state["max"] = max(state["max"], state["now"])
+        time.sleep(0.15)
+        try:
+            return real(src, crop)
+        finally:
+            with lock:
+                state["now"] -= 1
+    monkeypatch.setattr(imgconv, "preview_png", slow)
+    base, _ = srv
+    async with await authed_session(base) as s:
+        _, d = await upload(s, base)
+
+        async def one(i):
+            async with s.post(base + "/api/idle/preview", json={"id": d["id"], "crop": [i, 0, 100, 80]}) as r:
+                return r.status
+        st = await asyncio.gather(*(one(i) for i in range(8)))
+        assert state["max"] == 1
+        assert st[-1] == 200 and st.count(409) >= 1 and state["calls"] < 8
+
+
+async def test_long_name_truncated_not_rejected(srv):
+    base, dock = srv
+    async with await authed_session(base) as s:
+        _, d = await upload(s, base)
+        async with s.post(base + "/api/idle/send", json={"id": d["id"], "crop": [0, 0, 250, 200], "name": "Â" * 400}) as r:
+            assert r.status == 200
+        for _ in range(200):
+            if dock.img_items:
+                break
+            await asyncio.sleep(0.05)
+        assert dock.img_items[0]["name"] == "Â" * 40

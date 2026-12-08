@@ -384,7 +384,7 @@ async function bgUpload(f) {
 
 // ---------- 4. màn chờ ----------
 const MC = {items: [], total: 0, used: 0, listErr: '', src: null, crop: {x: 0, y: 0, z: 1}, name: '', sending: false, pct: 0,
-  thumbs: {}, pend: null, prevUrl: null, seq: 0, timer: null, del: null};
+  thumbs: {}, pend: null, posting: false, ctl: null, prevUrl: null, seq: 0, timer: null, del: null};
 const MC_MAX = 20 * 1024 * 1024, ASPECT = 160 / 128;
 const fmtSize = n => n >= 1048576 ? dec(n / 1048576, 1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
 const mcErr = r => r.d.msg || errText(r);
@@ -404,9 +404,11 @@ function cropLayout() {
 function cropChanged() {cropClamp(); cropLayout(); clearTimeout(MC.timer); MC.timer = setTimeout(mcPreview, 120)}
 async function mcPreview() {
   const my = ++MC.seq, s = MC.src; if (!s) return;
+  if (MC.ctl) MC.ctl.abort();  // yêu cầu cũ chưa xong thì hủy: máy chỉ làm cái mới nhất
+  const ctl = MC.ctl = new AbortController();
   let resp;
-  try {resp = await fetch('/api/idle/preview', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({id: s.id, crop: getCrop()})})} catch (e) {return}
-  if (my !== MC.seq) return;
+  try {resp = await fetch('/api/idle/preview', {method: 'POST', signal: ctl.signal, headers: {'Content-Type': 'application/json'}, body: JSON.stringify({id: s.id, crop: getCrop()})})} catch (e) {return}
+  if (my !== MC.seq || resp.status === 409) return;
   if (!resp.ok) {let d = {}; try {d = await resp.json()} catch (e) {} say('mc-msg', d.msg || 'Không xem trước được ảnh.', true); return}
   const url = URL.createObjectURL(await resp.blob());
   if (my !== MC.seq) {URL.revokeObjectURL(url); return}
@@ -453,10 +455,10 @@ function renderIdle() {
   let h = '';
   if (busy) h += `<li><div class="thumb ${MC.pend ? '' : 'ph'}" aria-hidden="true">${MC.pend ? `<img alt="" src="${MC.pend}">` : 'Ảnh'}</div><div class="grow"><b class="brk" style="display:block;font-weight:700;line-height:1.35">${esc(MC.name)}</b><div class="bar prog" role="progressbar" aria-valuenow="${MC.pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Đang gửi"><i style="width:${MC.pct}%"></i></div><span class="small muted">Đang gửi lên dock, ${MC.pct}%</span></div></li>`;
   h += L.map((x, i) => {
-    const off = !up || busy, ask = MC.del === x.file;
-    return `<li>${thumb(x.file, x.frames)}<div class="grow"><b class="brk" style="display:block;font-weight:600;line-height:1.35">${esc(x.name || 'Không tên')}</b><span class="small muted">${x.frames > 1 ? x.frames + ' khung' : 'Ảnh tĩnh'}, ${esc(fmtSize(x.size))}</span></div>
+    const off = !up || busy, ask = MC.del === Number(x.file);
+    return `<li>${thumb(Number(x.file), Number(x.frames))}<div class="grow"><b class="brk" style="display:block;font-weight:600;line-height:1.35">${esc(x.name || 'Không tên')}</b><span class="small muted">${Number(x.frames) > 1 ? Number(x.frames) + ' khung' : 'Ảnh tĩnh'}, ${esc(fmtSize(Number(x.size)))}</span></div>
      <div class="row" style="gap:10px"><button type="button" class="lnk dim" data-mv="-1" data-i="${i}" aria-label="Lên, ${esc(x.name)}" ${off || i === 0 ? 'disabled' : ''}>Lên</button><button type="button" class="lnk dim" data-mv="1" data-i="${i}" aria-label="Xuống, ${esc(x.name)}" ${off || i === L.length - 1 ? 'disabled' : ''}>Xuống</button>
-     ${ask ? `<button type="button" class="lnk bad" data-delok="${x.file}" aria-label="Xóa thật ${esc(x.name)}" ${off ? 'disabled' : ''}>Xóa thật?</button><button type="button" class="lnk dim" data-delno="1">Hủy</button>` : `<button type="button" class="lnk bad" data-del="${x.file}" aria-label="Xóa ${esc(x.name)}" ${off ? 'disabled' : ''}>Xóa</button>`}</div></li>`;
+     ${ask ? `<button type="button" class="lnk bad" data-delok="${Number(x.file)}" aria-label="Xóa thật ${esc(x.name)}" ${off ? 'disabled' : ''}>Xóa thật?</button><button type="button" class="lnk dim" data-delno="1">Hủy</button>` : `<button type="button" class="lnk bad" data-del="${Number(x.file)}" aria-label="Xóa ${esc(x.name)}" ${off ? 'disabled' : ''}>Xóa</button>`}</div></li>`;
   }).join('');
   if (!h) h = `<li class="empty-row">${up ? (MC.listErr || 'Chưa có ảnh nào. Dock đang hiện đồng hồ lá rơi.') : 'Chưa nối dock.'}</li>`;
   setHtml($('#mc-list'), h);
@@ -466,9 +468,10 @@ function renderIdleClock() {
   if ($('#mc-clk').textContent !== t) $('#mc-clk').textContent = t;
 }
 async function loadIdle() {
-  if (!S.link || MC.sending) return;
+  if (!S.link) return;
   const r = await api('GET', '/api/idle/list');
   if (r.status === 409 && r.d.err === 'busy') {MC.sending = true; renderIdle(); return}
+  if (r.ok && MC.sending && !MC.posting) {MC.sending = false; MC.pend = null}  // dock không còn bận: lỡ img_done thì không kẹt "Đang gửi"
   if (r.ok) {MC.items = r.d.items || []; MC.total = r.d.total || 0; MC.used = r.d.used || 0; MC.listErr = ''}
   else {MC.items = []; MC.total = 0; MC.listErr = mcErr(r)}
   renderIdle();
@@ -476,8 +479,9 @@ async function loadIdle() {
 async function mcSend() {
   if (!MC.src || MC.sending) return;
   // đặt trạng thái "đang gửi" trước khi gọi: ảnh nhỏ có thể gửi xong (img_done) trước khi phản hồi HTTP về tới
-  MC.sending = true; MC.pct = 0; MC.pend = MC.prevUrl; say('mc-msg', ''); renderIdle();
+  MC.sending = true; MC.posting = true; MC.pct = 0; MC.pend = MC.prevUrl; say('mc-msg', ''); renderIdle();
   const r = await api('POST', '/api/idle/send', {id: MC.src.id, crop: getCrop(), name: MC.name});
+  MC.posting = false;
   if (!r.ok) {MC.sending = r.status === 409; MC.pend = null; say('mc-msg', mcErr(r), true); renderIdle()}
 }
 async function mcMove(i, d) {
@@ -516,7 +520,7 @@ function connectWs() {
     let m; try {m = JSON.parse(ev.data)} catch (e) {return}
     onEvent(m);
   };
-  ws.onopen = () => {if (hadWs) logLine('INFO', 'Nối lại với app'); hadWs = true};
+  ws.onopen = () => {if (hadWs) {logLine('INFO', 'Nối lại với app'); loadIdle()} hadWs = true};
   ws.onclose = () => {setLink(false); wsTimer = setTimeout(connectWs, 2000)};
   ws.onerror = () => {};
 }

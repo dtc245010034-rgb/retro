@@ -9,6 +9,7 @@ import logging
 import os
 import re
 import secrets
+import concurrent.futures
 import unicodedata
 from pathlib import Path
 from urllib.parse import urlencode
@@ -86,6 +87,10 @@ async def _geo_fetch(url: str) -> dict:
 
 def _bad(err, **kw):
     return web.HTTPBadRequest(text=_j({"ok": False, "err": err, **kw}), content_type="application/json")
+
+
+class _Stale(Exception):
+    pass
 
 
 def _fail(cls, err, msg):
@@ -429,7 +434,13 @@ def make_app(link: Link, cfg, token: str, filt=None, sender=None, rotate=None) -
         return web.json_response({"ok": True, "results": out[:8]})
 
     # ---------- man cho: anh nguon giu trong RAM (toi da 3), gui qua USB tung khoi ----------
-    idle = {"srcs": collections.OrderedDict(), "task": None}
+    idle = {"srcs": collections.OrderedDict(), "task": None, "pv": 0}
+    # MOI viec xu ly anh (giai ma, xem truoc, doi RV1) qua mot luong duy nhat: khong bao gio chay song song
+    pool = concurrent.futures.ThreadPoolExecutor(1, thread_name_prefix="img")
+
+    async def close_pool(app_):
+        pool.shutdown(wait=False, cancel_futures=True)
+    app.on_cleanup.append(close_pool)
 
     def idle_src(d):
         k = d.get("id")
@@ -453,7 +464,7 @@ def make_app(link: Link, cfg, token: str, filt=None, sender=None, rotate=None) -
 
     async def idle_run(fn, *a):
         try:
-            return await asyncio.get_running_loop().run_in_executor(None, fn, *a)
+            return await asyncio.get_running_loop().run_in_executor(pool, fn, *a)
         except imgconv.ImgError as e:
             raise _fail(web.HTTPBadRequest, "image", str(e))
 
@@ -502,15 +513,26 @@ def make_app(link: Link, cfg, token: str, filt=None, sender=None, rotate=None) -
     async def idle_preview(req):
         d = await body(req)
         src, crop = idle_src(d), idle_crop(d)
-        png = await idle_run(imgconv.preview_png, src, crop)
+        idle["pv"] += 1
+        gen = idle["pv"]
+
+        def job():
+            if idle["pv"] != gen:   # co yeu cau xem truoc moi hon da toi: bo qua cai cu
+                raise _Stale()
+            return imgconv.preview_png(src, crop)
+        try:
+            png = await idle_run(job)
+        except _Stale:
+            raise _fail(web.HTTPConflict, "stale", "Đã có yêu cầu xem trước mới hơn")
         return web.Response(body=png, content_type="image/png")
 
     async def idle_send(req):
         d = await body(req)
         src, crop = idle_src(d), idle_crop(d)
         name = d.get("name", "")
-        if not isinstance(name, str) or not _utf8_ok(name) or len(name) > 512:
+        if not isinstance(name, str) or not _utf8_ok(name):
             raise _bad("name")
+        name = name[:512]   # ten qua dai thi cat (clean_name cat tiep con 40 ky tu), khong tu choi
         idle_free()
         if not link.connected:
             raise _fail(web.HTTPServiceUnavailable, "link", "Mất kết nối dock, thử lại sau")
@@ -518,7 +540,7 @@ def make_app(link: Link, cfg, token: str, filt=None, sender=None, rotate=None) -
 
         async def job():
             try:
-                data = await asyncio.get_running_loop().run_in_executor(None, imgconv.convert, src, crop)
+                data = await asyncio.get_running_loop().run_in_executor(pool, imgconv.convert, src, crop)
                 push({"evt": "img_progress", "type": "img_progress", "pct": 0})
                 k = await imgsend.send(link, data, name, lambda p: push({"evt": "img_progress", "type": "img_progress", "pct": p}))
                 push({"evt": "img_done", "type": "img_done", "file": k})
