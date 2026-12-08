@@ -38,9 +38,10 @@ def test_bad_args(dock):
 
 def test_fake_network_is_not_found_and_not_badpass(dock):
     dock.cmd("wifi_add", ssid=FAKE, **{"pass": FAKE_PASS})
-    ev = dock.wait_json(lambda d: d.get("evt") == "wifi" and d.get("state") in ("connecting", "failed"), 5.0)
-    assert ev["state"] in ("connecting", "failed")
-    ev = dock.wait_json(lambda d: d.get("evt") == "wifi" and d.get("state") == "failed", 30.0)
+    # Hoi trang thai dinh ky: neu dock da luu mang khac (cung dang thu) thi co the khong co su kien moi.
+    end = time.time() + 60
+    while time.time() < end and dock.cmd("status")["wifi"]["state"] != "failed":
+        time.sleep(2)
     st = dock.cmd("status")["wifi"]
     assert st["state"] == "failed" and st["err"] != "badpass"
     assert dock.cmd("status")["minHeap"] >= 40 * 1024
