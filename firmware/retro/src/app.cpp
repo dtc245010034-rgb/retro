@@ -131,7 +131,6 @@ static void pollWeather(uint32_t now) {
   const Settings& c = g_m.cfg;
   g_wx.setRegion(c.lat, c.lon);
   if (c.city != g_wxCity) { g_wxCity = c.city; g_m.env.wx.city = cleanText(c.city, 24); }
-  g_wx.timedOut(now);
   FetchResult r;
   if (fetchPoll(r) && g_wx.accept(r.id)) {
     Weather w = g_m.env.wx;
@@ -143,6 +142,7 @@ static void pollWeather(uint32_t now) {
     }
     g_wx.finish(ok, now);
   }
+  g_wx.timedOut(now);  // sau khi nhan ket qua: ket qua den dung vong het han van duoc dung
   const bool can = g_m.env.wifi && time(nullptr) >= 1700000000 && !fetchBusy();
   if (g_wx.shouldSend(now, can)) {
     const uint32_t id = g_wx.nextId();
