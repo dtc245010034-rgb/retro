@@ -1,5 +1,5 @@
 // Giao thuc USB: JSON moi dong. Thuan tuy (ArduinoJson + Model), test tren may; phan cung goi qua ProtoHost.
-//   Vao:  {"id":7,"cmd":"hello|status|notify|set|beep|wifi_add|wifi_forget|wifi_list|wifi_scan",...}
+//   Vao:  {"id":7,"cmd":"hello|status|notify|set|beep|wifi_add|wifi_forget|wifi_list|wifi_scan|img_begin|img_chunk|img_end|img_abort|img_list|img_del|img_order",...}
 //   Ra:   {"id":7,"ok":true,...}  hoac  {"id":7,"ok":false,"err":"..."}   (id lap lai nguyen dang; thieu thi null)
 //   Su kien tu dock (khong tra loi lenh nao): {"evt":"hello","device":"retro","fw":"0.5"} luc khoi dong.
 #pragma once
@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include "imgstore.h"
 #include "model.h"
 #include "wifimgr.h"
 
@@ -22,6 +23,7 @@ struct ProtoHost {
   struct Stats { uint32_t heap = 0, minHeap = 0, maxBlock = 0, up = 0, uiUs = 0, drawUs = 0, saveErr = 0; int fetchStack = -1; };
   virtual Stats stats() = 0;
   virtual WifiMgr& wifi() = 0;    // danh sach mang + may trang thai; net.cpp thi hanh
+  virtual ImgStore& img() = 0;    // kho anh (LittleFS); chua gan duoc thi cac lenh img_* tra "no fs"
   virtual bool wifiScan() = 0;    // bat dau quet khong chan; ket qua toi qua su kien "scan". false = khong quet duoc
 };
 

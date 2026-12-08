@@ -147,6 +147,35 @@ int main() {
     CHECK(true);
   }
 
+  // loi dinh: sau khi next() tra false thi next() tiep van false, du nguon doc duoc lai binh thuong
+  {
+    struct Flaky : MemSrc {
+      bool drop = false;
+      explicit Flaky(const Bytes& b) : MemSrc(b) {}
+      size_t read(uint8_t* b, size_t n) override {
+        if (drop) return 0;
+        return MemSrc::read(b, n);
+      }
+    };
+    Bytes full = load("anim3.rv");
+    Flaky s(full);
+    RvReader r;
+    CHECK(r.open(s));
+    std::vector<uint16_t> buf(kPx);
+    uint16_t d = 0;
+    CHECK(r.next(buf.data(), d));
+    s.drop = true;  // nguon het doc duoc: vai khung dem tu bo dem, roi that bai
+    int n = 0;
+    while (n < 10 && r.next(buf.data(), d)) ++n;
+    CHECK(n < 10);
+    s.drop = false;  // nguon doc lai duoc, nhung reader van phai bao loi
+    for (int i = 0; i < 5; ++i) CHECK(!r.next(buf.data(), d));
+    CHECK(r.open(s));  // mo lai thi het loi
+    CHECK(r.next(buf.data(), d) && r.next(buf.data(), d) && r.next(buf.data(), d) && r.next(buf.data(), d));
+  }
+  // len lon hon ca file khong tran so (pos_ <= total_)
+  { Bytes b = oneFrame(Bytes()); b[12] = b[13] = b[14] = b[15] = 0xFF; badCase("len 0xFFFFFFFF", b); }
+
   Bytes good;
   runCmds(good, kPx, 0x1234);
   CHECK(decodeAll(oneFrame(good)));

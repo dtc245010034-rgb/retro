@@ -9,6 +9,7 @@ Settings sanitize(Settings s) {
   if (s.brightness < 5) s.brightness = 5;
   if (s.theme > 2) s.theme = def.theme;
   if (s.clock > 1) s.clock = def.clock;
+  if (s.idleClock > 2) s.idleClock = def.idleClock;
   if (s.idleSec != 0 && s.idleSec != 30 && s.idleSec != 60 && s.idleSec != 300) s.idleSec = def.idleSec;
   if (!std::isfinite(s.tempOffset) || s.tempOffset < -10.0f || s.tempOffset > 10.0f) s.tempOffset = def.tempOffset;
   s.tempOffset = round01(s.tempOffset);
@@ -26,7 +27,7 @@ Settings sanitize(Settings s) {
 }
 
 bool sameSettings(const Settings& a, const Settings& b) {
-  return a.brightness == b.brightness && a.theme == b.theme && a.clock == b.clock && a.idleSec == b.idleSec &&
+  return a.brightness == b.brightness && a.theme == b.theme && a.clock == b.clock && a.idleSec == b.idleSec && a.idleClock == b.idleClock &&
          a.sound == b.sound && a.wifi == b.wifi && std::lround(a.tempOffset * 10.0f) == std::lround(b.tempOffset * 10.0f) &&
          a.lat == b.lat && a.lon == b.lon && a.city == b.city;
 }
@@ -46,6 +47,7 @@ Settings loadSettings() {
     s.theme = p.getUChar("theme", s.theme);
     s.clock = p.getUChar("clock", s.clock);
     s.idleSec = p.getUShort("idle", s.idleSec);
+    s.idleClock = p.getUChar("iclk", s.idleClock);
     s.sound = p.getUChar("sound", s.sound ? 1 : 0) != 0;
     s.tempOffset = p.getFloat("toff", s.tempOffset);
     s.wifi = p.getUChar("wifi", s.wifi ? 1 : 0) != 0;
@@ -71,6 +73,7 @@ bool saveSettings(const Settings& in) {
   if (all || s.theme != g_saved.theme) ok &= p.putUChar("theme", s.theme) > 0;
   if (all || s.clock != g_saved.clock) ok &= p.putUChar("clock", s.clock) > 0;
   if (all || s.idleSec != g_saved.idleSec) ok &= p.putUShort("idle", s.idleSec) > 0;
+  if (all || s.idleClock != g_saved.idleClock) ok &= p.putUChar("iclk", s.idleClock) > 0;
   if (all || s.sound != g_saved.sound) ok &= p.putUChar("sound", s.sound ? 1 : 0) > 0;
   if (all || s.wifi != g_saved.wifi) ok &= p.putUChar("wifi", s.wifi ? 1 : 0) > 0;
   if (all || s.lat != g_saved.lat) ok &= p.putFloat("lat", s.lat) > 0;

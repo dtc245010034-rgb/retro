@@ -4,6 +4,9 @@
 #include <cstdio>
 #include <string>
 #include <vector>
+#include <fstream>
+#include <iterator>
+#include "memfs.h"
 #include "proto.h"
 #include "settings.h"
 
@@ -24,6 +27,10 @@ struct FakeHost : ProtoHost {
   WifiMgr& wifi() override { return mgr; }
   bool wifiScan() override { ++scans; return scanOk; }
   bool scanOk = true;
+  MemFs fs;
+  ImgStore store;
+  FakeHost() { store.begin(fs); }
+  ImgStore& img() override { return store; }
   Stats stats() override { Stats s; s.heap = 150000; s.minHeap = 130000; s.maxBlock = 110000; s.up = 42; s.uiUs = 900; s.drawUs = 12000; return s; }
 };
 
@@ -37,6 +44,19 @@ static void run(Model& m, FakeHost& h, const std::string& line, uint32_t now = 1
 }
 static bool ok() { return R["ok"].is<bool>() && R["ok"].as<bool>(); }
 static bool err(const char* e) { return R["ok"].is<bool>() && !R["ok"].as<bool>() && R["err"].is<const char*>() && std::string(R["err"].as<const char*>()) == e; }
+
+static std::string b64(const std::string& in) {
+  static const char* t = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  std::string o;
+  size_t i = 0;
+  for (; i + 2 < in.size(); i += 3) {
+    uint32_t v = ((uint8_t)in[i] << 16) | ((uint8_t)in[i + 1] << 8) | (uint8_t)in[i + 2];
+    o += t[v >> 18]; o += t[(v >> 12) & 63]; o += t[(v >> 6) & 63]; o += t[v & 63];
+  }
+  if (i + 1 == in.size()) { uint32_t v = (uint8_t)in[i] << 16; o += t[v >> 18]; o += t[(v >> 12) & 63]; o += "=="; }
+  else if (i + 2 == in.size()) { uint32_t v = ((uint8_t)in[i] << 16) | ((uint8_t)in[i + 1] << 8); o += t[v >> 18]; o += t[(v >> 12) & 63]; o += t[(v >> 6) & 63]; o += '='; }
+  return o;
+}
 
 int main() {
   // ---- hello, id
@@ -252,6 +272,94 @@ int main() {
     run(m, h, R"({"id":12,"cmd":"time","epoch":1700000000})"); CHECK(ok());
     run(m, h, R"({"id":13,"cmd":"time","epoch":4102444800})"); CHECK(ok());
     CHECK(m.timeSrc.epochAt(1000) == 4102444800);
+  }
+  // ---- idleClock: 0 goc, 1 giua, 2 an; ngoai khoang -> 0 (khong bao loi)
+  {
+    Model m; FakeHost h;
+    CHECK(m.cfg.idleClock == 0);
+    run(m, h, R"({"id":1,"cmd":"set","idleClock":2})"); CHECK(ok() && R["cfg"]["idleClock"] == 2 && m.cfg.idleClock == 2 && h.changed == 1);
+    run(m, h, R"({"id":1,"cmd":"set","idleClock":1})"); CHECK(ok() && R["cfg"]["idleClock"] == 1);
+    run(m, h, R"({"id":1,"cmd":"set","idleClock":7})"); CHECK(ok() && R["cfg"]["idleClock"] == 0 && m.cfg.idleClock == 0);
+    run(m, h, R"({"id":1,"cmd":"set","idleClock":-1})"); CHECK(ok() && m.cfg.idleClock == 0);
+    run(m, h, R"({"id":1,"cmd":"set","idleClock":"1"})"); CHECK(err("bad value") && R["key"] == "idleClock");
+    run(m, h, R"({"id":1,"cmd":"set","idleClock":1.5})"); CHECK(err("bad value") && R["key"] == "idleClock");
+    m.cfg.idleClock = 1;
+    run(m, h, R"({"id":2,"cmd":"status"})"); CHECK(ok() && R["cfg"]["idleClock"] == 1);
+  }
+  // ---- img_*
+  {
+    Model m; FakeHost h;
+    std::ifstream f("tests/host/data/rv/anim3.rv", std::ios::binary);
+    std::string file((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    CHECK(file.size() > 2048);
+    const uint32_t crc = crc32Update(0, (const uint8_t*)file.data(), file.size());
+    auto begin = [&](const std::string& name, size_t size, uint32_t c) {
+      run(m, h, "{\"id\":5,\"cmd\":\"img_begin\",\"name\":\"" + name + "\",\"size\":" + std::to_string(size) + ",\"crc\":" + std::to_string(c) + "}");
+    };
+    auto chunk = [&](size_t off, const std::string& data) {
+      run(m, h, "{\"id\":6,\"cmd\":\"img_chunk\",\"off\":" + std::to_string(off) + ",\"data\":\"" + b64(data) + "\"}");
+    };
+    run(m, h, R"({"id":4,"cmd":"img_list"})");
+    CHECK(ok() && R["items"].as<JsonArrayConst>().size() == 0 && R["total"] == 8u << 20 && R["used"].as<unsigned>() < 100);
+    run(m, h, R"({"id":4,"cmd":"img_end"})"); CHECK(err("no upload"));
+    chunk(0, "abc"); CHECK(err("no upload"));
+    begin("Mèo", file.size(), crc); CHECK(ok() && R["id"] == 5);
+    chunk(0, file.substr(0, 1024)); CHECK(ok() && R["have"] == 1024 && R["id"] == 6);
+    chunk(5, "xx"); CHECK(err("offset") && R["have"] == 1024);
+    for (size_t off = 1024; off < file.size(); off += 1024) { chunk(off, file.substr(off, 1024)); CHECK(ok()); }
+    run(m, h, R"({"id":8,"cmd":"img_end"})"); CHECK(ok() && R["file"].is<int>());
+    const int fno = R["file"].as<int>();
+    run(m, h, R"({"id":9,"cmd":"img_list"})");
+    CHECK(ok() && R["items"].size() == 1 && R["items"][0]["file"] == fno && R["items"][0]["name"] == "Mèo" &&
+          R["items"][0]["size"] == file.size() && R["items"][0]["frames"] == 3 && R["used"].as<unsigned>() > file.size());
+    // thu tu / xoa
+    begin("B", file.size(), crc); CHECK(ok());
+    for (size_t off = 0; off < file.size(); off += 1024) chunk(off, file.substr(off, 1024));
+    run(m, h, R"({"id":8,"cmd":"img_end"})"); CHECK(ok());
+    const int f2 = R["file"].as<int>();
+    run(m, h, "{\"id\":3,\"cmd\":\"img_order\",\"files\":[" + std::to_string(f2) + "," + std::to_string(fno) + "]}"); CHECK(ok());
+    run(m, h, R"({"id":9,"cmd":"img_list"})"); CHECK(R["items"][0]["file"] == f2);
+    run(m, h, "{\"id\":3,\"cmd\":\"img_order\",\"files\":[" + std::to_string(f2) + "]}"); CHECK(err("order"));
+    run(m, h, R"({"id":3,"cmd":"img_order","files":"x"})"); CHECK(err("bad value") && R["key"] == "files");
+    run(m, h, "{\"id\":3,\"cmd\":\"img_del\",\"file\":" + std::to_string(f2) + "}"); CHECK(ok());
+    run(m, h, "{\"id\":3,\"cmd\":\"img_del\",\"file\":" + std::to_string(f2) + "}"); CHECK(err("no file"));
+    run(m, h, R"({"id":3,"cmd":"img_del"})"); CHECK(err("bad value") && R["key"] == "file");
+    // CRC sai, bo dang
+    begin("C", file.size(), crc + 1); CHECK(ok());
+    for (size_t off = 0; off < file.size(); off += 1024) chunk(off, file.substr(off, 1024));
+    run(m, h, R"({"id":8,"cmd":"img_end"})"); CHECK(err("crc"));
+    begin("C", 100, 0); CHECK(ok());
+    run(m, h, R"({"id":8,"cmd":"img_abort"})"); CHECK(ok());
+    run(m, h, R"({"id":8,"cmd":"img_abort"})"); CHECK(ok());  // khong co phien van ok
+    chunk(0, "abc"); CHECK(err("no upload"));
+    // tham so sai
+    begin(std::string(41, 'a'), 100, 0); CHECK(err("bad name"));
+    begin("a", 2000000, 0); CHECK(err("too big"));
+    run(m, h, R"({"id":3,"cmd":"img_begin","size":10,"crc":1})"); CHECK(err("bad value") && R["key"] == "name");
+    run(m, h, R"({"id":3,"cmd":"img_begin","name":"a","size":"x","crc":1})"); CHECK(err("bad value") && R["key"] == "size");
+    run(m, h, R"({"id":3,"cmd":"img_begin","name":"a","size":10,"crc":-1})"); CHECK(err("bad value") && R["key"] == "crc");
+    run(m, h, R"({"id":3,"cmd":"img_begin","name":"a","size":10,"crc":4294967296})"); CHECK(err("bad value") && R["key"] == "crc");
+    run(m, h, R"({"id":3,"cmd":"img_begin","name":"a","size":10,"crc":4294967295})"); CHECK(ok());
+    // base64 hong
+    for (const char* bad : {"@@@@", "abc", "ab=c", "a===", "YWJj\\n"}) {
+      run(m, h, std::string("{\"id\":6,\"cmd\":\"img_chunk\",\"off\":0,\"data\":\"") + bad + "\"}");
+      CHECK(err("bad value") && R["key"] == "data");
+    }
+    run(m, h, R"({"id":6,"cmd":"img_chunk","off":0})"); CHECK(err("bad value") && R["key"] == "data");
+    run(m, h, R"({"id":6,"cmd":"img_chunk","data":"YWJj"})"); CHECK(err("bad value") && R["key"] == "off");
+    h.store.abort();
+    // 1024 byte that vua kMaxLine; 1025 thi too big
+    begin("big", 5000, 0); CHECK(ok());
+    {
+      const std::string d(1024, '\xAB');
+      const std::string line = "{\"id\":123456,\"cmd\":\"img_chunk\",\"off\":1048576,\"data\":\"" + b64(d) + "\"}";
+      CHECK(line.size() < kMaxLine);
+      LineReader r; LineReader::Res last = LineReader::Res::None;
+      for (char c : line + "\n") last = r.feed(c);
+      CHECK(last == LineReader::Res::Line);
+      chunk(0, d); CHECK(ok() && R["have"] == 1024);
+      chunk(1024, std::string(1025, 'x')); CHECK(err("too big"));
+    }
   }
   if (g_fail) { std::printf("test_proto: %d / %d THAT BAI\n", g_fail, g_checks); return 1; }
   std::printf("test_proto: %d kiem tra DAT\n", g_checks);

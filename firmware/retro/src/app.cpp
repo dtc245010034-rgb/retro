@@ -7,6 +7,7 @@
 #include <ctime>
 #include "board.h"
 #include "fetch.h"
+#include "imgstore.h"
 #include "model.h"
 #include "net.h"
 #include "proto.h"
@@ -28,6 +29,7 @@ static constexpr size_t kRxPerLoop = 4096;       // byte doc toi da moi vong, de
 static Model g_m;
 static WifiMgr g_wifi;
 static LineReader g_rx;
+static ImgStore g_img;  // kho anh LittleFS; chua gan duoc thi cac lenh img_* tra "no fs"
 // Thoi tiet: dieu phoi (WxFlow: lich, khu vuc, ma yeu cau, han chot 60 s). g_fetchOk = false khi task HTTPS khong tao duoc.
 static WxFlow g_wx;
 static bool g_fetchOk = false;
@@ -58,6 +60,7 @@ struct Host : ProtoHost {
     g_changedAt = millis();
   }
   WifiMgr& wifi() override { return g_wifi; }
+  ImgStore& img() override { return g_img; }
   bool wifiScan() override { return netScan(g_wifi.enabled()); }
   Stats stats() override {
     Stats s;
@@ -108,6 +111,7 @@ static void pollSense(uint32_t now) {
   static uint32_t last = 0;
   static int fails = 0;
   static bool first = true;
+  if (g_img.uploading()) return;  // DHT tat ngat vai ms: khong doc khi dang nhan anh (ngan gioi han 30 s cua phien tai)
   const bool starved = (int32_t)(now - last) >= (int32_t)kSenseStarveMs;  // last = lan doc gan nhat (ke ca loi)
   if (!starved && ((int32_t)(now - g_lastRxMs) < (int32_t)kRxQuietMs || Serial.available() > 0)) return;
   if (!first && (int32_t)(now - last) < (int32_t)kSenseMs) return;
@@ -159,6 +163,7 @@ void appSetup() {
   clearSpikeNvs();
   g_m.cfg = loadSettings();
   boardBacklight(g_m.cfg.brightness);
+  if (ImgFs* fs = imgFsMount()) g_img.begin(*fs);
   netInit(g_wifi);
   g_fetchOk = fetchInit();
   g_wifi.setEnabled(g_m.cfg.wifi, millis());
@@ -190,6 +195,7 @@ void appLoop() {
   pollSense(now);
   netLoop(g_wifi, g_m.env, g_m.timeSrc, now, sendLine);
   pollWeather(now);
+  g_img.tick(now);
   g_m.tick(now);
 
   if (g_saveDue && (int32_t)(now - g_changedAt) >= (int32_t)kSaveDelayMs) {

@@ -22,12 +22,13 @@ class RvReader {
   bool open(RvSrc& src);
   uint16_t frames() const { return nFrames_; }
   // Giai khung ke vao px (kRvPixels diem), giu diem bi bo qua. Het khung thi tu quay ve khung dau
-  // (khung dau luon ve len nen den). Tra false neu du lieu sai.
+  // (khung dau luon ve len nen den). Tra false neu du lieu sai, va tu do cung false cho den khi open() lai.
   bool next(uint16_t* px, uint16_t& delayMs);
 
  private:
   RvSrc* src_ = nullptr;
   uint16_t nFrames_ = 0, idx_ = 0;
+  bool err_ = false;    // loi dinh: next() sai roi thi tra false mai den khi open() lai
   uint32_t pos_ = 0;    // byte da doc tu dau file (tinh ca bo dem da tieu thu)
   uint32_t total_ = 0;
   uint8_t buf_[512];

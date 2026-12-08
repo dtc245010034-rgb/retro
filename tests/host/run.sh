@@ -23,10 +23,11 @@ sources_for() {
     test_settings) echo "settings.cpp text.cpp" ;;
     test_weather) echo "weather.cpp" ;;
     test_rv) echo "rv.cpp" ;;
+    test_imgstore) echo "imgstore.cpp rv.cpp" ;;
     test_keys) echo "keys.cpp" ;;
     test_wifimgr) echo "wifimgr.cpp" ;;
     test_clock) echo "clock.cpp model.cpp text.cpp" ;;
-    test_proto) echo "proto.cpp settings.cpp model.cpp text.cpp wifimgr.cpp clock.cpp" ;;
+    test_proto) echo "proto.cpp settings.cpp model.cpp text.cpp wifimgr.cpp clock.cpp imgstore.cpp rv.cpp" ;;
     *) echo "khong co danh sach nguon cho test: $1 (them vao sources_for trong tests/host/run.sh)" >&2; return 1 ;;
   esac
 }

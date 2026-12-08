@@ -22,6 +22,9 @@ int main() {
   CHECK(with([](Settings& s) { s.clock = 9; }).clock == 0);
   CHECK(with([](Settings& s) { s.tempOffset = 50; }).tempOffset == 0);
   CHECK(with([](Settings& s) { s.idleSec = 7; }).idleSec == 60);
+  CHECK(with([](Settings& s) { s.idleClock = 7; }).idleClock == 0);
+  CHECK(with([](Settings& s) { s.idleClock = 2; }).idleClock == 2);
+  { Settings a, b; b.idleClock = 1; CHECK(!sameSettings(a, b)); }
   // bien
   CHECK(with([](Settings& s) { s.brightness = 4; }).brightness == 5);
   CHECK(with([](Settings& s) { s.brightness = 5; }).brightness == 5);

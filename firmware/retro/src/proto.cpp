@@ -1,6 +1,7 @@
 #include "proto.h"
 #include <ArduinoJson.h>
 #include <cmath>
+#include <cstring>
 #include "settings.h"
 #include "text.h"
 
@@ -60,6 +61,7 @@ void putCfg(JsonObject o, const Settings& s) {
   o["theme"] = s.theme;
   o["clock"] = s.clock;
   o["idleSec"] = s.idleSec;
+  o["idleClock"] = s.idleClock;
   o["sound"] = s.sound;
   o["wifi"] = s.wifi;
   o["lat"] = s.lat;
@@ -85,7 +87,7 @@ bool getInt(JsonObjectConst o, const char* k, bool& has, long& v) {
 }
 
 std::string cmdSet(JsonObjectConst o, JsonVariantConst id, Model& m, ProtoHost& host, uint32_t now) {
-  static const char* const kKeys[] = {"id", "cmd", "brightness", "theme", "clock", "idleSec", "sound", "tempOffset", "wifi", "lat", "lon", "city"};
+  static const char* const kKeys[] = {"id", "cmd", "brightness", "theme", "clock", "idleSec", "idleClock", "sound", "tempOffset", "wifi", "lat", "lon", "city"};
   for (JsonPairConst kv : o) {
     bool known = false;
     for (const char* k : kKeys) if (kv.key() == k) { known = true; break; }
@@ -103,6 +105,9 @@ std::string cmdSet(JsonObjectConst o, JsonVariantConst id, Model& m, ProtoHost& 
   if (has) s.clock = (uint8_t)v;
   if (!getInt(o, "idleSec", has, v) || (has && v != 0 && v != 30 && v != 60 && v != 300)) return failKey(id, "idleSec");
   if (has) s.idleSec = (uint16_t)v;
+  // idleClock ngoai 0..2 khong bao loi: sanitize dua ve 0 (xem plan)
+  if (!getInt(o, "idleClock", has, v)) return failKey(id, "idleClock");
+  if (has) s.idleClock = (uint8_t)(v < 0 || v > 2 ? 0 : v);
   JsonVariantConst snd = o["sound"];
   if (!snd.isNull()) {
     if (!snd.is<bool>()) return failKey(id, "sound");
@@ -215,6 +220,118 @@ std::string cmdWifi(const std::string& cmd, JsonObjectConst o, JsonVariantConst 
   return dump(r);
 }
 
+// ---- kho anh
+std::string failImg(JsonVariantConst id, ImgErr e, bool withHave = false, uint32_t have = 0) {
+  JsonDocument r;
+  r["id"] = id;
+  r["ok"] = false;
+  r["err"] = imgErrName(e);
+  if (withHave) r["have"] = have;
+  return dump(r);
+}
+
+// base64 chuan (co '=' dem), nghiem: sai ky tu / do dai / dem la loi. out toi da kImgMaxChunk byte; too = true neu vuot.
+int b64val(char c) {
+  if (c >= 'A' && c <= 'Z') return c - 'A';
+  if (c >= 'a' && c <= 'z') return c - 'a' + 26;
+  if (c >= '0' && c <= '9') return c - '0' + 52;
+  return c == '+' ? 62 : (c == '/' ? 63 : -1);
+}
+bool b64decode(const char* s, std::string& out, bool& tooBig) {
+  tooBig = false;
+  out.clear();
+  const size_t n = std::strlen(s);
+  if (n % 4 != 0) return false;
+  if (n / 4 * 3 > kImgMaxChunk + 2) { tooBig = true; return false; }
+  for (size_t i = 0; i < n; i += 4) {
+    int v[4];
+    int pad = 0;
+    for (int k = 0; k < 4; ++k) {
+      if (s[i + k] == '=') {
+        if (i + 4 != n || k < 2) return false;  // dem chi o 1-2 vi tri cuoi cua nhom cuoi
+        ++pad;
+        v[k] = 0;
+      } else {
+        if (pad || (v[k] = b64val(s[i + k])) < 0) return false;
+      }
+    }
+    const uint32_t x = ((uint32_t)v[0] << 18) | ((uint32_t)v[1] << 12) | ((uint32_t)v[2] << 6) | (uint32_t)v[3];
+    out += (char)(x >> 16);
+    if (pad < 2) out += (char)((x >> 8) & 0xFF);
+    if (pad < 1) out += (char)(x & 0xFF);
+  }
+  if (out.size() > kImgMaxChunk) { tooBig = true; return false; }
+  return true;
+}
+
+// So nguyen 64 bit trong [lo, hi]; khong phai so nguyen / ngoai khoang thi false.
+bool getRange(JsonObjectConst o, const char* k, int64_t lo, int64_t hi, int64_t& v) {
+  JsonVariantConst x = o[k];
+  if (!x.is<int64_t>()) return false;
+  v = x.as<int64_t>();
+  return v >= lo && v <= hi;
+}
+
+std::string cmdImg(const std::string& cmd, JsonObjectConst o, JsonVariantConst id, ProtoHost& host, uint32_t now) {
+  ImgStore& st = host.img();
+  JsonDocument r;
+  r["id"] = id;
+  r["ok"] = true;
+  int64_t v;
+  if (cmd == "img_begin") {
+    if (!o["name"].is<const char*>()) return failKey(id, "name");
+    if (!getRange(o, "size", 0, 0x7FFFFFFF, v)) return failKey(id, "size");
+    const uint32_t size = (uint32_t)v;
+    if (!getRange(o, "crc", 0, 0xFFFFFFFFLL, v)) return failKey(id, "crc");
+    const ImgErr e = st.start(o["name"].as<const char*>(), size, (uint32_t)v, now);
+    if (e != ImgErr::Ok) return failImg(id, e);
+  } else if (cmd == "img_chunk") {
+    if (!getRange(o, "off", 0, 0x7FFFFFFF, v)) return failKey(id, "off");
+    const uint32_t off = (uint32_t)v;
+    if (!o["data"].is<const char*>()) return failKey(id, "data");
+    std::string bin;
+    bool tooBig;
+    if (!b64decode(o["data"].as<const char*>(), bin, tooBig)) return tooBig ? failImg(id, ImgErr::TooBig) : failKey(id, "data");
+    uint32_t have = 0;
+    const ImgErr e = st.chunk(off, (const uint8_t*)bin.data(), bin.size(), now, have);
+    if (e == ImgErr::Offset) return failImg(id, e, true, have);
+    if (e != ImgErr::Ok) return failImg(id, e);
+    r["have"] = have;
+  } else if (cmd == "img_end") {
+    int file = 0;
+    const ImgErr e = st.finish(file);
+    if (e != ImgErr::Ok) return failImg(id, e);
+    r["file"] = file;
+  } else if (cmd == "img_abort") {
+    st.abort();
+  } else if (cmd == "img_list") {
+    JsonArray a = r["items"].to<JsonArray>();
+    for (const ImgItem& it : st.items()) {
+      JsonObject io = a.add<JsonObject>();
+      io["file"] = it.file;
+      io["name"] = it.name;
+      io["size"] = it.size;
+      io["frames"] = it.frames;
+    }
+    r["total"] = (uint32_t)st.total();
+    r["used"] = (uint32_t)st.used();
+  } else if (cmd == "img_del") {
+    if (!getRange(o, "file", 0, 0x7FFFFFFF, v)) return failKey(id, "file");
+    const ImgErr e = st.del((int)v);
+    if (e != ImgErr::Ok) return failImg(id, e);
+  } else {  // img_order
+    if (!o["files"].is<JsonArrayConst>()) return failKey(id, "files");
+    std::vector<int> files;
+    for (JsonVariantConst x : o["files"].as<JsonArrayConst>()) {
+      if (!x.is<int>()) return failKey(id, "files");
+      files.push_back(x.as<int>());
+    }
+    const ImgErr e = st.order(files);
+    if (e != ImgErr::Ok) return failImg(id, e);
+  }
+  return dump(r);
+}
+
 }  // namespace
 
 std::string handleLine(const std::string& line, Model& m, ProtoHost& host, uint32_t now) {
@@ -229,6 +346,10 @@ std::string handleLine(const std::string& line, Model& m, ProtoHost& host, uint3
 
   if (cmd == "set") return cmdSet(o, id, m, host, now);
   if (cmd == "notify") return cmdNotify(o, id, m, host, now);
+
+  if (cmd.compare(0, 4, "img_") == 0 && (cmd == "img_begin" || cmd == "img_chunk" || cmd == "img_end" || cmd == "img_abort" ||
+                                           cmd == "img_list" || cmd == "img_del" || cmd == "img_order"))
+    return cmdImg(cmd, o, id, host, now);
 
   if (cmd == "wifi_add" || cmd == "wifi_forget" || cmd == "wifi_list" || cmd == "wifi_scan") return cmdWifi(cmd, o, id, host);
 

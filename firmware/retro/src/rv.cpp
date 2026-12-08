@@ -38,6 +38,7 @@ bool RvReader::open(RvSrc& src) {
   src_ = &src;
   idx_ = 0;
   nFrames_ = 0;
+  err_ = false;
   return readHeader();
 }
 
@@ -51,7 +52,7 @@ bool rvDecodeFrame(RvReader& r, uint16_t* px, uint16_t& delayMs) {
   if (!r.getU16(delay) || !r.getU16(lo) || !r.getU16(hi)) return false;
   uint32_t len = (uint32_t)lo | ((uint32_t)hi << 16);
   if (r.nFrames_ == 1 ? (delay != 0 && (delay < 20 || delay > 10000)) : (delay < 20 || delay > 10000)) return false;
-  if (len > r.total_ - r.pos_) return false;  // pos_ <= total_ vi moi getByte doc that
+  if (r.pos_ > r.total_ || len > r.total_ - r.pos_) return false;  // nguon co the tra nhieu hon size(): khong de tru tran so
   const uint32_t end = r.pos_ + len;
   if (px && r.idx_ == 0)
     for (uint32_t i = 0; i < kRvPixels; ++i) px[i] = 0;
@@ -87,8 +88,9 @@ bool rvDecodeFrame(RvReader& r, uint16_t* px, uint16_t& delayMs) {
 }
 
 bool RvReader::next(uint16_t* px, uint16_t& delayMs) {
-  if (!src_ || !px) return false;
-  return rvDecodeFrame(*this, px, delayMs);
+  if (!src_ || !px || err_) return false;
+  if (!rvDecodeFrame(*this, px, delayMs)) { err_ = true; return false; }
+  return true;
 }
 
 bool rvValidate(RvSrc& src, uint16_t& frames) {
