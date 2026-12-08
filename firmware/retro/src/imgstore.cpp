@@ -134,6 +134,7 @@ bool ImgStore::begin(ImgFs& fs) {
   active_ = false;
   w_.reset();
   reader_.reset();
+  readerFile_ = 0;
   items_.clear();
   fs_->remove(kTmp);
   bool dirty = false;

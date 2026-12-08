@@ -13,6 +13,7 @@ struct MemFs : ImgFs {
   uint64_t cap = 8u << 20;
   long failWriteAfter = -1;  // >= 0: so byte ghi duoc truoc khi write bat dau tra false
   long written = 0;
+  int opens = 0;  // so lan open() (do cong viec moi tick cua man cho)
   bool failRename = false;
   bool failClose = false;  // ImgWriter::close() that bai (loi flush cuoi)
 
@@ -48,6 +49,7 @@ struct MemFs : ImgFs {
     return std::unique_ptr<ImgWriter>(new W(*this, n));
   }
   std::unique_ptr<RvSrc> open(const std::string& n) override {
+    ++opens;
     auto it = files.find(n);
     if (it == files.end()) return nullptr;
     return std::unique_ptr<RvSrc>(new R(it->second));

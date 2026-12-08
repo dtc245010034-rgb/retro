@@ -519,7 +519,7 @@ void pageIdleImage(lv_obj_t* p, const Theme& t, const Model& m) {
     lv_obj_t* bg = rect(p, x0 - 6, 44, cw + sw + 12, lineHeight(Fnt::S28) + 4, lv_color_black(), 5);
     lv_obj_set_style_bg_opa(bg, LV_OPA_60, 0);
     lab(p, x0, 46, cw + 2, Fnt::S28, t.cream, clk, Mode::Clip);
-    if (sw) lab(p, x0 + cw + 4, 55, sw + 2, Fnt::S14, t.moss, suffix, Mode::Clip);
+    if (sw) lab(p, x0 + cw + 4, 55, sw + 2, Fnt::S14, t.cream, suffix, Mode::Clip);
     return;
   }
   // goc duoi phai, 14 px

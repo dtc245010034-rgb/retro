@@ -30,7 +30,11 @@ static constexpr size_t kRxPerLoop = 4096;       // byte doc toi da moi vong, de
 static Model g_m;
 static WifiMgr g_wifi;
 static LineReader g_rx;
-static IdlePlayer g_play;  // phat anh o man cho; chi giu bo dem + file mo khi dang o man cho
+static void heapQuery(uint32_t& f, uint32_t& mb) {
+  f = esp_get_free_heap_size();
+  mb = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
+}
+static IdlePlayer g_play(nullptr, nullptr, heapQuery);  // phat anh o man cho; chi giu bo dem + file mo khi dang o man cho
 static ImgStore g_img;  // kho anh LittleFS; chua gan duoc thi cac lenh img_* tra "no fs"
 // Thoi tiet: dieu phoi (WxFlow: lich, khu vuc, ma yeu cau, han chot 60 s). g_fetchOk = false khi task HTTPS khong tao duoc.
 static WxFlow g_wx;
