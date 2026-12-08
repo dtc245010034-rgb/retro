@@ -194,3 +194,11 @@ def test_dbus_real(tmp_path):
     assert files == ["config.json"]
     assert "Nội dung" not in (home / ".config" / "retro" / "config.json").read_text(encoding="utf-8")
     assert "Nội dung" not in r.stderr
+
+
+def test_strip_unclosed_quote_is_linear():
+    import time
+    from retro.notif import clean_body
+    t = time.perf_counter()
+    clean_body('<a""' * 2047 + '"')
+    assert time.perf_counter() - t < 0.05

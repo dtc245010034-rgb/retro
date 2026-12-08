@@ -72,8 +72,9 @@ def strip_tags(s: str) -> str:
                 q = c
             k = m.end()
         if k < 0:
-            if q is None:
-                no_close = True  # khong con '>' nao nua: phan con lai la chu
+            # Quet toi cuoi khong gap '>' (ke ca khi con ngoac kep mo): phan con lai coi la chu,
+            # khong quet lai tu moi '<' sau (tranh O(n^2)).
+            no_close = True
             out.append("<")
             i = j + 1
             continue
