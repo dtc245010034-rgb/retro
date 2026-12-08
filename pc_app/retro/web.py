@@ -289,7 +289,7 @@ def make_app(link: Link, cfg, token: str, filt=None, sender=None) -> web.Applica
     async def notify_test(req):
         if sender is None:
             raise _bad("nosender")
-        sender.submit(Note("Retro", "Thu thong bao", "Neu thay dong nay la dock da nhan duoc.", True, force=True))
+        sender.submit(Note("Retro", "Thử thông báo", "Nếu thấy dòng này là dock đã nhận được.", True, force=True))
         return web.json_response({"ok": True})
 
     def bg_json():
