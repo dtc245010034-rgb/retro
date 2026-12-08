@@ -382,13 +382,14 @@ void pageWifi(lv_obj_t* p, const Theme& t, const Model& m) {
     case WifiState::NoSaved: st = "Chưa có mạng"; break;
     default:
       sc = t.warn;
-      st = e.werr == WifiErr::BadPass ? "Sai mật khẩu" : e.werr == WifiErr::NoAp ? "Không thấy mạng" : fmt("Không nối được (mã %d)", e.wreason);
+      st = e.werr == WifiErr::BadPass ? "Sai mật khẩu" : e.werr == WifiErr::NoAp ? "Không thấy mạng" : "Không nối được";
   }
   const bool up = on && e.wst == WifiState::Connected;
   rect(p, 12, 21, 144, 34, t.panel, 6);
   lab(p, 17, 23, up ? 100 : 134, Fnt::S11B, sc, st, Mode::Dots);
   if (up) signalBars(p, 136, 24, e.bars, e.bars >= 2 ? t.moss : t.warn, t.off);
-  lab(p, 17, 38, 134, Fnt::S11, t.sand, up ? e.ip : std::string(), Mode::Dots);
+  const bool other = on && e.wst == WifiState::Failed && e.werr == WifiErr::Other;
+  lab(p, 17, 38, 134, Fnt::S11, t.sand, up ? e.ip : other ? fmt("Mã lỗi %d", e.wreason) : std::string(), Mode::Dots);
 
   const int n = (int)e.nets.size(), total = 1 + n, rows = 3, y0 = 58, rh = 16;
   const int sel = m.sel;

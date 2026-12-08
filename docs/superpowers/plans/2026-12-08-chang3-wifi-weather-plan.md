@@ -23,7 +23,7 @@
 
 ## Review Focus
 1. **Router tắt 10 phút rồi bật lại:** dock tự nối lại không cần thao tác, trang Thời tiết giữ số cũ kèm "Cập nhật 09:30" trong lúc mất mạng (Task 7, 9, 11).
-2. **Sai mật khẩu và mạng không trả lời là hai lỗi khác nhau:** sai mật khẩu báo "Sai mật khẩu" (mã 15/202/204), không thấy mạng báo "Không thấy mạng" (201), còn lại "Không nối được (mã N)". Không kết luận sai mật khẩu từ mã 0/36 (đã gặp ở chặng 0) (Task 7).
+2. **Sai mật khẩu và mạng không trả lời là hai lỗi khác nhau:** sai mật khẩu báo "Sai mật khẩu" (mã 15/202/204), không thấy mạng báo "Không thấy mạng" (201), còn lại "Không nối được" + dòng "Mã lỗi N". Không kết luận sai mật khẩu từ mã 0/36 (đã gặp ở chặng 0) (Task 7).
 3. **Open-Meteo trả lỗi, HTTP 429, JSON thiếu trường hoặc bị cắt:** giữ số cũ, không hiện số 0 giả, không treo (Task 9).
 4. **Chưa có NTP nhưng PC đã gửi giờ, hoặc ngược lại; qua nửa đêm:** giờ và thứ/ngày đúng (Task 8).
 5. **SSID có dấu, emoji hoặc đủ 32 byte; mạng mở không mật khẩu:** lưu, hiện và nối được, không tràn khung trên dock (Task 7, 10).
