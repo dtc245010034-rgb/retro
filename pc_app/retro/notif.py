@@ -11,7 +11,7 @@ from typing import Awaitable, Callable
 from .link import Link
 
 log = logging.getLogger("retro.notif")
-UNKNOWN = "Khong ro"
+UNKNOWN = "Không rõ"
 
 
 @dataclass
