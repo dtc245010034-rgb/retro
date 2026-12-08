@@ -13,6 +13,7 @@
 #include "settings.h"
 #include "text.h"
 #include "ui.h"
+#include "uiact.h"
 #include "weather.h"
 
 // UART0 qua chip CH343 (cong USB co chip, khong phai cong USB native). Toc do theo spec muc 5.
@@ -151,29 +152,6 @@ static void pollWeather(uint32_t now) {
   }
 }
 
-// Viec cua trang Cai dat > Wi-Fi (Model chi ghi UiAct): bat/tat, noi ngay mang da chon, quen mang. Roi nap lai danh sach SSID.
-static void handleUiAct(uint32_t now) {
-  UiAct a = g_m.act;
-  g_m.act = UiAct();
-  const std::vector<WifiNet>& nets = g_wifi.nets();
-  if (a.kind == UiAct::SetWifi) {
-    g_wifi.setEnabled(g_m.cfg.wifi, now);
-    g_host.settingsChanged();  // luu cai dat (cfg.wifi da doi trong Model)
-  } else if (a.kind == UiAct::Connect && a.idx >= 0 && a.idx < (int)nets.size()) {
-    const std::string ssid = nets[a.idx].ssid;
-    g_wifi.connectTo(ssid, now);
-  } else if (a.kind == UiAct::Forget && a.idx >= 0 && a.idx < (int)nets.size()) {
-    const std::string ssid = nets[a.idx].ssid;
-    g_wifi.forget(ssid);
-  }
-  static uint32_t rev = 0xFFFFFFFFu;
-  if (g_wifi.rev() != rev || g_m.env.nets.size() != nets.size()) {
-    rev = g_wifi.rev();
-    g_m.env.nets.clear();
-    for (const WifiNet& n : nets) g_m.env.nets.push_back(cleanText(n.ssid, 32));
-  }
-}
-
 void appSetup() {
   Serial.setRxBufferSize(8192);  // du cho mot loat lenh trong luc dang ve man
   Serial.begin(kBaud);
@@ -206,8 +184,9 @@ void appLoop() {
   while (boardKey(k, now)) {
     if (g_m.cfg.sound && !g_m.idle) boardBeep(12);
     g_m.press(k, now);
+    if (applyUiAct(g_m, g_wifi, now)) g_host.settingsChanged();  // moi phim mot lan: khong mat viec
   }
-  handleUiAct(now);  // ke ca khi USB them/quen mang: nap lai env.nets
+  syncNets(g_m, g_wifi);  // ke ca khi USB them/quen mang
   pollSense(now);
   netLoop(g_wifi, g_m.env, g_m.timeSrc, now, sendLine);
   pollWeather(now);

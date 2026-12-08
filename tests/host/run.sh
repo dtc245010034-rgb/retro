@@ -19,7 +19,7 @@ mkdir -p "$OUT"
 sources_for() {
   case "$1" in
     test_text)  echo "text.cpp" ;;
-    test_model) echo "model.cpp text.cpp clock.cpp" ;;
+    test_model) echo "model.cpp text.cpp clock.cpp uiact.cpp wifimgr.cpp" ;;
     test_settings) echo "settings.cpp text.cpp" ;;
     test_weather) echo "weather.cpp" ;;
     test_keys) echo "keys.cpp" ;;

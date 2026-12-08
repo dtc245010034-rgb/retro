@@ -382,7 +382,7 @@ void pageWifi(lv_obj_t* p, const Theme& t, const Model& m) {
     case WifiState::NoSaved: st = "Chưa có mạng"; break;
     default:
       sc = t.warn;
-      st = e.werr == WifiErr::BadPass ? "Sai mật khẩu" : e.werr == WifiErr::NoAp ? "Không thấy mạng" : "Không nối được";
+      st = e.werr == WifiErr::BadPass ? "Sai mật khẩu" : e.werr == WifiErr::NoAp ? "Không thấy mạng" : fmt("Không nối được (mã %d)", e.wreason);
   }
   const bool up = on && e.wst == WifiState::Connected;
   rect(p, 12, 21, 144, 34, t.panel, 6);
@@ -425,7 +425,7 @@ void pageWifi(lv_obj_t* p, const Theme& t, const Model& m) {
     }
     if (total > rows) scrollbar(p, t, y0, rows * rh - 1, total, rows, start);
   }
-  lab(p, 12, 108, 144, Fnt::S11, t.sand, "Thêm mạng: dùng app máy tính", Mode::Marquee);   // dai hon 144 px: chay vong
+  lab(p, 12, 108, 144, Fnt::S11, t.sand, "Thêm mạng bằng app PC", Mode::Clip, Al::Center);
 }
 
 void pageSettings(lv_obj_t* p, const Theme& t, const Model& m) {
@@ -531,7 +531,7 @@ uint32_t signature(const Model& m) {
   h.u(wxStale(e));
   if (m.page == Page::Settings && m.inside && m.sub == 1) {  // trang con Wi-Fi: moi thu no hien
     h.u(m.cfg.wifi); h.u(m.confirm); h.u(m.confirmSel); h.u((int)e.wst); h.u((int)e.werr);
-    h.s(e.ssid); h.s(e.ip); h.u((int)e.nets.size());
+    h.s(e.ssid); h.s(e.ip); h.u(e.wreason); h.u((int)e.nets.size());
     for (const std::string& n : e.nets) h.s(n);
   }
   h.u(m.sub); h.u(m.confirm);

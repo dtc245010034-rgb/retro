@@ -38,7 +38,7 @@ void Model::press(Key k, uint32_t now) {
       if (!inside) {
         inside = true;
       } else if (page == Page::Settings && confirm) {
-        if (confirmSel == 0) { act.kind = UiAct::Forget; act.idx = sel - 1; }
+        if (confirmSel == 0 && sel >= 1 && sel - 1 < static_cast<int>(env.nets.size())) { act.kind = UiAct::Forget; act.ssid = env.nets[sel - 1]; }
         confirm = false;
       } else if (page == Page::Settings && sub == 0) {
         if (sel == 1) { sub = 1; sel = 0; }
@@ -48,7 +48,7 @@ void Model::press(Key k, uint32_t now) {
           act.kind = UiAct::SetWifi;
         } else if (sel - 1 < static_cast<int>(env.nets.size())) {
           act.kind = UiAct::Connect;
-          act.idx = sel - 1;
+          act.ssid = env.nets[sel - 1];
         }
       } else if (page == Page::Notify && !detail && sel >= 0 && sel < static_cast<int>(notes.size())) {
         detail = true;

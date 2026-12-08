@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <string>
 #include "model.h"
+#include "uiact.h"
 
 static int g_checks = 0;
 #define CHECK(cond)                                                    \
@@ -284,7 +285,7 @@ int main() {
     m.press(Key::Up, 20);
     CHECK(m.sel == 1);
     m.press(Key::Ok, 21);                      // chon mang 0: noi ngay
-    CHECK(m.act.kind == UiAct::Connect && m.act.idx == 0);
+    CHECK(m.act.kind == UiAct::Connect && m.act.ssid == "Dog");
     m.act = UiAct();
     // giu OK tren mang: hoi quen, mac dinh Khong
     m.press(Key::Back, 30);
@@ -297,7 +298,7 @@ int main() {
     m.press(Key::Up, 34);                      // doi sang Co
     CHECK(m.confirmSel == 0 && m.sel == 2);
     m.press(Key::Ok, 35);
-    CHECK(!m.confirm && m.act.kind == UiAct::Forget && m.act.idx == 1);
+    CHECK(!m.confirm && m.act.kind == UiAct::Forget && m.act.ssid == "402");
     m.act = UiAct();
     // Back khi dang hoi = huy
     m.press(Key::Back, 36); CHECK(m.confirm);
@@ -318,6 +319,40 @@ int main() {
     m.press(Key::Down, 3); m.press(Key::Ok, 4); m.itemCount = 1;
     m.press(Key::Back, 5);
     CHECK(m.sub == 0 && m.inside);
+  }
+  {  // UiAct mang SSID: forget SSID da bi go giua chung thi khong lam gi; hai phim cung vong deu co hieu luc
+    Model m; WifiMgr w;
+    w.add("Dog", ""); w.add("402", ""); w.add("Lab", "");
+    syncNets(m, w);
+    CHECK(m.env.nets.size() == 3 && m.env.nets[1] == "402");
+    m.page = Page::Settings; m.inside = true; m.sub = 1; m.sel = 2;   // "402"
+    m.press(Key::Back, 1); m.press(Key::Up, 2);                         // hoi quen "402", chon Co
+    CHECK(m.confirm && m.confirmSel == 0);
+    w.forget("402");                                                    // PC go truoc khi bam Co
+    m.press(Key::Ok, 3);
+    CHECK(m.act.kind == UiAct::Forget && m.act.ssid == "402");
+    CHECK(!applyUiAct(m, w, 4) && m.act.kind == UiAct::None);
+    CHECK(w.nets().size() == 2 && w.nets()[0].ssid == "Dog" && w.nets()[1].ssid == "Lab");   // khong xoa nham mang khac
+    // chi so doi (them 6 mang, mang cu bi day ra) van nham dung ten
+    syncNets(m, w);
+    CHECK(m.env.nets.size() == 2);
+    // hai phim trong mot vong: moi phim goi applyUiAct ngay sau press
+    Model k; WifiMgr w2;
+    w2.add("A", ""); w2.add("B", ""); w2.add("C", "");
+    syncNets(k, w2);
+    k.page = Page::Settings; k.inside = true; k.sub = 1; k.sel = 1; k.itemCount = 4;
+    k.press(Key::Back, 10); k.press(Key::Up, 11);        // quen "A": chon Co
+    k.press(Key::Ok, 12);
+    CHECK(!applyUiAct(k, w2, 12));
+    CHECK(w2.nets().size() == 2 && w2.nets()[0].ssid == "B");
+    syncNets(k, w2);
+    k.sel = 0;
+    k.press(Key::Ok, 13);                                // tat Wi-Fi
+    CHECK(applyUiAct(k, w2, 13) && !w2.enabled() && !k.cfg.wifi);
+    k.press(Key::Down, 14); k.press(Key::Ok, 15);        // roi chon mang "B" (Wi-Fi dang tat: khong dap)
+    CHECK(!applyUiAct(k, w2, 15) && k.act.kind == UiAct::None);
+    k.sel = 0; k.press(Key::Ok, 16);
+    CHECK(applyUiAct(k, w2, 16) && w2.enabled() && k.cfg.wifi);
   }
   {  // du lieu thoi tiet cu: > 30 phut (can ca gio hien tai lan gio luc lay)
     Env e;

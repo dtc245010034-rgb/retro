@@ -600,13 +600,14 @@ static void extraShots() {
   {  // Cai dat > Wi-Fi
     auto wifi = [](int theme) { Model m = makeModel(false, theme); m.page = Page::Settings; m.inside = true; m.sub = 1; return m; };
     Model a = wifi(0);
-    shot("6-wifi-danoi", a); expect({"Wi-Fi", "Đã nối Dog", "192.168.1.23", "Bật/tắt Wi-Fi", "402", "Thêm mạng: dùng app máy tính"});
+    shot("6-wifi-danoi", a); expect({"Wi-Fi", "Đã nối Dog", "192.168.1.23", "Bật/tắt Wi-Fi", "402", "Thêm mạng bằng app PC"});
     Model b = wifi(1); b.env.wst = WifiState::Connecting; b.env.wifi = false; b.env.ssid.clear(); b.env.ip.clear();
     shot("6-wifi-dangnoi", b); expect({"Đang nối…"});
     Model c = wifi(2); c.env.wst = WifiState::Failed; c.env.werr = WifiErr::BadPass; c.env.wifi = false; c.env.ssid.clear(); c.env.ip.clear(); c.sel = 2;
     shot("6-wifi-saimk", c); expect({"Sai mật khẩu"});
     c.env.werr = WifiErr::NoAp; shot("6-wifi-khongthay", c); expect({"Không thấy mạng"});
-    c.env.werr = WifiErr::Other; shot("6-wifi-loikhac", c); expect({"Không nối được"});
+    c.env.werr = WifiErr::Other; c.env.wreason = 205; shot("6-wifi-loikhac", c); expect({"Không nối được (mã 205)"});
+    c.env.wreason = 36; c.cfg.theme = 1; shot("6-wifi-loikhac-36", c); expect({"Không nối được (mã 36)"});
     Model d = wifi(0); d.cfg.wifi = false; d.env.wst = WifiState::Off; d.env.wifi = false; d.env.ssid.clear(); d.env.ip.clear();
     shot("6-wifi-tat", d); expect({"Wi-Fi tắt"});
     Model n = wifi(0); n.env.wst = WifiState::NoSaved; n.env.nets.clear(); n.env.wifi = false; n.env.ssid.clear(); n.env.ip.clear();

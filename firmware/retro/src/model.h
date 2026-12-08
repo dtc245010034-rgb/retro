@@ -45,6 +45,7 @@ struct Env {
   int rssi = 0;          // dBm, 0 = chua co
   WifiState wst = WifiState::NoSaved;
   WifiErr werr = WifiErr::None;
+  int wreason = 0;                // ma ly do ngat gan nhat (WifiMgr::lastReason)
   std::vector<std::string> nets;  // SSID cac mang da luu, dung thu tu WifiMgr::nets() (app.cpp nap); khong co mat khau
   Weather wx;
   std::vector<Device> devs;
@@ -60,7 +61,7 @@ inline bool wxStale(const Env& e) {
 // Viec UI nho app.cpp lam (Model khong cham radio/NVS): app doc act sau moi lan bam phim roi dat ve None.
 struct UiAct {
   enum Kind : uint8_t { None, SetWifi, Connect, Forget } kind = None;
-  int idx = -1;  // Connect/Forget: chi so trong Env::nets
+  std::string ssid;  // Connect/Forget: SSID (nhu trong Env::nets); app tim lai trong danh sach hien tai, khong con thi bo qua
 };
 
 struct Model {

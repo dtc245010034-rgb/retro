@@ -143,6 +143,7 @@ void netLoop(WifiMgr& w, Env& env, TimeSource& ts, uint32_t now, void (*emit)(co
   const WifiState st = w.state();
   env.wst = st;
   env.werr = w.lastErr();
+  env.wreason = w.lastReason();
   env.wifi = st == WifiState::Connected;
   if (env.wifi) {
     if (g_rssiNow || (int32_t)(now - g_rssiAt) >= 0) { env.rssi = WiFi.RSSI(); g_rssiAt = now + 5000; g_rssiNow = false; }
