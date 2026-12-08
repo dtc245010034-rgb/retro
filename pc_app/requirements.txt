@@ -1,0 +1,6 @@
+aiohttp
+pyserial
+pyserial-asyncio
+pytest
+pytest-asyncio
+pytest-aiohttp

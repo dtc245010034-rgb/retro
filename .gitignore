@@ -5,3 +5,5 @@ build/
 tests/host/out/
 __pycache__/
 .pytest_cache/
+.venv/
+pc_app/.venv/

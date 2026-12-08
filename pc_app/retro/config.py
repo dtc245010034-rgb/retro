@@ -1,0 +1,90 @@
+"""Cau hinh ~/.config/retro/config.json. Chi luu ten app, bat/tat, keu/im, nen, cong; khong luu noi dung thong bao."""
+import json
+import logging
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+log = logging.getLogger("retro.config")
+
+
+@dataclass
+class AppRule:
+    enabled: bool = False
+    sound: bool = True
+    added_by_user: bool = False
+
+
+@dataclass
+class BgSetting:
+    mode: str = "theme"  # theme | image
+    path: str = ""
+
+
+@dataclass
+class Config:
+    path: Path | None = None
+    apps: dict[str, AppRule] = field(default_factory=dict)
+    bg: BgSetting = field(default_factory=BgSetting)
+    port_override: str | None = None
+
+    @staticmethod
+    def load(path: Path) -> "Config":
+        cfg = Config(path=Path(path))
+        try:
+            raw = cfg.path.read_bytes()
+        except FileNotFoundError:
+            return cfg
+        except OSError as e:
+            log.warning("khong doc duoc cau hinh (%s): dung mac dinh", e)
+            return cfg
+        try:
+            d = json.loads(raw)
+            if not isinstance(d, dict):
+                raise ValueError("goc khong phai object")
+        except ValueError as e:
+            log.warning("cau hinh hong (%s): dung mac dinh, giu nguyen file toi khi luu", e)
+            return cfg
+        apps = d.get("apps")
+        if isinstance(apps, dict):
+            for name, r in apps.items():
+                if (isinstance(r, dict) and isinstance(r.get("enabled"), bool) and isinstance(r.get("sound"), bool)
+                        and isinstance(r.get("added_by_user", False), bool)):
+                    cfg.apps[name] = AppRule(r["enabled"], r["sound"], r.get("added_by_user", False))
+                else:
+                    log.warning("bo muc app sai kieu: %r", name)
+        elif apps is not None:
+            log.warning("'apps' sai kieu: bo qua")
+        bg = d.get("bg")
+        if isinstance(bg, dict) and isinstance(bg.get("mode"), str) and isinstance(bg.get("path", ""), str):
+            cfg.bg = BgSetting(bg["mode"], bg.get("path", ""))
+        elif bg is not None:
+            log.warning("'bg' sai kieu: bo qua")
+        po = d.get("port_override")
+        if isinstance(po, str) and po:
+            cfg.port_override = po
+        elif po is not None:
+            log.warning("'port_override' sai kieu: bo qua")
+        return cfg
+
+    def save(self) -> None:
+        data = {
+            "apps": {k: {"enabled": v.enabled, "sound": v.sound, "added_by_user": v.added_by_user}
+                     for k, v in self.apps.items()},
+            "bg": {"mode": self.bg.mode, "path": self.bg.path},
+            "port_override": self.port_override,
+        }
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_name(self.path.name + ".tmp")
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=1)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, self.path)
+        except BaseException:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
