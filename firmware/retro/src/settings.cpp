@@ -1,5 +1,6 @@
 #include "settings.h"
 #include <cmath>
+#include "text.h"
 
 static float round01(float v) { return std::round(v * 10.0f) / 10.0f; }
 
@@ -12,12 +13,22 @@ Settings sanitize(Settings s) {
   if (!std::isfinite(s.tempOffset) || s.tempOffset < -10.0f || s.tempOffset > 10.0f) s.tempOffset = def.tempOffset;
   s.tempOffset = round01(s.tempOffset);
   if (s.tempOffset == 0.0f) s.tempOffset = 0.0f;  // bo -0
+  // khu vuc: toa do sai ve mac dinh, lam tron 4 chu so (so sanh va luu on dinh); ten qua cleanText, rong thi ve mac dinh
+  if (!std::isfinite(s.lat) || s.lat < -90.0f || s.lat > 90.0f) s.lat = def.lat;
+  if (!std::isfinite(s.lon) || s.lon < -180.0f || s.lon > 180.0f) s.lon = def.lon;
+  s.lat = std::round(s.lat * 10000.0f) / 10000.0f;
+  s.lon = std::round(s.lon * 10000.0f) / 10000.0f;
+  if (s.lat == 0.0f) s.lat = 0.0f;
+  if (s.lon == 0.0f) s.lon = 0.0f;
+  s.city = cleanText(s.city, 24);
+  if (s.city.empty()) s.city = def.city;
   return s;
 }
 
 bool sameSettings(const Settings& a, const Settings& b) {
   return a.brightness == b.brightness && a.theme == b.theme && a.clock == b.clock && a.idleSec == b.idleSec &&
-         a.sound == b.sound && a.wifi == b.wifi && std::lround(a.tempOffset * 10.0f) == std::lround(b.tempOffset * 10.0f);
+         a.sound == b.sound && a.wifi == b.wifi && std::lround(a.tempOffset * 10.0f) == std::lround(b.tempOffset * 10.0f) &&
+         a.lat == b.lat && a.lon == b.lon && a.city == b.city;
 }
 
 #ifdef ARDUINO
@@ -38,6 +49,9 @@ Settings loadSettings() {
     s.sound = p.getUChar("sound", s.sound ? 1 : 0) != 0;
     s.tempOffset = p.getFloat("toff", s.tempOffset);
     s.wifi = p.getUChar("wifi", s.wifi ? 1 : 0) != 0;
+    s.lat = p.getFloat("lat", s.lat);
+    s.lon = p.getFloat("lon", s.lon);
+    if (p.isKey("city")) { const String c = p.getString("city", ""); s.city = std::string(c.c_str(), c.length()); }
     p.end();
   }
   s = sanitize(s);
@@ -59,6 +73,9 @@ bool saveSettings(const Settings& in) {
   if (all || s.idleSec != g_saved.idleSec) ok &= p.putUShort("idle", s.idleSec) > 0;
   if (all || s.sound != g_saved.sound) ok &= p.putUChar("sound", s.sound ? 1 : 0) > 0;
   if (all || s.wifi != g_saved.wifi) ok &= p.putUChar("wifi", s.wifi ? 1 : 0) > 0;
+  if (all || s.lat != g_saved.lat) ok &= p.putFloat("lat", s.lat) > 0;
+  if (all || s.lon != g_saved.lon) ok &= p.putFloat("lon", s.lon) > 0;
+  if (all || s.city != g_saved.city) ok &= p.putString("city", s.city.c_str()) > 0;
   if (all || std::lround(s.tempOffset * 10.0f) != std::lround(g_saved.tempOffset * 10.0f)) ok &= p.putFloat("toff", s.tempOffset) > 0;
   p.end();
   if (!ok) return false;  // g_saved giu nguyen: lan sau van thay khac biet va ghi lai

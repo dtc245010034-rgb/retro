@@ -58,6 +58,23 @@ int main() {
     b = a; b.tempOffset = 0.04f; CHECK(sameSettings(a, b));  // cung 0,0 sau lam tron
     b.tempOffset = 0.1f; CHECK(!sameSettings(a, b));
   }
+  // khu vuc thoi tiet
+  {
+    CHECK(def.lat == 21.03f && def.lon == 105.85f && def.city == "Hà Nội");
+    CHECK(with([](Settings& s) { s.lat = 91; }).lat == def.lat);
+    CHECK(with([](Settings& s) { s.lat = NAN; }).lat == def.lat);
+    CHECK(with([](Settings& s) { s.lon = -181; }).lon == def.lon);
+    CHECK(with([](Settings& s) { s.lon = INFINITY; }).lon == def.lon);
+    CHECK(with([](Settings& s) { s.lat = -90; }).lat == -90.0f && with([](Settings& s) { s.lon = 180; }).lon == 180.0f);
+    CHECK(with([](Settings& s) { s.city = ""; }).city == "Hà Nội");
+    CHECK(with([](Settings& s) { s.city = "\xf0\x9f\x98\x80"; }).city == "Hà Nội");  // emoji bi bo -> rong -> mac dinh
+    CHECK(with([](Settings& s) { s.city = std::string(40, 'a'); }).city.size() == 24);
+    CHECK(with([](Settings& s) { s.city = "  Đà   Nẵng "; }).city == "Đà Nẵng");
+    CHECK(with([](Settings& s) { s.lat = 10.123456f; }).lat == 10.1235f);
+    Settings a, b; b.lat = 10; CHECK(!sameSettings(a, b));
+    b = a; b.lon = 100; CHECK(!sameSettings(a, b));
+    b = a; b.city = "Huế"; CHECK(!sameSettings(a, b));
+  }
   if (g_fail) { std::printf("test_settings: %d / %d THAT BAI\n", g_fail, g_checks); return 1; }
   std::printf("test_settings: %d kiem tra DAT\n", g_checks);
   return 0;

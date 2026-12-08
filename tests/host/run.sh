@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Chay test host cho firmware/retro.
 #   bash tests/host/run.sh          chay het (nhanh roi render)
-#   bash tests/host/run.sh fast     chi test nhanh (test_*.cpp: model, text, settings, keys, proto, clock), khong can LVGL
+#   bash tests/host/run.sh fast     chi test nhanh (test_*.cpp: model, text, settings, keys, proto, clock, weather), khong can LVGL
 # Can: LVGL 9.6.0 o $LVGL_DIR va ArduinoJson 7 o $ARDUINOJSON_DIR (mac dinh ~/Arduino/libraries/...).
 #   bash tests/host/run.sh render   chi test dung anh LVGL (render.cpp), xuat PNG ra tests/host/out/
 # Moi test co danh sach nguon rieng (ham sources_for): file chi chay tren board (Arduino) khong bao gio vao build host.
@@ -20,7 +20,8 @@ sources_for() {
   case "$1" in
     test_text)  echo "text.cpp" ;;
     test_model) echo "model.cpp text.cpp clock.cpp" ;;
-    test_settings) echo "settings.cpp" ;;
+    test_settings) echo "settings.cpp text.cpp" ;;
+    test_weather) echo "weather.cpp" ;;
     test_keys) echo "keys.cpp" ;;
     test_wifimgr) echo "wifimgr.cpp" ;;
     test_clock) echo "clock.cpp model.cpp text.cpp" ;;

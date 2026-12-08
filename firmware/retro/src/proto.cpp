@@ -62,6 +62,9 @@ void putCfg(JsonObject o, const Settings& s) {
   o["idleSec"] = s.idleSec;
   o["sound"] = s.sound;
   o["wifi"] = s.wifi;
+  o["lat"] = s.lat;
+  o["lon"] = s.lon;
+  o["city"] = s.city;
   o["tempOffset"] = std::round(s.tempOffset * 10.0f) / 10.0f;
 }
 
@@ -82,7 +85,7 @@ bool getInt(JsonObjectConst o, const char* k, bool& has, long& v) {
 }
 
 std::string cmdSet(JsonObjectConst o, JsonVariantConst id, Model& m, ProtoHost& host, uint32_t now) {
-  static const char* const kKeys[] = {"id", "cmd", "brightness", "theme", "clock", "idleSec", "sound", "tempOffset", "wifi"};
+  static const char* const kKeys[] = {"id", "cmd", "brightness", "theme", "clock", "idleSec", "sound", "tempOffset", "wifi", "lat", "lon", "city"};
   for (JsonPairConst kv : o) {
     bool known = false;
     for (const char* k : kKeys) if (kv.key() == k) { known = true; break; }
@@ -116,6 +119,26 @@ std::string cmdSet(JsonObjectConst o, JsonVariantConst id, Model& m, ProtoHost& 
     const float f = off.as<float>();
     if (!std::isfinite(f) || f < -10.0f || f > 10.0f) return failKey(id, "tempOffset");
     s.tempOffset = f;
+  }
+  JsonVariantConst la = o["lat"], lo = o["lon"];
+  if (!la.isNull()) {
+    if (!la.is<float>() && !la.is<long>()) return failKey(id, "lat");
+    const float f = la.as<float>();
+    if (!std::isfinite(f) || f < -90.0f || f > 90.0f) return failKey(id, "lat");
+    s.lat = f;
+  }
+  if (!lo.isNull()) {
+    if (!lo.is<float>() && !lo.is<long>()) return failKey(id, "lon");
+    const float f = lo.as<float>();
+    if (!std::isfinite(f) || f < -180.0f || f > 180.0f) return failKey(id, "lon");
+    s.lon = f;
+  }
+  JsonVariantConst ct = o["city"];
+  if (!ct.isNull()) {
+    if (!ct.is<const char*>()) return failKey(id, "city");
+    const std::string c = cleanText(ct.as<const char*>(), 24);
+    if (c.empty()) return failKey(id, "city");
+    s.city = c;
   }
   s = sanitize(s);
   if (s.wifi != m.cfg.wifi) host.wifi().setEnabled(s.wifi, now);

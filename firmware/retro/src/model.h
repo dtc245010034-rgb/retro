@@ -18,6 +18,8 @@ struct Settings {
   bool sound = true;
   bool wifi = true;  // bat Wi-Fi
   float tempOffset = 0;
+  float lat = 21.03f, lon = 105.85f;  // khu vuc thoi tiet (mac dinh Ha Noi)
+  std::string city = "Hà Nội";        // ten hien tren trang Thoi tiet, toi da 24 byte
 };
 
 // Du lieu do he thong khac cap (Wi-Fi, dong ho, thoi tiet, Zigbee): Model chi giu de UI ve, khong co logic.

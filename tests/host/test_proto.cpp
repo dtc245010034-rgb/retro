@@ -142,6 +142,20 @@ int main() {
     run(m, h, R"({"id":15,"cmd":"set","brightness":100,"wifiPass":"x"})"); CHECK(err("unknown key") && R["key"].isNull());
     CHECK(sameSettings(before, m.cfg) && h.changed == c);
     run(m, h, R"({"id":16,"cmd":"set"})"); CHECK(ok() && h.changed == c);
+    // khu vuc thoi tiet: lat/lon/city
+    badKey(R"({"id":17,"cmd":"set","lat":91})", "lat");
+    badKey(R"({"id":17,"cmd":"set","lat":-90.5})", "lat");
+    badKey(R"({"id":17,"cmd":"set","lon":180.5})", "lon");
+    badKey(R"({"id":17,"cmd":"set","lon":-181})", "lon");
+    badKey(R"({"id":17,"cmd":"set","lat":"21"})", "lat");
+    badKey(R"({"id":17,"cmd":"set","brightness":100,"lon":null,"city":5})", "city");
+    badKey(R"({"id":17,"cmd":"set","city":"\ud83d\ude00"})", "city");  // chi con emoji -> rong sau cleanText
+    run(m, h, R"({"id":18,"cmd":"set","lat":10.78,"lon":106.7,"city":"TP. Hồ Chí Minh dài quá hai mươi bốn byte"})");
+    CHECK(ok() && std::fabs(m.cfg.lat - 10.78f) < 1e-4f && std::fabs(m.cfg.lon - 106.7f) < 1e-4f);
+    CHECK(m.cfg.city.size() <= 24 && m.cfg.city.rfind("TP. Hồ", 0) == 0 && R["cfg"]["city"] == m.cfg.city.c_str());
+    CHECK(std::fabs(R["cfg"]["lat"].as<float>() - 10.78f) < 1e-4f);
+    run(m, h, R"({"id":19,"cmd":"set","lat":-90,"lon":180})"); CHECK(ok() && m.cfg.lat == -90.0f && m.cfg.lon == 180.0f);
+    run(m, h, R"({"id":19,"cmd":"set","lat":21,"lon":105})"); CHECK(ok() && m.cfg.lat == 21.0f);
   }
   // ---- beep
   {

@@ -4,12 +4,16 @@
 #include <esp_heap_caps.h>
 #include <lvgl.h>
 #include <cmath>
+#include <ctime>
 #include "board.h"
+#include "fetch.h"
 #include "model.h"
 #include "net.h"
 #include "proto.h"
 #include "settings.h"
+#include "text.h"
 #include "ui.h"
+#include "weather.h"
 
 // UART0 qua chip CH343 (cong USB co chip, khong phai cong USB native). Toc do theo spec muc 5.
 static constexpr uint32_t kBaud = 921600;
@@ -23,6 +27,13 @@ static constexpr size_t kRxPerLoop = 4096;       // byte doc toi da moi vong, de
 static Model g_m;
 static WifiMgr g_wifi;
 static LineReader g_rx;
+// Thoi tiet: lich lay, khu vuc dang hieu luc (doi thi lay lai ngay), yeu cau dang bay
+static WxSchedule g_wxSched;
+static bool g_wxInflight = false;
+static bool g_wxStale = false;  // doi khu vuc khi yeu cau dang bay: bo ket qua cu
+static bool g_wxRegionKnown = false;
+static float g_wxLat = 0, g_wxLon = 0;
+static std::string g_wxCity;
 static bool g_saveDue = false;
 static uint32_t g_saveErr = 0;                   // so lan luu loi lien tiep (0 = tot), bao trong "status"
 static uint32_t g_changedAt = 0;
@@ -114,6 +125,39 @@ static void pollSense(uint32_t now) {
   }
 }
 
+// Moi vong: doi khu vuc -> lay ngay; den han + co mang + co gio he thong (can cho kiem chung chi) -> gui yeu cau;
+// co ket qua -> parse; loi thi giu so cu (parseOpenMeteo khong dong vao Weather khi false).
+static void pollWeather(uint32_t now) {
+  const Settings& c = g_m.cfg;
+  if (!g_wxRegionKnown || c.lat != g_wxLat || c.lon != g_wxLon || c.city != g_wxCity) {
+    if (g_wxRegionKnown) { g_wxSched.requestNow(); if (g_wxInflight) g_wxStale = true; }  // lan dau thi lich da san sang
+    g_wxRegionKnown = true;
+    g_wxLat = c.lat;
+    g_wxLon = c.lon;
+    g_wxCity = c.city;
+  }
+  FetchResult r;
+  if (g_wxInflight && fetchPoll(r)) {
+    g_wxInflight = false;
+    if (g_wxStale) {
+      g_wxStale = false;  // ket qua cua khu vuc cu: bo, lay lai ngay
+      g_wxSched.requestNow();
+      return;
+    }
+    Weather w = g_m.env.wx;
+    bool ok = r.status == 200 && parseOpenMeteo(fetchBody(), r.len, w);
+    if (ok) {
+      w.city = cleanText(c.city, 24);
+      w.updated = g_m.timeSrc.valid() ? hhmm(toLocal(g_m.timeSrc.epochAt(now)).minutes) : std::string();
+      g_m.env.wx = w;
+    }
+    g_wxSched.onResult(ok, now);
+  }
+  if (g_wxInflight) return;
+  if (!g_wxSched.due(now) || !g_m.env.wifi || time(nullptr) < 1700000000) return;
+  if (fetchRequest(openMeteoUrl(c.lat, c.lon).c_str())) g_wxInflight = true;
+}
+
 void appSetup() {
   Serial.setRxBufferSize(8192);  // du cho mot loat lenh trong luc dang ve man
   Serial.begin(kBaud);
@@ -122,6 +166,7 @@ void appSetup() {
   g_m.cfg = loadSettings();
   boardBacklight(g_m.cfg.brightness);
   netInit(g_wifi);
+  fetchInit();
   g_wifi.setEnabled(g_m.cfg.wifi, millis());
 
   lv_init();
@@ -148,6 +193,7 @@ void appLoop() {
   }
   pollSense(now);
   netLoop(g_wifi, g_m.env, g_m.timeSrc, now, sendLine);
+  pollWeather(now);
   g_m.tick(now);
 
   if (g_saveDue && (int32_t)(now - g_changedAt) >= (int32_t)kSaveDelayMs) {
