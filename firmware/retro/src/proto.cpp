@@ -258,6 +258,15 @@ std::string handleLine(const std::string& line, Model& m, ProtoHost& host, uint3
     r["drawUs"] = st.drawUs;
     r["saveErr"] = st.saveErr;
     r["fetchStack"] = st.fetchStack;
+    if (m.timeSrc.valid()) r["epoch"] = m.timeSrc.epochAt(now); else r["epoch"] = nullptr;
+    JsonObject wx = r["wx"].to<JsonObject>();
+    wx["valid"] = m.env.wx.valid;
+    if (m.env.wx.valid) {
+      wx["temp"] = m.env.wx.temp;
+      wx["desc"] = m.env.wx.desc;
+      wx["city"] = m.env.wx.city;
+      wx["updated"] = m.env.wx.updated;
+    }
     JsonObject w = r["wifi"].to<JsonObject>();
     w["state"] = wifiStateName(m.env.wst);
     w["ssid"] = m.env.ssid;

@@ -40,10 +40,11 @@ def test_fake_network_is_not_found_and_not_badpass(dock):
     dock.cmd("wifi_add", ssid=FAKE, **{"pass": FAKE_PASS})
     # Hoi trang thai dinh ky: neu dock da luu mang khac (cung dang thu) thi co the khong co su kien moi.
     end = time.time() + 60
-    while time.time() < end and dock.cmd("status")["wifi"]["state"] != "failed":
+    while time.time() < end and dock.cmd("status")["wifi"]["state"] not in ("failed", "connected"):
         time.sleep(2)
     st = dock.cmd("status")["wifi"]
-    assert st["state"] == "failed" and st["err"] != "badpass"
+    # Da luu mang that (vd. Dog) thi dock co the noi mang do; dieu can kiem la mang gia khong bao gio bi bao sai mat khau.
+    assert st["state"] in ("failed", "connected") and st["err"] != "badpass"
     assert dock.cmd("status")["minHeap"] >= 40 * 1024
 
 
@@ -72,7 +73,16 @@ def test_real_network_connects(dock):
         st = dock.cmd("status")["wifi"]
         if st["state"] == "connected":
             assert st["ssid"] == ssid and st["ip"] and st["rssi"] < 0
-            assert dock.cmd("status")["minHeap"] >= 40 * 1024  # con du heap sau khi noi Wi-Fi
+            # Thoi tiet hop le trong 60 s, gio NTP lech may tinh khong qua 2 s, heap van du sau HTTPS
+            end2 = time.time() + 60
+            s = dock.cmd("status")
+            while time.time() < end2 and not (s["wx"]["valid"] and s["epoch"]):
+                time.sleep(3)
+                s = dock.cmd("status")
+            assert s["wx"]["valid"], s["wx"]
+            assert s["epoch"] and abs(s["epoch"] - time.time()) <= 2, (s["epoch"], time.time())
+            print("\nthoi tiet:", s["wx"], "minHeap", s["minHeap"], "fetchStack", s["fetchStack"])
+            assert s["minHeap"] >= 40 * 1024  # con du heap sau khi noi Wi-Fi va lay thoi tiet
             return
         time.sleep(2)
     pytest.fail("khong noi duoc mang %s: %r" % (ssid, dock.cmd("status")["wifi"]))
