@@ -67,6 +67,7 @@ function show() {
   $$('.page').forEach(p => p.classList.toggle('on', p.id === 'p-' + id));
   $$('#nav a').forEach(a => {if (a.dataset.p === id) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current')});
   $('#main').scrollTop = 0; document.title = TITLES[id] + ', Retro';
+  if (id === 'man-cho' && typeof loadIdle === 'function') loadIdle();
 }
 addEventListener('hashchange', show);
 
@@ -95,6 +96,7 @@ function setLink(up) {
   $$('[data-needs-link]').forEach(e => {e.disabled = !up; e.setAttribute('aria-disabled', String(!up))});
   if (!up) {S.st = null; S.scanning = false}
   renderAll();
+  if (up) loadIdle();
 }
 
 async function pollStatus() {
@@ -380,8 +382,130 @@ async function bgUpload(f) {
   loadCustom(bgApply);
 }
 
+// ---------- 4. màn chờ ----------
+const MC = {items: [], total: 0, used: 0, listErr: '', src: null, crop: {x: 0, y: 0, z: 1}, name: '', sending: false, pct: 0,
+  thumbs: {}, pend: null, prevUrl: null, seq: 0, timer: null, del: null};
+const MC_MAX = 20 * 1024 * 1024, ASPECT = 160 / 128;
+const fmtSize = n => n >= 1048576 ? dec(n / 1048576, 1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+const mcErr = r => r.d.msg || errText(r);
+function cropWH() {const s = MC.src, w0 = s.w / s.h >= ASPECT ? s.h * ASPECT : s.w; return [w0 / MC.crop.z, w0 / MC.crop.z / ASPECT]}
+function getCrop() {const [w, h] = cropWH(); return [Math.round(MC.crop.x), Math.round(MC.crop.y), Math.round(w), Math.round(h)]}
+function cropClamp() {
+  const [w, h] = cropWH(), c = MC.crop;
+  c.x = Math.max(0, Math.min(MC.src.w - w, c.x)); c.y = Math.max(0, Math.min(MC.src.h - h, c.y));
+}
+function cropLayout() {
+  if (!MC.src) return;
+  const img = $('#mc-src'), k = img.clientWidth / MC.src.w, [w, h] = cropWH(), win = $('#mc-win');
+  if (!k) return;
+  win.style.left = MC.crop.x * k + 'px'; win.style.top = MC.crop.y * k + 'px';
+  win.style.width = w * k + 'px'; win.style.height = h * k + 'px';
+}
+function cropChanged() {cropClamp(); cropLayout(); clearTimeout(MC.timer); MC.timer = setTimeout(mcPreview, 120)}
+async function mcPreview() {
+  const my = ++MC.seq, s = MC.src; if (!s) return;
+  let resp;
+  try {resp = await fetch('/api/idle/preview', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({id: s.id, crop: getCrop()})})} catch (e) {return}
+  if (my !== MC.seq) return;
+  if (!resp.ok) {let d = {}; try {d = await resp.json()} catch (e) {} say('mc-msg', d.msg || 'Không xem trước được ảnh.', true); return}
+  const url = URL.createObjectURL(await resp.blob());
+  if (my !== MC.seq) {URL.revokeObjectURL(url); return}
+  const old = MC.prevUrl;
+  if (old && old !== MC.pend && !Object.values(MC.thumbs).includes(old)) URL.revokeObjectURL(old);
+  MC.prevUrl = url; renderIdle();
+}
+async function mcLoad(f) {
+  if (!f) return;
+  if (f.type && !f.type.startsWith('image/')) {say('mc-msg', 'Chọn file ảnh PNG, JPEG, GIF hoặc WebP.', true); return}
+  if (f.size > MC_MAX) {say('mc-msg', 'Ảnh lớn hơn 20 MB, chọn ảnh nhỏ hơn.', true); return}
+  say('mc-msg', 'Đang đọc ảnh…');
+  const fd = new FormData(); fd.append('file', f, f.name);
+  let resp, d = {};
+  try {resp = await fetch('/api/idle/src', {method: 'POST', body: fd}); try {d = await resp.json()} catch (e) {}} catch (e) {say('mc-msg', 'Không đọc được ảnh.', true); return}
+  if (!resp.ok) {say('mc-msg', d.msg || 'Không đọc được ảnh.', true); return}
+  say('mc-msg', '');
+  if (MC.src) URL.revokeObjectURL(MC.src.url);
+  MC.src = {id: d.id, w: d.w, h: d.h, frames: d.frames, url: URL.createObjectURL(f)};
+  MC.name = nfc(f.name.replace(/\.[^.]*$/, '')) || 'Ảnh';
+  MC.crop.z = 1; MC.crop.x = 0; MC.crop.y = 0;
+  const [w, h] = cropWH();
+  MC.crop.x = (d.w - w) / 2; MC.crop.y = (d.h - h) / 2;
+  $('#mc-zoom').value = 100;
+  $('#mc-src').src = MC.src.url;
+  renderIdle(); mcPreview();
+}
+function mcDockSizes() {
+  const m = MC.total ? `Còn ${fmtSize(Math.max(0, MC.total - MC.used))} trên ${fmtSize(MC.total)}` : (MC.listErr || 'Chưa đọc được từ dock.');
+  $('#mc-free').textContent = m; $('#mc-bar').style.width = MC.total ? Math.min(100, MC.used / MC.total * 100) + '%' : '0';
+}
+function renderIdle() {
+  const up = !!S.link, busy = MC.sending, L = MC.items, src = MC.src, cl = cfgOf().idleClock;
+  $('#mc-crop').hidden = !src; $('#mc-zoom').disabled = !src;
+  if (src) {$('#mc-cname').textContent = `${MC.name}, ${src.w}×${src.h}${src.frames > 1 ? ', ' + src.frames + ' khung' : ''}`; cropLayout()}
+  $('#mc-zoom-lab').textContent = `Cắt khung: phóng to, ${Math.round(MC.crop.z * 100)}%`;
+  const sync = $('#mc-sync'); sync.disabled = !up || !src || busy; sync.textContent = busy ? `Đang gửi… ${MC.pct}%` : 'Gửi lên dock';
+  const im = $('#mc-img'); im.hidden = !(src && MC.prevUrl); $('#mc-empty').hidden = !im.hidden;
+  if (!im.hidden && im.dataset.u !== MC.prevUrl) {im.dataset.u = MC.prevUrl; im.src = MC.prevUrl}
+  $$('#mc-pos button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === (num(cl) ? cl : 0))));
+  const c = $('#mc-clk'); c.className = 'clk' + (cl === 1 ? ' c' : cl === 2 ? ' n' : '');
+  renderIdleClock(); mcDockSizes();
+  const thumb = (file, fr) => MC.thumbs[file] ? `<div class="thumb" aria-hidden="true"><img alt="" src="${MC.thumbs[file]}"></div>` : `<div class="thumb ph" aria-hidden="true">${fr > 1 ? 'GIF' : 'Ảnh'}</div>`;
+  let h = '';
+  if (busy) h += `<li><div class="thumb ${MC.pend ? '' : 'ph'}" aria-hidden="true">${MC.pend ? `<img alt="" src="${MC.pend}">` : 'Ảnh'}</div><div class="grow"><b class="brk" style="display:block;font-weight:700;line-height:1.35">${esc(MC.name)}</b><div class="bar prog" role="progressbar" aria-valuenow="${MC.pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Đang gửi"><i style="width:${MC.pct}%"></i></div><span class="small muted">Đang gửi lên dock, ${MC.pct}%</span></div></li>`;
+  h += L.map((x, i) => {
+    const off = !up || busy, ask = MC.del === x.file;
+    return `<li>${thumb(x.file, x.frames)}<div class="grow"><b class="brk" style="display:block;font-weight:600;line-height:1.35">${esc(x.name || 'Không tên')}</b><span class="small muted">${x.frames > 1 ? x.frames + ' khung' : 'Ảnh tĩnh'}, ${esc(fmtSize(x.size))}</span></div>
+     <div class="row" style="gap:10px"><button type="button" class="lnk dim" data-mv="-1" data-i="${i}" aria-label="Lên, ${esc(x.name)}" ${off || i === 0 ? 'disabled' : ''}>Lên</button><button type="button" class="lnk dim" data-mv="1" data-i="${i}" aria-label="Xuống, ${esc(x.name)}" ${off || i === L.length - 1 ? 'disabled' : ''}>Xuống</button>
+     ${ask ? `<button type="button" class="lnk bad" data-delok="${x.file}" aria-label="Xóa thật ${esc(x.name)}" ${off ? 'disabled' : ''}>Xóa thật?</button><button type="button" class="lnk dim" data-delno="1">Hủy</button>` : `<button type="button" class="lnk bad" data-del="${x.file}" aria-label="Xóa ${esc(x.name)}" ${off ? 'disabled' : ''}>Xóa</button>`}</div></li>`;
+  }).join('');
+  if (!h) h = `<li class="empty-row">${up ? (MC.listErr || 'Chưa có ảnh nào. Dock đang hiện đồng hồ lá rơi.') : 'Chưa nối dock.'}</li>`;
+  setHtml($('#mc-list'), h);
+}
+function renderIdleClock() {
+  const ep = dockEpoch(), t = ep !== null ? fmtClock(ep, cfgOf().clock) : '09:41';
+  if ($('#mc-clk').textContent !== t) $('#mc-clk').textContent = t;
+}
+async function loadIdle() {
+  if (!S.link || MC.sending) return;
+  const r = await api('GET', '/api/idle/list');
+  if (r.status === 409 && r.d.err === 'busy') {MC.sending = true; renderIdle(); return}
+  if (r.ok) {MC.items = r.d.items || []; MC.total = r.d.total || 0; MC.used = r.d.used || 0; MC.listErr = ''}
+  else {MC.items = []; MC.total = 0; MC.listErr = mcErr(r)}
+  renderIdle();
+}
+async function mcSend() {
+  if (!MC.src || MC.sending) return;
+  // đặt trạng thái "đang gửi" trước khi gọi: ảnh nhỏ có thể gửi xong (img_done) trước khi phản hồi HTTP về tới
+  MC.sending = true; MC.pct = 0; MC.pend = MC.prevUrl; say('mc-msg', ''); renderIdle();
+  const r = await api('POST', '/api/idle/send', {id: MC.src.id, crop: getCrop(), name: MC.name});
+  if (!r.ok) {MC.sending = r.status === 409; MC.pend = null; say('mc-msg', mcErr(r), true); renderIdle()}
+}
+async function mcMove(i, d) {
+  const ids = MC.items.map(x => x.file), j = i + d; if (j < 0 || j >= ids.length) return;
+  [ids[i], ids[j]] = [ids[j], ids[i]];
+  const r = await api('POST', '/api/idle/order', {files: ids});
+  if (!r.ok) say('mc-msg', mcErr(r), true); else say('mc-msg', '');
+  await loadIdle();
+}
+async function mcDelete(file) {
+  MC.del = null;
+  const r = await api('DELETE', '/api/idle/' + file);
+  if (r.ok) {logLine('INFO', 'Xóa một ảnh màn chờ'); say('mc-msg', '')} else say('mc-msg', mcErr(r), true);
+  await loadIdle();
+}
+function idleEvent(m) {
+  if (m.evt === 'img_progress') {MC.sending = true; MC.pct = m.pct; renderIdle()}
+  else if (m.evt === 'img_done') {
+    MC.sending = false; if (MC.pend) MC.thumbs[m.file] = MC.pend; MC.pend = null;
+    logLine('INFO', 'Đã gửi một ảnh màn chờ lên dock'); say('mc-msg', 'Đã gửi ảnh lên dock.'); loadIdle();
+  } else if (m.evt === 'img_error') {
+    MC.sending = false; MC.pend = null; logLine('WARN', 'Gửi ảnh màn chờ không xong');
+    say('mc-msg', m.msg || 'Không gửi được ảnh.', true); renderIdle(); loadIdle();
+  }
+}
+
 // ---------- vẽ lại ----------
-function renderAll() {renderOverview(); renderWeather(); renderDisplay(); renderWifi()}
+function renderAll() {renderOverview(); renderWeather(); renderDisplay(); renderWifi(); renderIdle()}
 
 // ---------- WebSocket ----------
 let ws = null, wsTimer = null, hadWs = false;
@@ -402,6 +526,7 @@ function onEvent(m) {
       if (m.up) {logLine('INFO', 'Dock nối USB'); setLink(true); pollStatus(); loadSaved()}
       else {logLine('WARN', 'Mất kết nối dock'); setLink(false)}
       break;
+    case 'img_progress': case 'img_done': case 'img_error': idleEvent(m); break;
     case 'hello': if (typeof m.fw === 'string') {S.fw = m.fw; renderOverview()} break;
     case 'dock_reboot': logLine('WARN', 'Dock khởi động lại, đồng bộ lại'); pollStatus(); break;
     case 'app_seen': logLine('INFO', `App mới xuất hiện: ${m.name} (đang tắt)`); loadApps(); break;
@@ -461,6 +586,49 @@ $('#hz-idle').onchange = e => setDock({idleSec: +e.target.value});
 $('#hz-clk').onchange = e => setDock({clock: +e.target.value});
 $('#hz-off').innerHTML = Array.from({length: 9}, (_, i) => (i - 4) / 2).map(v => `<option value="${v}">${v > 0 ? '+' : v < 0 ? '−' : ''}${dec(Math.abs(v))} độ</option>`).join('');
 $('#hz-off').onchange = e => setDock({tempOffset: +e.target.value});
+$('#mc-drop').onclick = () => $('#mc-file').click();
+$('#mc-drop').addEventListener('keydown', e => {if (e.key === 'Enter' || e.key === ' ') {e.preventDefault(); $('#mc-file').click()}});
+$('#mc-file').onchange = e => {const inp = e.target, f = inp.files[0]; inp.value = ''; mcLoad(f)};
+['dragenter', 'dragover'].forEach(t => $('#mc-drop').addEventListener(t, e => {e.preventDefault(); $('#mc-drop').classList.add('over')}));
+['dragleave', 'drop'].forEach(t => $('#mc-drop').addEventListener(t, e => {e.preventDefault(); $('#mc-drop').classList.remove('over'); if (t === 'drop') mcLoad(e.dataTransfer.files[0])}));
+['dragover', 'drop'].forEach(t => addEventListener(t, e => e.preventDefault()));  // thả trượt ra ngoài ô thì không mở file thay trang
+$('#mc-src').addEventListener('load', cropLayout);
+addEventListener('resize', cropLayout);
+$('#mc-zoom').oninput = e => {
+  if (!MC.src) return;
+  const [w, h] = cropWH(), cx = MC.crop.x + w / 2, cy = MC.crop.y + h / 2;
+  MC.crop.z = +e.target.value / 100; const [w2, h2] = cropWH(); MC.crop.x = cx - w2 / 2; MC.crop.y = cy - h2 / 2;
+  $('#mc-zoom-lab').textContent = `Cắt khung: phóng to, ${Math.round(MC.crop.z * 100)}%`; cropChanged();
+};
+(() => {
+  const win = $('#mc-win'); let drag = null;
+  win.addEventListener('pointerdown', e => {
+    if (!MC.src) return;
+    drag = {sx: e.clientX, sy: e.clientY, x: MC.crop.x, y: MC.crop.y, k: $('#mc-src').clientWidth / MC.src.w};
+    win.setPointerCapture(e.pointerId); win.focus(); e.preventDefault();
+  });
+  win.addEventListener('pointermove', e => {
+    if (!drag) return;
+    MC.crop.x = drag.x + (e.clientX - drag.sx) / drag.k; MC.crop.y = drag.y + (e.clientY - drag.sy) / drag.k; cropChanged();
+  });
+  const end = () => {drag = null};
+  win.addEventListener('pointerup', end); win.addEventListener('pointercancel', end);
+  win.addEventListener('keydown', e => {
+    const step = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[e.key];
+    if (!step || !MC.src) return;
+    const [w, h] = cropWH(); e.preventDefault();
+    MC.crop.x += step[0] * w * .05; MC.crop.y += step[1] * h * .05; cropChanged();
+  });
+})();
+$('#mc-sync').onclick = mcSend;
+$('#mc-pos').addEventListener('click', e => {const b = e.target.closest('button'); if (b && !b.disabled) setDock({idleClock: +b.dataset.v}, 'mc-msg')});
+$('#mc-list').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.disabled) return;
+  if (b.dataset.mv) mcMove(+b.dataset.i, +b.dataset.mv);
+  else if (b.dataset.del) {MC.del = +b.dataset.del; renderIdle()}
+  else if (b.dataset.delok) mcDelete(+b.dataset.delok);
+  else if (b.dataset.delno) {MC.del = null; renderIdle()}
+});
 $('#hz-snd').onchange = e => setDock({sound: e.target.checked});
 async function loadAutostart() {
   const r = await api('GET', '/api/autostart');
@@ -494,4 +662,4 @@ renderLog(); renderApps(); $('#w-msg').textContent = 'Gõ tên thành phố ho�
 show(); renderAll(); bgApply();
 loadBg(); loadApps(); connectWs(); pollStatus();
 setInterval(pollStatus, 3000);
-setInterval(() => {if (S.st) {renderPreview(); const ep = dockEpoch(); if (ep !== null && $('#p-tong-quan').classList.contains('on')) renderOverview()}}, 1000);
+setInterval(() => {if (S.st) {renderPreview(); const ep = dockEpoch(); if (ep !== null && $('#p-tong-quan').classList.contains('on')) renderOverview(); if (ep !== null && $('#p-man-cho').classList.contains('on')) renderIdleClock()}}, 1000);

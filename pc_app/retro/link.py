@@ -32,10 +32,11 @@ class CmdTimeout(Exception):
 
 
 class DockError(Exception):
-    def __init__(self, err, key=None):
+    def __init__(self, err, key=None, reply=None):
         super().__init__(err)
         self.err = err
         self.key = key
+        self.reply = reply or {}  # ca dong tra loi (vd img_chunk loi offset kem have)
 
 
 def find_dock_port() -> str | None:
@@ -161,7 +162,7 @@ class Link:
         finally:
             self._pending.pop(i, None)
         if not r.get("ok"):
-            raise DockError(r.get("err", "loi"), r.get("key"))
+            raise DockError(r.get("err", "loi"), r.get("key"), r)
         return r
 
     # --- vong chinh ---

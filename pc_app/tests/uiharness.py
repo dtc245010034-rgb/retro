@@ -85,3 +85,40 @@ class Harness:
         self.call(_stop())
         self.loop.call_soon_threadsafe(self.loop.stop)
         self.thread.join(5)
+
+
+def demo_png(w=800, h=500, seed=3, split=None):
+    """Anh PNG mau cho test man cho. split=(mau_trai, mau_phai): nua trai/nua phai mot mau; khong thi cam xuc ngau nhien kieu rung."""
+    import io
+    import random
+    from PIL import Image, ImageDraw
+    im = Image.new("RGB", (w, h))
+    d = ImageDraw.Draw(im)
+    if split:
+        d.rectangle((0, 0, w // 2 - 1, h), fill=split[0])
+        d.rectangle((w // 2, 0, w, h), fill=split[1])
+    else:
+        rnd = random.Random(seed)
+        for y in range(h):
+            t = y / h
+            d.line((0, y, w, y), fill=(int(40 + 90 * t), int(70 + 100 * (1 - t)), int(50 + 60 * t)))
+        for _ in range(60):
+            x, y, r = rnd.randrange(w), rnd.randrange(h), rnd.randrange(10, 60)
+            d.ellipse((x - r, y - r, x + r, y + r), fill=(rnd.randrange(60, 200), rnd.randrange(100, 220), rnd.randrange(40, 120)))
+    b = io.BytesIO()
+    im.save(b, "PNG")
+    return b.getvalue()
+
+
+def noisy_png(w=400, h=200, seed=1):
+    import io
+    import random
+    from PIL import Image
+    return _png(Image.frombytes("RGB", (w, h), random.Random(seed).randbytes(w * h * 3)))
+
+
+def _png(im):
+    import io
+    b = io.BytesIO()
+    im.save(b, "PNG")
+    return b.getvalue()

@@ -176,3 +176,133 @@ def test_bg_upload_and_choice_persist(ui, tmp_path):
     bad.write_bytes(b"<svg></svg>" * 10)
     page.set_input_files("#bg-file", str(bad))
     page.wait_for_selector("#bg-msg:visible")
+
+
+# ---------------------------------------------------------------- man cho
+def man_cho(page):
+    page.goto(page.url.split("#")[0] + "#man-cho")
+    page.wait_for_selector("#mc-list li")
+    return page
+
+
+def pick(page, data, name="anh.png"):
+    page.set_input_files("#mc-file", files=[{"name": name, "mimeType": "image/png", "buffer": data}])
+
+
+def test_idle_empty_and_memory_bar(ui):
+    page, h = ui
+    man_cho(page)
+    assert "Chưa có ảnh nào" in page.inner_text("#mc-list")
+    assert "Còn 1,4 MB trên 1,4 MB" in page.inner_text("#mc-free")
+    assert page.locator("#mc-sync").is_disabled()
+
+
+def test_idle_drop_preview_send_progress_list(ui):
+    from uiharness import demo_png, noisy_png
+    page, h = ui
+    h.dock.img_delay = 0.06
+    man_cho(page)
+    pick(page, noisy_png(), "Hoàng hôn Đà Lạt.png")
+    page.wait_for_selector("#mc-img:not([hidden])")
+    assert page.evaluate("[document.getElementById('mc-img').naturalWidth, document.getElementById('mc-img').naturalHeight]") == [160, 128]
+    assert page.evaluate("getComputedStyle(document.getElementById('mc-img')).imageRendering") == "pixelated"
+    assert page.evaluate("document.getElementById('mc-img').getBoundingClientRect().width") == 320
+    assert "Hoàng hôn Đà Lạt, 400×200" in page.inner_text("#mc-cname")
+    page.click("#mc-sync")
+    page.wait_for_selector("#mc-list [role=progressbar]")
+    assert page.locator("#mc-sync").is_disabled() and "Đang gửi" in page.inner_text("#mc-sync")
+    page.wait_for_selector("#mc-list li:has-text('Hoàng hôn Đà Lạt') >> text=Ảnh tĩnh", timeout=20000)
+    assert page.locator("#mc-list [role=progressbar]").count() == 0
+    assert h.dock.img_items[0]["name"] == "Hoàng hôn Đà Lạt"
+    assert "Đã gửi ảnh lên dock" in page.inner_text("#mc-msg")
+    assert "Còn " in page.inner_text("#mc-free") and page.evaluate("parseFloat(document.getElementById('mc-bar').style.width)") > 1
+    assert page.errors == []
+
+
+def test_idle_reorder_delete_confirm(ui):
+    from uiharness import demo_png
+    page, h = ui
+    man_cho(page)
+    for n in ("Một", "Hai"):
+        pick(page, demo_png(200, 160), n + ".png")
+        page.wait_for_selector("#mc-img:not([hidden])")
+        page.click("#mc-sync")
+        page.wait_for_selector("#mc-list li:has-text('%s') >> text=Ảnh tĩnh" % n, timeout=20000)
+    assert [x["name"] for x in h.dock.img_items] == ["Một", "Hai"]
+    assert page.locator("#mc-list li").first.inner_text().startswith("Một")
+    page.locator("#mc-list li", has_text="Hai").get_by_role("button", name="Lên").click()
+    assert wait_for(lambda: [x["name"] for x in h.dock.img_items] == ["Hai", "Một"])
+    page.wait_for_function("() => document.querySelector('#mc-list li').innerText.startsWith('Hai')")
+    page.locator("#mc-list li", has_text="Hai").get_by_role("button", name="Xóa").click()
+    assert len(h.dock.img_items) == 2                      # chua xoa: con hoi lai
+    page.get_by_role("button", name="Hủy").click()
+    assert len(h.dock.img_items) == 2 and page.get_by_role("button", name="Xóa thật").count() == 0
+    page.locator("#mc-list li", has_text="Hai").get_by_role("button", name="Xóa").click()
+    page.get_by_role("button", name="Xóa thật").click()
+    assert wait_for(lambda: [x["name"] for x in h.dock.img_items] == ["Một"])
+    page.wait_for_function("() => document.querySelectorAll('#mc-list li').length === 1")
+
+
+def test_idle_drag_crop_changes_sent_region(ui):
+    from retro import rv
+    from uiharness import demo_png
+    page, h = ui
+    man_cho(page)
+    pick(page, demo_png(600, 200, split=((255, 0, 0), (0, 0, 255))))
+    page.wait_for_selector("#mc-img:not([hidden])")
+    box = page.locator("#mc-win").bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(box["x"] + box["width"] / 2 + 900, box["y"] + box["height"] / 2, steps=5)
+    page.mouse.up()
+    page.wait_for_timeout(300)
+    page.click("#mc-sync")
+    assert wait_for(lambda: h.dock.img_items, 20)
+    frame = rv.decode(h.dock.img_items[0]["data"])[0][0]
+    assert frame[:2] == b"\x1f\x00" and frame[-2:] == b"\x1f\x00"       # ca khung la xanh duong
+    # phong to thu nho khung cat: thanh truot doi kich thuoc khung
+    w0 = page.locator("#mc-win").bounding_box()["width"]
+    page.locator("#mc-zoom").fill("200")
+    page.wait_for_function("() => document.getElementById('mc-win').getBoundingClientRect().width < %f" % (w0 * 0.6))
+
+
+def test_idle_clock_position_and_errors(ui):
+    from uiharness import demo_png
+    page, h = ui
+    man_cho(page)
+    page.get_by_role("button", name="Ẩn").click()
+    assert wait_for(lambda: h.dock.cfg["idleClock"] == 2)
+    page.wait_for_function("() => getComputedStyle(document.getElementById('mc-clk')).display === 'none'")
+    page.get_by_role("button", name="Ở giữa").click()
+    assert wait_for(lambda: h.dock.cfg["idleClock"] == 1)
+    page.wait_for_function("() => document.getElementById('mc-clk').classList.contains('c')")
+    # khong phai anh
+    pick(page, b"khong phai anh", "x.png")
+    page.wait_for_selector("#mc-msg:has-text('Không đọc được ảnh')")
+    # dock het cho
+    h.dock.img_no_space = True
+    pick(page, demo_png(200, 160), "y.png")
+    page.wait_for_selector("#mc-img:not([hidden])")
+    page.click("#mc-sync")
+    page.wait_for_selector("#mc-msg:has-text('Dock hết chỗ chứa ảnh')")
+    assert not page.locator("#mc-sync").is_disabled() and h.dock.img_items == []
+    assert page.errors == []
+
+
+def test_idle_screenshot(ui):
+    from uiharness import demo_png
+    page, h = ui
+    man_cho(page)
+    for n, seed in (("Rừng sương sớm", 3), ("Hồ nước Đà Lạt", 7), ("Hoàng hôn trên biển", 11)):
+        pick(page, demo_png(800, 500, seed), n + ".png")
+        page.wait_for_selector("#mc-img:not([hidden])")
+        page.wait_for_timeout(300)
+        page.click("#mc-sync")
+        page.wait_for_selector("#mc-list li:has-text('%s') >> text=Ảnh tĩnh" % n, timeout=20000)
+    pick(page, demo_png(800, 500, 21), "Sương mù buổi sớm.png")
+    page.wait_for_selector("#mc-img:not([hidden])")
+    page.wait_for_timeout(500)
+    import pathlib
+    out = pathlib.Path(__file__).parent / "out"
+    out.mkdir(exist_ok=True)
+    page.screenshot(path=str(out / "5-man-cho.png"))

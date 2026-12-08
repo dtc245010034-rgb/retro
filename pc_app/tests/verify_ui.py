@@ -147,6 +147,16 @@ def prepare(page, pg):
         if not page.locator("#w-res button").count():
             page.fill("#w-q", "Đà")
             page.locator("#w-res button").first.wait_for()
+    elif pg == "man-cho":
+        from uiharness import demo_png
+        if not page.locator("#mc-list button").count():
+            page.set_input_files("#mc-file", files=[{"name": "Rừng sương sớm.png", "mimeType": "image/png", "buffer": demo_png(800, 500, 3)}])
+            page.wait_for_selector("#mc-img:not([hidden])")
+            page.click("#mc-sync")
+            page.wait_for_selector("#mc-list button")
+        if page.locator("#mc-img[hidden]").count():
+            page.set_input_files("#mc-file", files=[{"name": "Hồ nước.png", "mimeType": "image/png", "buffer": demo_png(800, 500, 7)}])
+            page.wait_for_selector("#mc-img:not([hidden])")
     elif pg == "cai-dat":
         if not page.locator("#wf-list button", has_text="Ban_Cong").count():
             page.click("#wf-scan")

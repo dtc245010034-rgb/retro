@@ -1,6 +1,7 @@
 """May chu web cuc bo: chi 127.0.0.1, moi yeu cau can cookie phien, WebSocket kiem Origin.
 Khong log than yeu cau (mat khau Wi-Fi) va khong bat access log (URL dau tien mang token)."""
 import asyncio
+import collections
 import hmac
 import json
 import math
@@ -15,6 +16,7 @@ from urllib.parse import urlencode
 import aiohttp
 from aiohttp import web, web_fileresponse
 
+from . import imgconv, imgsend
 from .link import CmdTimeout, DockError, Link, LinkDown
 
 log = logging.getLogger("retro.web")
@@ -25,10 +27,12 @@ WSS = web.AppKey("wss", set)  # o muc module: AppKey doc ten module tu khung goi
 
 
 BG_MAX = 8 * 1024 * 1024
+IDLE_SRC_MAX = 20 * 1024 * 1024
+IDLE_SRC_KEEP = 3
 BG_NAME_RE = re.compile(r"^user\.(jpg|png|webp)$")
 BG_MIME = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
 GEO_URL = "https://geocoding-api.open-meteo.com/v1/search"
-SET_KEYS = {"brightness", "theme", "clock", "idleSec", "sound", "tempOffset", "wifi", "lat", "lon", "city"}
+SET_KEYS = {"brightness", "theme", "clock", "idleSec", "sound", "tempOffset", "wifi", "lat", "lon", "city", "idleClock"}
 
 
 
@@ -82,6 +86,10 @@ async def _geo_fetch(url: str) -> dict:
 
 def _bad(err, **kw):
     return web.HTTPBadRequest(text=_j({"ok": False, "err": err, **kw}), content_type="application/json")
+
+
+def _fail(cls, err, msg):
+    return cls(text=_j({"ok": False, "err": err, "msg": msg}), content_type="application/json")
 
 
 def make_app(link: Link, cfg, token: str, filt=None, sender=None, rotate=None) -> web.Application:
@@ -420,6 +428,137 @@ def make_app(link: Link, cfg, token: str, filt=None, sender=None, rotate=None) -
                         "tz": str(r.get("timezone") or "")[:40]})
         return web.json_response({"ok": True, "results": out[:8]})
 
+    # ---------- man cho: anh nguon giu trong RAM (toi da 3), gui qua USB tung khoi ----------
+    idle = {"srcs": collections.OrderedDict(), "task": None}
+
+    def idle_src(d):
+        k = d.get("id")
+        src = idle["srcs"].get(k) if isinstance(k, str) else None
+        if src is None:
+            raise _fail(web.HTTPNotFound, "src", "Ảnh nguồn không còn, hãy chọn lại")
+        idle["srcs"].move_to_end(k)
+        return src
+
+    def idle_crop(d):
+        c = d.get("crop")
+        if not isinstance(c, list) or len(c) != 4 or not all(
+                isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in c):
+            raise _fail(web.HTTPBadRequest, "crop", "Khung cắt không hợp lệ")
+        return c
+
+    def idle_free():
+        t = idle["task"]
+        if t is not None and not t.done():
+            raise _fail(web.HTTPConflict, "busy", "Đang gửi ảnh lên dock, đợi xong rồi thử lại")
+
+    async def idle_run(fn, *a):
+        try:
+            return await asyncio.get_running_loop().run_in_executor(None, fn, *a)
+        except imgconv.ImgError as e:
+            raise _fail(web.HTTPBadRequest, "image", str(e))
+
+    async def idle_dock(cmd, **kw):
+        idle_free()
+        try:
+            return await link.cmd(cmd, 3.0, **kw)
+        except LinkDown:
+            raise _fail(web.HTTPServiceUnavailable, "link", "Mất kết nối dock, thử lại sau")
+        except CmdTimeout:
+            raise _fail(web.HTTPGatewayTimeout, "timeout", "Dock không trả lời kịp")
+        except DockError as e:
+            raise _fail(web.HTTPBadRequest, e.err, imgsend.dock_msg(e.err))
+
+    def _too_big(n):
+        return web.HTTPRequestEntityTooLarge(max_size=IDLE_SRC_MAX, actual_size=n, content_type="application/json",
+                                             text=_j({"ok": False, "err": "big", "msg": "Ảnh quá lớn, tối đa 20 MB"}))
+
+    async def idle_upload(req):
+        """Multipart, mot phan "file", toi da 20 MB doc theo khoi. Giu byte goc trong RAM, tra {id, w, h, frames}."""
+        cl = req.content_length
+        if cl is not None and cl > IDLE_SRC_MAX + 65536:
+            raise _too_big(cl)
+        try:
+            reader = await req.multipart()
+            part = await reader.next()
+        except (ValueError, AssertionError, KeyError):
+            raise _bad("image")
+        if part is None or getattr(part, "name", None) != "file" or part.filename is None:
+            raise _bad("image")
+        data = bytearray()
+        while True:
+            chunk = await part.read_chunk(65536)
+            if not chunk:
+                break
+            data += chunk
+            if len(data) > IDLE_SRC_MAX:
+                raise _too_big(len(data))
+        src = await idle_run(imgconv.load, bytes(data))
+        sid = secrets.token_urlsafe(9)
+        idle["srcs"][sid] = src
+        while len(idle["srcs"]) > IDLE_SRC_KEEP:
+            idle["srcs"].popitem(last=False)
+        return web.json_response({"ok": True, "id": sid, "w": src.size[0], "h": src.size[1], "frames": src.frames})
+
+    async def idle_preview(req):
+        d = await body(req)
+        src, crop = idle_src(d), idle_crop(d)
+        png = await idle_run(imgconv.preview_png, src, crop)
+        return web.Response(body=png, content_type="image/png")
+
+    async def idle_send(req):
+        d = await body(req)
+        src, crop = idle_src(d), idle_crop(d)
+        name = d.get("name", "")
+        if not isinstance(name, str) or not _utf8_ok(name) or len(name) > 512:
+            raise _bad("name")
+        idle_free()
+        if not link.connected:
+            raise _fail(web.HTTPServiceUnavailable, "link", "Mất kết nối dock, thử lại sau")
+        name = imgsend.clean_name(name)
+
+        async def job():
+            try:
+                data = await asyncio.get_running_loop().run_in_executor(None, imgconv.convert, src, crop)
+                push({"evt": "img_progress", "type": "img_progress", "pct": 0})
+                k = await imgsend.send(link, data, name, lambda p: push({"evt": "img_progress", "type": "img_progress", "pct": p}))
+                push({"evt": "img_done", "type": "img_done", "file": k})
+            except (imgconv.ImgError, imgsend.SendError) as e:
+                push({"evt": "img_error", "type": "img_error", "msg": str(e)})
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("gui anh loi")
+                push({"evt": "img_error", "type": "img_error", "msg": "Không gửi được ảnh, hãy thử lại"})
+        idle["task"] = asyncio.ensure_future(job())
+        return web.json_response({"ok": True})
+
+    async def idle_list(req):
+        r = await idle_dock("img_list")
+        return web.json_response({"ok": True, "items": r.get("items", []), "total": r.get("total", 0), "used": r.get("used", 0)})
+
+    async def idle_order(req):
+        d = await body(req)
+        fs = d.get("files")
+        if not isinstance(fs, list) or len(fs) > 32 or not all(isinstance(f, int) and not isinstance(f, bool) for f in fs):
+            raise _bad("files")
+        await idle_dock("img_order", files=fs)
+        return web.json_response({"ok": True})
+
+    async def idle_del(req):
+        try:
+            k = int(req.match_info["file"])
+        except ValueError:
+            raise _bad("file")
+        await idle_dock("img_del", file=k)
+        return web.json_response({"ok": True})
+
+    async def stop_idle(app_):
+        t = idle["task"]
+        if t is not None and not t.done():
+            t.cancel()
+            await asyncio.gather(t, return_exceptions=True)
+    app.on_shutdown.append(stop_idle)
+
     async def ws_handler(req):
         ws = web.WebSocketResponse(heartbeat=20)
         await ws.prepare(req)
@@ -452,6 +591,12 @@ def make_app(link: Link, cfg, token: str, filt=None, sender=None, rotate=None) -
     app.router.add_post("/api/bg/upload", bg_upload)
     app.router.add_get("/api/bg/image", bg_image)
     app.router.add_get("/api/geo", geo)
+    app.router.add_post("/api/idle/src", idle_upload)
+    app.router.add_post("/api/idle/preview", idle_preview)
+    app.router.add_post("/api/idle/send", idle_send)
+    app.router.add_get("/api/idle/list", idle_list)
+    app.router.add_post("/api/idle/order", idle_order)
+    app.router.add_delete("/api/idle/{file}", idle_del)
     app.router.add_get("/ws", ws_handler)
     app.router.add_static("/static", STATIC, follow_symlinks=False)
     return app

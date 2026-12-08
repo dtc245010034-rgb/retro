@@ -94,10 +94,30 @@
 
   <!-- ============ 4. MÀN CHỜ ============ -->
   <section class="page" id="p-man-cho" aria-labelledby="h-mc">
-   <div class="head"><h1 id="h-mc">Màn chờ</h1></div>
-   <div class="pane pad later">
-    <h2>Có ở bản sau</h2>
-    <p class="muted">Kéo thả ảnh và GIF, cắt khung, xem trước đúng 160×128 và sắp thứ tự phát sẽ có ở bản sau.</p>
+   <div class="head"><h1 id="h-mc">Màn chờ</h1><button class="btn" id="mc-sync" type="button" disabled>Gửi lên dock</button></div>
+   <div class="cols">
+    <div class="pane pad">
+     <div class="drop" id="mc-drop" tabindex="0" role="button" aria-label="Chọn hoặc kéo thả ảnh, GIF"><b>Kéo ảnh hoặc GIF vào đây, hoặc bấm để chọn</b>Mỗi ảnh tối đa 1 MB sau khi nén, 120 khung, tự đưa về 160×128.</div>
+     <input type="file" id="mc-file" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
+     <p class="toast" id="mc-msg" role="status"></p>
+     <div id="mc-crop" hidden style="margin-top:18px">
+      <span class="f" style="display:block" id="mc-cname"></span>
+      <div class="cropbox" id="mc-cbox"><img id="mc-src" alt="Ảnh nguồn" draggable="false"><div class="cropwin" id="mc-win" tabindex="0" role="group" aria-label="Khung cắt, kéo hoặc dùng phím mũi tên để dời"></div></div>
+      <p class="small muted" style="margin-top:8px">Kéo khung sáng để chọn phần ảnh hiện trên dock. GIF xem trước bằng khung đầu.</p>
+     </div>
+     <div class="row sp wrap gap" style="margin-bottom:4px"><h2 style="margin:0">Thứ tự phát</h2><span class="small muted">Dock phát từ trên xuống khi không ai bấm</span></div>
+     <ul class="list" id="mc-list"></ul>
+    </div>
+    <div class="pane pad">
+     <h2>Xem trước đúng 160×128</h2>
+     <div class="lcd" id="mc-lcd"><div class="empty" id="mc-empty">Chọn ảnh để xem trước</div><img id="mc-img" alt="Xem trước trên dock" hidden><div class="clk" id="mc-clk">09:41</div></div>
+     <div style="margin-top:18px"><label class="f" for="mc-zoom" id="mc-zoom-lab">Cắt khung: phóng to</label><input class="range" type="range" id="mc-zoom" min="100" max="400" step="5" value="100" disabled></div>
+     <div style="margin-top:14px"><span class="f" style="display:block">Giờ trên ảnh</span>
+      <div class="tog" role="group" aria-label="Vị trí giờ" id="mc-pos"><button type="button" aria-pressed="true" data-v="0" data-needs-link>Ở góc</button><button type="button" aria-pressed="false" data-v="1" data-needs-link>Ở giữa</button><button type="button" aria-pressed="false" data-v="2" data-needs-link>Ẩn</button></div></div>
+     <h2 class="gap" style="margin-bottom:2px">Bộ nhớ ảnh trên dock</h2><p class="small muted" id="mc-free">Chưa đọc được từ dock.</p>
+     <div class="bar" style="margin-top:10px"><i id="mc-bar" style="width:0"></i></div>
+     <p class="small muted" style="margin-top:8px">File tải dở được xóa, không đè ảnh cũ.</p>
+    </div>
    </div>
   </section>
 
