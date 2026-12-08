@@ -410,7 +410,7 @@ async function mcPreview() {
   try {resp = await fetch('/api/idle/preview', {method: 'POST', signal: ctl.signal, headers: {'Content-Type': 'application/json'}, body: JSON.stringify({id: s.id, crop: getCrop()})})} catch (e) {return}
   if (my !== MC.seq || resp.status === 409) return;
   if (!resp.ok) {let d = {}; try {d = await resp.json()} catch (e) {} say('mc-msg', d.msg || 'Không xem trước được ảnh.', true); return}
-  const url = URL.createObjectURL(await resp.blob());
+  let url; try {url = URL.createObjectURL(await resp.blob())} catch (e) {return}
   if (my !== MC.seq) {URL.revokeObjectURL(url); return}
   const old = MC.prevUrl;
   if (old && old !== MC.pend && !Object.values(MC.thumbs).includes(old)) URL.revokeObjectURL(old);

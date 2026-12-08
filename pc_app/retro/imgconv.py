@@ -31,6 +31,8 @@ class Src:
     data: bytes
     size: tuple
     frames: int
+    # Luu y: cache nay chi an toan vi moi viec xu ly anh chay tren MOT luong duy nhat (web.py, ThreadPoolExecutor(1));
+    # PIL.Image khong an toan khi nhieu luong cung dung chung mot doi tuong.
     prep: object = field(default=None, repr=False, compare=False)  # khung dau da chuan hoa (neu nho)
 
 
@@ -161,7 +163,10 @@ def convert(src: Src, crop) -> bytes:
                 return data
             if len(px) == 1:
                 raise ImgError("Ảnh quá phức tạp, không nén vừa 1 MB")
-            px = group_by_time(px, (len(px) + 1) // 2)
+            newk = (len(px) + 1) // 2
+            if sum(d for _, d in px) > newk * rv.MAX_DELAY:   # gop nua nua se phai cat bot thoi gian: bao loi, khong cat ngam
+                raise ImgError("Ảnh động quá dài hoặc quá nhiều chi tiết để nén vừa 1 MB. Hãy cắt ngắn GIF.")
+            px = group_by_time(px, newk)
     except ImgError:
         raise
     except Exception:

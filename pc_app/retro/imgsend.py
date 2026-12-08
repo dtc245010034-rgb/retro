@@ -127,7 +127,7 @@ async def send(link, data: bytes, name: str, progress_cb=None) -> int:
         if started:
             await _abort(link)
         raise SendError(LOST) from None
-    except Exception:   # SendError hoac loi bat ngo: bo dang do ngay, dung de dock cho 30 s
+    except BaseException:   # SendError, loi bat ngo hay huy tac vu: bo dang do ngay, dung de dock cho 30 s
         if started:
             await _abort(link)
         raise

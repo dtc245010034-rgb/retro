@@ -129,3 +129,14 @@ async def test_unexpected_exception_aborts_upload(env, monkeypatch):
     with pytest.raises(RuntimeError):
         await imgsend.send(link, blob(5000), "x")
     assert dock.received[-1]["cmd"] == "img_abort"
+
+
+async def test_cancel_aborts_upload(env):
+    dock, link = env
+    dock.img_delay = 0.2
+    t = asyncio.create_task(imgsend.send(link, blob(20000), "x"))
+    await wait_for(lambda: any(d["cmd"] == "img_chunk" for d in dock.received))
+    t.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await t
+    await wait_for(lambda: dock.received[-1]["cmd"] == "img_abort")

@@ -154,3 +154,11 @@ def test_total_pixel_cap(monkeypatch):
     fs = [Image.new("RGB", (100, 100), (i, 0, 0)) for i in range(11)]  # 110 000 diem
     with pytest.raises(imgconv.ImgError, match="Ảnh quá lớn"):
         imgconv.load(gif(fs, 100))
+
+
+def test_halving_that_would_lose_duration_raises(monkeypatch):
+    fs = [Image.new("RGB", (40, 32), (i * 2, 255 - i, i)) for i in range(120)]
+    src = imgconv.load(gif(fs, 9000))
+    monkeypatch.setattr(imgconv, "MAX_FILE", 2000)   # ep vong chia doi: 120 x 9000 ms > 60 x 10000 ms
+    with pytest.raises(imgconv.ImgError, match="Hãy cắt ngắn GIF"):
+        imgconv.convert(src, (0, 0, 40, 32))
