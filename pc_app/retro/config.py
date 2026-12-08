@@ -52,7 +52,7 @@ class Config:
             d = json.loads(raw)
             if not isinstance(d, dict):
                 raise ValueError("goc khong phai object")
-        except ValueError as e:
+        except (ValueError, RecursionError) as e:
             log.warning("cau hinh hong (%s): dung mac dinh, giu nguyen file toi khi luu", e)
             cfg.corrupt = True
             return cfg
@@ -64,8 +64,10 @@ class Config:
                     cfg.apps[name] = AppRule(r["enabled"], r["sound"], r.get("added_by_user", False))
                 else:
                     log.warning("bo muc app sai kieu: %r", name)
+                    cfg.corrupt = True
         elif apps is not None:
             log.warning("'apps' sai kieu: bo qua")
+            cfg.corrupt = True
         bg = d.get("bg")
         if isinstance(bg, dict) and isinstance(bg.get("mode"), str) and isinstance(bg.get("path", ""), str):
             cfg.bg = BgSetting(bg["mode"] if bg["mode"] in BG_MODES else "theme", bg.get("path", ""))
@@ -79,11 +81,13 @@ class Config:
                 cfg.bg.alpha = max(ALPHA_MIN, min(ALPHA_MAX, al))
         elif bg is not None:
             log.warning("'bg' sai kieu: bo qua")
+            cfg.corrupt = True
         po = d.get("port_override")
         if isinstance(po, str) and po:
             cfg.port_override = po
         elif po is not None:
             log.warning("'port_override' sai kieu: bo qua")
+            cfg.corrupt = True
         return cfg
 
     def save(self) -> None:

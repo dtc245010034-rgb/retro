@@ -179,6 +179,22 @@ def test_saves_new_app_unless_corrupt(tmp_path):
     assert q.read_text() == "{rac"
 
 
+@pytest.mark.parametrize("raw", [
+    b'{"apps": {"A": {"enabled": true, "sound": "x"}, "B": {"enabled": true, "sound": true}}}',
+    b'{"apps": [1, 2]}',
+    b'{"apps": {}, "bg": 5}',
+    b'{"apps": {}, "port_override": 5}',
+    b"[" * 100000,
+])
+def test_partly_bad_config_not_overwritten(tmp_path, raw):
+    p = tmp_path / "c.json"
+    p.write_bytes(raw)
+    cfg = Config.load(p)
+    assert cfg.corrupt
+    Filter(cfg).decide("New", "s", "b")
+    assert p.read_bytes() == raw
+
+
 @pytest.mark.dbus
 @pytest.mark.skipif(not shutil.which("dbus-run-session") or not shutil.which("notify-send"), reason="khong co dbus-run-session")
 def test_dbus_real(tmp_path):
