@@ -38,7 +38,10 @@ void Model::press(Key k, uint32_t now) {
       if (!inside) {
         inside = true;
       } else if (page == Page::Settings && confirm) {
-        if (confirmSel == 0 && sel >= 1 && sel - 1 < static_cast<int>(env.nets.size())) { act.kind = UiAct::Forget; act.ssid = env.nets[sel - 1]; }
+        if (sel >= 1 && sel - 1 < static_cast<int>(env.nets.size())) {  // 0 = Noi, 1 = Quen
+          act.kind = confirmSel == 0 ? UiAct::Connect : UiAct::Forget;
+          act.ssid = env.nets[sel - 1];
+        }
         confirm = false;
       } else if (page == Page::Settings && sub == 0) {
         if (sel == 1) { sub = 1; sel = 0; }
@@ -47,8 +50,8 @@ void Model::press(Key k, uint32_t now) {
           cfg.wifi = !cfg.wifi;
           act.kind = UiAct::SetWifi;
         } else if (sel - 1 < static_cast<int>(env.nets.size())) {
-          act.kind = UiAct::Connect;
-          act.ssid = env.nets[sel - 1];
+          confirm = true;  // hoi Noi / Quen cho mang nay
+          confirmSel = 0;
         }
       } else if (page == Page::Notify && !detail && sel >= 0 && sel < static_cast<int>(notes.size())) {
         detail = true;
@@ -60,8 +63,8 @@ void Model::press(Key k, uint32_t now) {
       if (inside && confirm) {
         confirm = false;
       } else if (inside && page == Page::Settings && sub == 1) {
-        if (sel >= 1 && sel - 1 < static_cast<int>(env.nets.size())) { confirm = true; confirmSel = 1; }  // giu OK tren mang: hoi quen
-        else { sub = 0; sel = 1; }
+        sub = 0;  // giu OK = Back: ve Cai dat (con tro o muc Wi-Fi)
+        sel = 1;
       } else if (inside) {
         if (detail) { detail = false; scroll = 0; } else inside = false;
       } else {

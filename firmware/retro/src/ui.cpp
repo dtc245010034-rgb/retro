@@ -395,13 +395,12 @@ void pageWifi(lv_obj_t* p, const Theme& t, const Model& m) {
   const int sel = m.sel;
   if (m.confirm && sel >= 1 && sel <= n) {
     rect(p, 12, y0, 144, 48, t.panel, 6);
-    lab(p, 17, y0 + 1, 134, Fnt::S11B, t.cream, "Quên mạng này?", Mode::Dots, Al::Center);
-    lab(p, 17, y0 + 14, 134, Fnt::S11, t.sand, e.nets[sel - 1], Mode::Dots, Al::Center);
+    lab(p, 17, y0 + 6, 134, Fnt::S11B, t.cream, e.nets[sel - 1], Mode::Dots, Al::Center);
     for (int b = 0; b < 2; ++b) {
       const bool hot = m.confirmSel == b;
       const int x = 24 + b * 62;
-      rect(p, x, y0 + 31, 50, 14, hot ? t.moss : t.off, 7);
-      lab(p, x, y0 + 32, 50, Fnt::S11B, hot ? t.bg : t.cream, b == 0 ? "Có" : "Không", Mode::Clip, Al::Center);
+      rect(p, x, y0 + 28, 50, 16, hot ? t.moss : t.off, 8);
+      lab(p, x, y0 + 29, 50, Fnt::S11B, hot ? t.bg : t.cream, b == 0 ? "Nối" : "Quên", Mode::Clip, Al::Center);
     }
   } else {
     int start = sel - rows + 1 < 0 ? 0 : sel - rows + 1;

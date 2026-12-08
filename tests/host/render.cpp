@@ -621,11 +621,12 @@ static void extraShots() {
     shot("6-wifi-5mang-dau", f);
     f.sel = 3; shot("6-wifi-5mang-giua", f);
     f.sel = 5; shot("6-wifi-5mang-cuoi", f); CHECK(f.sel == 5);
-    f.confirm = true; f.sel = 4; f.confirmSel = 1;
-    shot("6-wifi-quen-khong", f); expect({"Quên mạng này?", "Có", "Không"});
-    f.confirmSel = 0; shot("6-wifi-quen-co", f);
-    Model g = wifi(2); g.confirm = true; g.sel = 1; g.env.nets[0] = std::string(32, 'W');
-    shot("6-wifi-quen-32W", g);
+    f.confirm = true; f.sel = 4; f.confirmSel = 0;
+    shot("6-wifi-the-noi", f); expect({"Ký túc xá B3 - Tầng 4 - P.4", "Nối", "Quên"});
+    f.confirmSel = 1; shot("6-wifi-the-quen", f);
+    f.sel = 1; shot("6-wifi-the-32byte", f); expect({long32.c_str(), "Nối", "Quên"});
+    Model g = wifi(2); g.confirm = true; g.sel = 1; g.confirmSel = 1; g.env.nets[0] = std::string(32, 'W');
+    shot("6-wifi-the-32W", g);
   }
   {  // sel vuot gioi han khi danh sach co lai: uiSync ep ve hop le
     Model m = makeModel(false, 0);

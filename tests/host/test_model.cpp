@@ -284,32 +284,35 @@ int main() {
     CHECK(m.sel == 2);
     m.press(Key::Up, 20);
     CHECK(m.sel == 1);
-    m.press(Key::Ok, 21);                      // chon mang 0: noi ngay
-    CHECK(m.act.kind == UiAct::Connect && m.act.ssid == "Dog");
+    m.press(Key::Ok, 21);                      // Ok tren mang: mo the Noi / Quen, mac dinh Noi
+    CHECK(m.confirm && m.confirmSel == 0 && m.act.kind == UiAct::None && m.sub == 1);
+    m.press(Key::Ok, 22);                      // Noi
+    CHECK(!m.confirm && m.act.kind == UiAct::Connect && m.act.ssid == "Dog");
     m.act = UiAct();
-    // giu OK tren mang: hoi quen, mac dinh Khong
-    m.press(Key::Back, 30);
-    CHECK(m.confirm && m.confirmSel == 1 && m.sub == 1 && m.inside);
-    m.press(Key::Ok, 31);                      // Khong
-    CHECK(!m.confirm && m.act.kind == UiAct::None && m.env.nets.size() == 2 && m.sub == 1 && m.sel == 1);
-    // Co: yeu cau quen mang sel-1
-    m.press(Key::Down, 32); m.press(Key::Back, 33);
-    CHECK(m.confirm && m.sel == 2);
-    m.press(Key::Up, 34);                      // doi sang Co
-    CHECK(m.confirmSel == 0 && m.sel == 2);
-    m.press(Key::Ok, 35);
-    CHECK(!m.confirm && m.act.kind == UiAct::Forget && m.act.ssid == "402");
+    m.press(Key::Ok, 23); m.press(Key::Down, 24); CHECK(m.confirmSel == 1);
+    m.press(Key::Down, 25); CHECK(m.confirmSel == 0);   // Up/Down doi qua lai giua hai nut
+    m.press(Key::Down, 26);
+    m.press(Key::Ok, 27);                      // Quen
+    CHECK(!m.confirm && m.act.kind == UiAct::Forget && m.act.ssid == "Dog" && m.sel == 1);
     m.act = UiAct();
-    // Back khi dang hoi = huy
-    m.press(Key::Back, 36); CHECK(m.confirm);
-    m.press(Key::Back, 37); CHECK(!m.confirm && m.sub == 1 && m.act.kind == UiAct::None);
-    // giu OK o trang con (khong tren mang): ve Cai dat, con tro o muc Wi-Fi
-    m.press(Key::Up, 38); m.press(Key::Up, 39);
-    CHECK(m.sel == 0);
-    m.press(Key::Back, 40);
-    CHECK(m.sub == 0 && m.inside && m.page == Page::Settings && m.sel == 1);
-    m.press(Key::Back, 41);
+    // giu OK khi the dang mo: chi dong the, giu sel, khong lam gi
+    m.press(Key::Down, 30); CHECK(m.sel == 2);
+    m.press(Key::Ok, 31); CHECK(m.confirm);
+    m.press(Key::Back, 32);
+    CHECK(!m.confirm && m.sub == 1 && m.inside && m.sel == 2 && m.act.kind == UiAct::None);
+    // giu OK tren mot dong mang (the dong): ve Cai dat, con tro o muc Wi-Fi
+    m.press(Key::Back, 33);
+    CHECK(m.sub == 0 && m.inside && m.page == Page::Settings && m.sel == 1 && !m.confirm);
+    m.press(Key::Back, 34);
     CHECK(!m.inside);
+  }
+  {  // giu OK o dong "Bat/tat" cung ve Cai dat
+    Model m;
+    m.page = Page::Settings; m.env.nets = {"Dog"};
+    m.press(Key::Ok, 1); m.itemCount = 5; m.press(Key::Down, 2); m.press(Key::Ok, 3);
+    CHECK(m.sub == 1 && m.sel == 0);
+    m.press(Key::Back, 4);
+    CHECK(m.sub == 0 && m.inside && m.sel == 1);
   }
   {  // khong co mang: giu OK o trang con ve Cai dat ngay; Ok o muc Cai dat khac khong vao Wi-Fi
     Model m;
@@ -326,8 +329,8 @@ int main() {
     syncNets(m, w);
     CHECK(m.env.nets.size() == 3 && m.env.nets[1] == "402");
     m.page = Page::Settings; m.inside = true; m.sub = 1; m.sel = 2;   // "402"
-    m.press(Key::Back, 1); m.press(Key::Up, 2);                         // hoi quen "402", chon Co
-    CHECK(m.confirm && m.confirmSel == 0);
+    m.press(Key::Ok, 1); m.press(Key::Down, 2);                         // the "402", chon Quen
+    CHECK(m.confirm && m.confirmSel == 1);
     w.forget("402");                                                    // PC go truoc khi bam Co
     m.press(Key::Ok, 3);
     CHECK(m.act.kind == UiAct::Forget && m.act.ssid == "402");
@@ -341,7 +344,7 @@ int main() {
     w2.add("A", ""); w2.add("B", ""); w2.add("C", "");
     syncNets(k, w2);
     k.page = Page::Settings; k.inside = true; k.sub = 1; k.sel = 1; k.itemCount = 4;
-    k.press(Key::Back, 10); k.press(Key::Up, 11);        // quen "A": chon Co
+    k.press(Key::Ok, 10); k.press(Key::Down, 11);        // quen "A": chon Quen
     k.press(Key::Ok, 12);
     CHECK(!applyUiAct(k, w2, 12));
     CHECK(w2.nets().size() == 2 && w2.nets()[0].ssid == "B");
@@ -349,8 +352,9 @@ int main() {
     k.sel = 0;
     k.press(Key::Ok, 13);                                // tat Wi-Fi
     CHECK(applyUiAct(k, w2, 13) && !w2.enabled() && !k.cfg.wifi);
-    k.press(Key::Down, 14); k.press(Key::Ok, 15);        // roi chon mang "B" (Wi-Fi dang tat: khong dap)
-    CHECK(!applyUiAct(k, w2, 15) && k.act.kind == UiAct::None);
+    k.press(Key::Down, 14); k.press(Key::Ok, 15);        // mo the "B", Noi (Wi-Fi dang tat: WifiMgr khong dap)
+    k.press(Key::Ok, 15);
+    CHECK(k.act.kind == UiAct::Connect && !applyUiAct(k, w2, 15) && k.act.kind == UiAct::None && w2.state() == WifiState::Off);
     k.sel = 0; k.press(Key::Ok, 16);
     CHECK(applyUiAct(k, w2, 16) && w2.enabled() && k.cfg.wifi);
   }

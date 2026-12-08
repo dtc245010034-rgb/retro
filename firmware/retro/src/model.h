@@ -79,8 +79,8 @@ struct Model {
   int scrollMax = 0;    // UI dat: so dong cuon duoc toi da cua chi tiet hien tai
   // Cai dat > Wi-Fi: sub = 1 la trang con. Muc: 0 = Bat/tat, 1..N = mang da luu (N = env.nets.size()).
   int sub = 0;
-  bool confirm = false;  // dang hoi "Quen mang nay?" cho mang sel-1
-  int confirmSel = 1;    // 0 = Co, 1 = Khong (mac dinh Khong)
+  bool confirm = false;  // the chon cho mang sel-1: Noi / Quen
+  int confirmSel = 0;    // 0 = Noi, 1 = Quen (mac dinh Noi)
   UiAct act;
   Env env;
   TimeSource timeSrc;    // nguon gio (NTP hoac PC); tick() day Env.minutes/date moi giay
