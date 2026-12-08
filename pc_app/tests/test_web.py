@@ -35,8 +35,10 @@ async def srv(tmp_path):
 
 
 async def authed_session(base):
+    """Dang nhap that: doi ?t= lay cookie (ma chi dung duoc mot lan)."""
     s = aiohttp.ClientSession(cookie_jar=aiohttp.CookieJar(unsafe=True))
-    s.cookie_jar.update_cookies({COOKIE: TOKEN}, aiohttp.client.URL(base))
+    async with s.get(base + "/?t=" + TOKEN, allow_redirects=False) as r:
+        assert r.status == 302
     return s
 
 
@@ -58,8 +60,11 @@ async def test_token_exchange(srv):
         async with s.get(base + "/?t=" + TOKEN, allow_redirects=False) as r:
             assert r.status == 302 and r.headers["Location"] == "/"
             c = r.cookies[COOKIE]
-            assert c.value == TOKEN and c["httponly"] and c["samesite"].lower() == "strict"
+            assert c.value and c.value != TOKEN and c["httponly"] and c["samesite"].lower() == "strict"
+        async with s.get(base + "/?t=" + TOKEN, allow_redirects=False) as r:  # dung lai: bi tu choi
+            assert r.status == 403
         async with s.get(base + "/api/status") as r:  # cookie jar giu cookie
+            assert r.headers["Cache-Control"] == "no-store"
             assert r.status == 200
             d = await r.json()
             assert d["link"] is True and d["fw"] == "0.5"
@@ -121,3 +126,85 @@ async def test_dock_set_error_and_link_down(srv):
 async def test_listens_loopback_only(srv):
     runner = srv[4]
     assert all(a[0] == "127.0.0.1" for a in runner.addresses)
+
+
+async def test_cookie_value_is_token_rejected(srv):
+    base = srv[0]
+    async with aiohttp.ClientSession(cookie_jar=aiohttp.CookieJar(unsafe=True)) as s:
+        s.cookie_jar.update_cookies({COOKIE: TOKEN}, aiohttp.client.URL(base))
+        async with s.get(base + "/api/status") as r:
+            assert r.status == 403
+
+
+async def test_spoofed_host_403(srv):
+    base, port = srv[0], srv[1]
+    s = await authed_session(base)
+    async with s:
+        for h in ("evil.example", f"evil.example:{port}", f"127.0.0.1:{port + 1}"):
+            async with s.get(base + "/api/status", headers={"Host": h}) as r:
+                assert r.status == 403, h
+            async with s.get(base + "/api/status", headers={"Host": h, "Origin": "http://" + h}) as r:
+                assert r.status == 403, h
+        with pytest.raises(aiohttp.WSServerHandshakeError):
+            await s.ws_connect(base + "/ws", headers={"Host": f"evil.example:{port}",
+                                                      "Origin": f"http://evil.example:{port}"})
+        # localhost:PORT hop le
+        async with s.get(base + "/api/status", headers={"Host": f"localhost:{port}"}) as r:
+            assert r.status == 200
+        async with s.get(base + "/api/status", headers={"Origin": f"http://localhost:{port}"}) as r:
+            assert r.status == 200
+
+
+async def test_set_whitelist_and_no_timeout_injection(srv):
+    base, _, dock, _, _ = srv
+    s = await authed_session(base)
+    async with s:
+        for body in ({"timeout": 1e9}, {"cmd": "wifi_forget"}, {"id": 5}, {"theme": 1, "evil": 1}, {"city": ["x"]}):
+            async with s.post(base + "/api/dock/set", json=body) as r:
+                assert r.status == 400, body
+        assert not any(d["cmd"] == "set" for d in dock.received)
+        async with s.post(base + "/api/dock/set", json={"theme": 2, "brightness": 100, "city": "Hà Nội"}) as r:
+            assert r.status == 200
+        got = [d for d in dock.received if d["cmd"] == "set"][0]
+        assert got["theme"] == 2 and got["city"] == "Hà Nội"
+
+
+async def test_outbound_limits_400(srv):
+    base, _, dock, _, _ = srv
+    s = await authed_session(base)
+    async with s:
+        bad = [("/api/wifi/add", {"ssid": "", "pass": ""}),
+               ("/api/wifi/add", {"ssid": "a" * 33, "pass": ""}),
+               ("/api/wifi/add", {"ssid": "ok", "pass": "short"}),
+               ("/api/wifi/add", {"ssid": "ok", "pass": "p" * 64}),
+               ("/api/wifi/add", {"ssid": "ok", "pass": 12345678}),
+               ("/api/wifi/forget", {"ssid": "a" * 33}),
+               ("/api/dock/set", {"city": "x" * 2500})]
+        for path, b in bad:
+            async with s.post(base + path, json=b) as r:
+                assert r.status == 400, (path, str(b)[:30])
+        assert not any(d["cmd"] in ("wifi_add", "wifi_forget", "set") for d in dock.received)
+        for b in ({"ssid": "ok", "pass": ""}, {"ssid": "a" * 32, "pass": "p" * 63}, {"ssid": "ok", "pass": "p" * 8}):
+            async with s.post(base + "/api/wifi/add", json=b) as r:
+                assert r.status == 200
+
+
+async def test_cmd_timeout_status_keeps_link(srv):
+    base, _, dock, link, _ = srv
+    dock.hang_on = "wifi_list"
+    s = await authed_session(base)
+    async with s:
+        async with s.get(base + "/api/wifi/list") as r:
+            assert r.status == 504
+        assert link.connected
+
+
+async def test_shutdown_closes_ws(srv):
+    base, _, _, _, runner = srv
+    s = await authed_session(base)
+    async with s:
+        ws = await s.ws_connect(base + "/ws")
+        await ws.receive_json()
+        await asyncio.wait_for(runner.cleanup(), 5)
+        m = await asyncio.wait_for(ws.receive(), 2)
+        assert m.type in (aiohttp.WSMsgType.CLOSE, aiohttp.WSMsgType.CLOSING, aiohttp.WSMsgType.CLOSED)

@@ -17,12 +17,18 @@ import serial_asyncio
 log = logging.getLogger("retro.link")
 
 DOCK_VID, DOCK_PID = 0x1A86, 0x55D3  # CH343; khong nhan Super Mini 303a:1001
-HELLO_WAIT = 1.5  # cho hello khoi dong; qua han thi hoi bang lenh hello (tong toi da 5 s)
+HELLO_WAIT = 1.5     # cho hello khoi dong truoc khi hoi bang lenh hello
+HELLO_BUDGET = 5.0   # tong thoi gian cho dock san sang (hello su kien HOAC tra loi lenh hello)
+MAX_FRAME = 2000     # dock gioi han dong 2048 byte; qua la dock tra "line too long" voi id null
 MAX_LINE = 8192
 
 
 class LinkDown(Exception):
     pass
+
+
+class CmdTimeout(Exception):
+    """Mot lenh khong duoc tra loi trong han; cong van noi (khac LinkDown)."""
 
 
 class DockError(Exception):
@@ -69,6 +75,8 @@ class Link:
         self._transport = None
         self._lost: asyncio.Event | None = None
         self._hello: asyncio.Event | None = None
+        self._alive = False       # dock da san sang (da qua hello) trong phien nay
+        self._tasks: set[asyncio.Task] = set()
 
     def on_event(self, cb):
         self._cbs.append(cb)
@@ -93,8 +101,17 @@ class Link:
         if not isinstance(d, dict):
             return
         if "evt" in d:
-            if d["evt"] == "hello" and self._hello is not None:
-                self._hello.set()
+            if d["evt"] == "hello":
+                if self._hello is not None:
+                    self._hello.set()
+                if self._alive:  # dock khoi dong lai giua phien: mat gio, lenh dang cho khong bao gio duoc tra loi
+                    log.warning("dock khoi dong lai")
+                    self._fail_pending(CmdTimeout("dock khoi dong lai"))
+                    self._emit({"evt": "dock_reboot"})
+                    t = asyncio.ensure_future(self._sync_time())
+                    self._tasks.add(t)
+                    t.add_done_callback(self._tasks.discard)
+                    return
             if self.connected or d["evt"] == "hello":
                 self._emit(d)
             return
@@ -107,11 +124,17 @@ class Link:
             self._lost.set()
         self._fail_pending()
 
-    def _fail_pending(self):
+    def _fail_pending(self, exc: Exception | None = None):
         p, self._pending = self._pending, {}
         for f in p.values():
             if not f.done():
-                f.set_exception(LinkDown("mat ket noi dock"))
+                f.set_exception(exc or LinkDown("mat ket noi dock"))
+
+    async def _sync_time(self):
+        try:
+            await self._send("time", 2.0, {"epoch": int(time.time())})
+        except (LinkDown, CmdTimeout, DockError) as e:
+            log.warning("gui time loi: %s", e)
 
     # --- lenh ---
     async def cmd(self, cmd: str, timeout: float = 3.0, **kw) -> dict:
@@ -123,15 +146,18 @@ class Link:
         tr = self._transport
         if tr is None or tr.is_closing():
             raise LinkDown("chua noi dock")
-        self._next_id += 1
-        i = self._next_id
+        i = self._next_id + 1
+        line = (json.dumps(dict(id=i, cmd=cmd, **kw), ensure_ascii=False) + "\n").encode()
+        if len(line) > MAX_FRAME:
+            raise ValueError("lenh qua dai")  # khong gui gi toi dock
+        self._next_id = i
         fut = asyncio.get_running_loop().create_future()
         self._pending[i] = fut
         try:
-            tr.write((json.dumps(dict(id=i, cmd=cmd, **kw), ensure_ascii=False) + "\n").encode())
+            tr.write(line)
             r = await asyncio.wait_for(fut, timeout)
         except asyncio.TimeoutError:
-            raise LinkDown("dock khong tra loi: " + cmd) from None
+            raise CmdTimeout("dock khong tra loi: " + cmd) from None
         finally:
             self._pending.pop(i, None)
         if not r.get("ok"):
@@ -154,6 +180,7 @@ class Link:
     def _teardown(self):
         was = self.connected
         self.connected = False
+        self._alive = False
         if self._transport is not None:
             self._transport.close()
             self._transport = None
@@ -161,6 +188,41 @@ class Link:
         if was:
             log.info("mat ket noi dock")
             self._emit({"evt": "link", "up": False})
+
+    async def _wait_ready(self, port) -> bool:
+        """Cho dock san sang trong HELLO_BUDGET: su kien hello khoi dong HOAC tra loi (bat ky) cho lenh hello hoi.
+        Khong bao gio dong cong khi chua het ngan sach, de dock khong bi reset lai lien tuc."""
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + HELLO_BUDGET
+        try:
+            await asyncio.wait_for(self._hello.wait(), HELLO_WAIT)
+            return True
+        except asyncio.TimeoutError:
+            pass
+        hello = asyncio.ensure_future(self._hello.wait())
+        lost = asyncio.ensure_future(self._lost.wait())
+        probe = asyncio.ensure_future(self._send("hello", max(0.1, deadline - loop.time()), {}))
+        waiting = {hello, lost, probe}
+        try:
+            while waiting:
+                done, _ = await asyncio.wait(waiting, timeout=max(0.0, deadline - loop.time()),
+                                             return_when=asyncio.FIRST_COMPLETED)
+                if not done:
+                    break
+                if lost in done:
+                    return False
+                if hello in done:
+                    return True
+                if probe in done:
+                    waiting.discard(probe)
+                    if probe.exception() is None or isinstance(probe.exception(), DockError):
+                        return True  # ok:false van la dock dang song
+            log.warning("dock khong san sang tren %s", port)
+            return False
+        finally:
+            for t in (hello, lost, probe):
+                t.cancel()
+            await asyncio.gather(hello, lost, probe, return_exceptions=True)
 
     async def _session(self):
         port = self.find_port()
@@ -170,20 +232,16 @@ class Link:
         self._lost, self._hello = asyncio.Event(), asyncio.Event()
         self._transport, _ = await serial_asyncio.create_serial_connection(
             loop, lambda: _Proto(self._on_line, self._on_lost), port, baudrate=self.baud)
-        try:
-            await asyncio.wait_for(self._hello.wait(), HELLO_WAIT)
-        except asyncio.TimeoutError:
-            # Cong khong reset dock nen khong co hello khoi dong: hoi mot lan; tra loi coi nhu da san sang.
-            try:
-                await self._send("hello", 2.0, {})
-            except (LinkDown, DockError):
-                log.warning("dock khong tra loi hello tren %s", port)
-                return
+        self._alive = False
+        if not await self._wait_ready(port):
+            return
+        self._alive = True
         try:
             await self._send("time", 2.0, {"epoch": int(time.time())})
-        except (LinkDown, DockError) as e:
-            log.warning("gui time loi: %s", e)
+        except LinkDown:
             return
+        except (CmdTimeout, DockError) as e:
+            log.warning("gui time loi: %s", e)
         self.connected = True
         log.info("da noi dock tren %s", port)
         self._emit({"evt": "link", "up": True})
