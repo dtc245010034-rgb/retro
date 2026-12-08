@@ -225,6 +225,19 @@ int main() {
     run(m, h, R"({"id":10,"cmd":"time","epoch":1.5})"); CHECK(err("bad value") && R["key"] == "epoch");
     CHECK(m.timeSrc.epochAt(5000) == 1796230800);  // loi thi khong doi gio
   }
+  // ---- time{epoch}: ngoai 1700000000..4102444800 thi khoa "epoch", khong doi gio
+  {
+    Model m; FakeHost h;
+    run(m, h, R"({"id":11,"cmd":"time","epoch":1699999999})"); CHECK(err("bad value") && R["key"] == "epoch");
+    run(m, h, R"({"id":11,"cmd":"time","epoch":4102444801})"); CHECK(err("bad value") && R["key"] == "epoch");
+    run(m, h, R"({"id":11,"cmd":"time","epoch":0})"); CHECK(err("bad value") && R["key"] == "epoch");
+    run(m, h, R"({"id":11,"cmd":"time","epoch":-5})"); CHECK(err("bad value") && R["key"] == "epoch");
+    run(m, h, R"({"id":11,"cmd":"time","epoch":9223372036854775807})"); CHECK(err("bad value") && R["key"] == "epoch");
+    CHECK(!m.timeSrc.valid());
+    run(m, h, R"({"id":12,"cmd":"time","epoch":1700000000})"); CHECK(ok());
+    run(m, h, R"({"id":13,"cmd":"time","epoch":4102444800})"); CHECK(ok());
+    CHECK(m.timeSrc.epochAt(1000) == 4102444800);
+  }
   if (g_fail) { std::printf("test_proto: %d / %d THAT BAI\n", g_fail, g_checks); return 1; }
   std::printf("test_proto: %d kiem tra DAT\n", g_checks);
   return 0;

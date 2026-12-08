@@ -17,6 +17,8 @@ class TimeSource {
   bool valid() const { return valid_; }
   // Epoch tai thoi diem now (giay, lam tron xuong), noi suy tu moc gan nhat. Chua co nguon thi 0.
   int64_t epochAt(uint32_t now) const;
+  // Dat lai moc ve (epochAt(now), now) de khoang cach luon nho (< 24,8 ngay, gioi han so sanh co dau). Khong doi epochAt.
+  void rebase(uint32_t now);
 
  private:
   void set(int64_t epoch, uint32_t now) { base_ = epoch; at_ = now; valid_ = true; }

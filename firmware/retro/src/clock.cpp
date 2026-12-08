@@ -46,3 +46,12 @@ int64_t TimeSource::epochAt(uint32_t now) const {
   if (ms < 0 && ms % 1000 != 0) s -= 1;  // lam tron xuong ca khi truoc moc
   return base_ + s;
 }
+
+void TimeSource::rebase(uint32_t now) {
+  if (!valid_) return;
+  const int32_t ms = static_cast<int32_t>(now - at_);
+  int64_t s = ms / 1000;
+  if (ms < 0 && ms % 1000 != 0) s -= 1;
+  base_ += s;
+  at_ += static_cast<uint32_t>(s * 1000);  // giu phan le ms; cong modulo 2^32 dung ca khi s am
+}

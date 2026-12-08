@@ -70,6 +70,7 @@ void Model::addNote(Notification n, uint32_t now) {
 
 void Model::tick(uint32_t now) {
   if (cfg.idleSec > 0 && (uint32_t)(now - lastInput) >= (uint32_t)cfg.idleSec * 1000u) idle = true;
+  timeSrc.rebase(now);  // moi vong: khoang cach moc luon ngan, noi suy dung ke ca khi millis tran
   if (timeSrc.valid() && (!clockShown || (int32_t)(now - clockAt) >= 0)) {
     clockShown = true;
     clockAt = now + 1000;

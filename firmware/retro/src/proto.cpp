@@ -244,8 +244,12 @@ std::string handleLine(const std::string& line, Model& m, ProtoHost& host, uint3
   } else if (cmd == "time") {
     // epoch: giay UTC (so nguyen). PC gui khi cam USB; nguon moi nhat thang (xem TimeSource)
     JsonVariantConst ep = o["epoch"];
+    // chi nhan 2023-11-14 .. 2100-01-01 (cung nguong voi nhanh NTP); ngoai khoang thi khong doi gio
+    constexpr int64_t kEpochMin = 1700000000, kEpochMax = 4102444800;
     if (!ep.is<int64_t>()) return failKey(id, "epoch");
-    m.timeSrc.fromPc(ep.as<int64_t>(), now);
+    const int64_t v = ep.as<int64_t>();
+    if (v < kEpochMin || v > kEpochMax) return failKey(id, "epoch");
+    m.timeSrc.fromPc(v, now);
   } else if (cmd == "beep") {
     JsonVariantConst ms = o["ms"];
     long v = 100;

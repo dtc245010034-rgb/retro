@@ -98,6 +98,34 @@ int main() {
     CHECK(m.env.minutes == 10 * 60);
   }
 
+  // ---- rebase: 30 ngay mo phong, moc tu 0xFFFFF000 (vuot qua mot lan millis tran), moi gio rebase
+  {
+    const int64_t base = 1796230800;
+    const uint32_t at = 0xFFFFF000u;
+    TimeSource ts, never;  // never: khong bao gio rebase, de chung minh loi neu thieu buoc nay
+    ts.fromPc(base, at);
+    never.fromPc(base, at);
+    bool neverWrong = false;
+    for (uint32_t h = 1; h <= 720; ++h) {
+      const uint32_t now = at + h * 3600000u;  // uint32: tran qua 0
+      ts.rebase(now);
+      CHECK(ts.epochAt(now) == base + (int64_t)h * 3600);
+      CHECK(ts.epochAt(now + 1234) == base + (int64_t)h * 3600 + 1);
+      if (never.epochAt(now) != base + (int64_t)h * 3600) neverWrong = true;
+    }
+    CHECK(neverWrong);  // khong rebase thi sai sau 24,8 ngay (kiem tra test nay that su co y nghia)
+    TimeSource none;
+    none.rebase(12345);
+    CHECK(!none.valid() && none.epochAt(12345) == 0);
+    // Model: tick moi gio thi epoch van dung qua 30 ngay
+    Model m;
+    m.timeSrc.fromPc(base, at);
+    for (uint32_t h = 1; h <= 720; ++h) {
+      const uint32_t now = at + h * 3600000u;
+      m.tick(now);
+      CHECK(m.timeSrc.epochAt(now) == base + (int64_t)h * 3600);
+    }
+  }
   if (g_fail) { std::printf("test_clock: %d / %d THAT BAI\n", g_fail, g_checks); return 1; }
   std::printf("test_clock: %d kiem tra DAT\n", g_checks);
   return 0;
