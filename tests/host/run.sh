@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Chay test host cho firmware/retro.
 #   bash tests/host/run.sh          chay het (nhanh roi render)
-#   bash tests/host/run.sh fast     chi test nhanh (test_*.cpp: model, text, settings, keys, proto), khong can LVGL
+#   bash tests/host/run.sh fast     chi test nhanh (test_*.cpp: model, text, settings, keys, proto, clock), khong can LVGL
 # Can: LVGL 9.6.0 o $LVGL_DIR va ArduinoJson 7 o $ARDUINOJSON_DIR (mac dinh ~/Arduino/libraries/...).
 #   bash tests/host/run.sh render   chi test dung anh LVGL (render.cpp), xuat PNG ra tests/host/out/
 # Moi test co danh sach nguon rieng (ham sources_for): file chi chay tren board (Arduino) khong bao gio vao build host.
@@ -19,11 +19,12 @@ mkdir -p "$OUT"
 sources_for() {
   case "$1" in
     test_text)  echo "text.cpp" ;;
-    test_model) echo "model.cpp text.cpp" ;;
+    test_model) echo "model.cpp text.cpp clock.cpp" ;;
     test_settings) echo "settings.cpp" ;;
     test_keys) echo "keys.cpp" ;;
     test_wifimgr) echo "wifimgr.cpp" ;;
-    test_proto) echo "proto.cpp settings.cpp model.cpp text.cpp wifimgr.cpp" ;;
+    test_clock) echo "clock.cpp model.cpp text.cpp" ;;
+    test_proto) echo "proto.cpp settings.cpp model.cpp text.cpp wifimgr.cpp clock.cpp" ;;
     *) echo "khong co danh sach nguon cho test: $1 (them vao sources_for trong tests/host/run.sh)" >&2; return 1 ;;
   esac
 }
@@ -65,7 +66,7 @@ run_render() {
   done
   mkdir -p tests/host/out
   g++ -std=c++17 -O1 -Wall -Wextra -Werror -DLV_CONF_INCLUDE_SIMPLE -I"$SRC" -isystem "$LVGL" \
-      tests/host/render.cpp "$SRC/ui.cpp" "$SRC/theme.cpp" "$SRC/model.cpp" "$SRC/text.cpp" \
+      tests/host/render.cpp "$SRC/ui.cpp" "$SRC/theme.cpp" "$SRC/model.cpp" "$SRC/text.cpp" "$SRC/clock.cpp" \
       "${o[@]}" "$OUT"/lvgl_obj/*.o -lm -o "$OUT/render"
   "$OUT/render" tests/host/out
 }

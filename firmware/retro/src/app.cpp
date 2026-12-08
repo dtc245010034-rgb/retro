@@ -147,7 +147,7 @@ void appLoop() {
     g_m.press(k, now);
   }
   pollSense(now);
-  netLoop(g_wifi, g_m.env, now, sendLine);
+  netLoop(g_wifi, g_m.env, g_m.timeSrc, now, sendLine);
   g_m.tick(now);
 
   if (g_saveDue && (int32_t)(now - g_changedAt) >= (int32_t)kSaveDelayMs) {

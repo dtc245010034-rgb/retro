@@ -70,6 +70,13 @@ void Model::addNote(Notification n, uint32_t now) {
 
 void Model::tick(uint32_t now) {
   if (cfg.idleSec > 0 && (uint32_t)(now - lastInput) >= (uint32_t)cfg.idleSec * 1000u) idle = true;
+  if (timeSrc.valid() && (!clockShown || (int32_t)(now - clockAt) >= 0)) {
+    clockShown = true;
+    clockAt = now + 1000;
+    const LocalTime t = toLocal(timeSrc.epochAt(now));
+    env.minutes = t.minutes;
+    env.date = dateLabel(t);
+  }
 }
 
 int Model::unread() const {

@@ -5,12 +5,14 @@
 #ifdef ARDUINO
 #include <cstdint>
 #include <string>
+#include "clock.h"
 #include "model.h"
 #include "wifimgr.h"
 
 void netInit(WifiMgr& w);  // doc mang da luu tu NVS vao w, dang ky su kien, dat che do STA
 // Moi vong appLoop: xu ly su kien, thi hanh tick(), cap nhat env, luu NVS khi danh sach doi, xu ly ket qua quet.
+// Khi co mang: configTime (NTP) mot lan, roi nap gio NTP vao ts (2 s/lan den khi co gio, sau do 60 s/lan).
 // emit gui mot dong ra USB (su kien "wifi", "scan").
-void netLoop(WifiMgr& w, Env& env, uint32_t now, void (*emit)(const std::string&));
+void netLoop(WifiMgr& w, Env& env, TimeSource& ts, uint32_t now, void (*emit)(const std::string&));
 bool netScan(bool wifiOn);  // bat dau quet khong chan; false neu Wi-Fi tat hoac khong quet duoc
 #endif

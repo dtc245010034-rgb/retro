@@ -2,6 +2,7 @@
 #include "net.h"
 #include <Preferences.h>
 #include <WiFi.h>
+#include <time.h>
 #include <atomic>
 #include <vector>
 #include "proto.h"
@@ -80,6 +81,8 @@ int g_prevReason = 0;
 uint32_t g_rssiAt = 0;
 bool g_rssiNow = true;  // doc RSSI ngay (khong dung g_rssiAt = 0: so sanh co dau hong sau ~24,8 ngay)
 std::string g_ssid, g_ip;
+bool g_timeCfg = false;  // configTime da goi (lan dau co mang)
+uint32_t g_ntpAt = 0;    // millis() den lan doc gio NTP ke tiep
 
 void connectTo(const WifiNet& n) {
   WiFi.disconnect(false, false);  // huy lan thu truoc (su kien ly do 8 bi WifiMgr bo qua)
@@ -109,7 +112,7 @@ bool netScan(bool wifiOn) {
   return true;
 }
 
-void netLoop(WifiMgr& w, Env& env, uint32_t now, void (*emit)(const std::string&)) {
+void netLoop(WifiMgr& w, Env& env, TimeSource& ts, uint32_t now, void (*emit)(const std::string&)) {
   Ev ev;
   while (popEv(ev)) {
     if (ev.kind == 1) {
@@ -117,6 +120,11 @@ void netLoop(WifiMgr& w, Env& env, uint32_t now, void (*emit)(const std::string&
       g_ssid = cleanText(std::string(WiFi.SSID().c_str()), 32);
       g_ip = WiFi.localIP().toString().c_str();
       g_rssiNow = true;
+      if (!g_timeCfg) {
+        configTime(0, 0, "pool.ntp.org", "time.google.com");  // UTC; UI tu cong UTC+7
+        g_timeCfg = true;
+        g_ntpAt = now;
+      }
     } else {
       w.onDisconnected(ev.reason, now);
     }
@@ -146,6 +154,12 @@ void netLoop(WifiMgr& w, Env& env, uint32_t now, void (*emit)(const std::string&
     env.ip.clear();
     env.rssi = 0;
     env.bars = 0;
+  }
+  if (env.wifi && (int32_t)(now - g_ntpAt) >= 0) {
+    const time_t t = time(nullptr);
+    const bool synced = t > 1700000000;  // truoc khi SNTP xong, he thong con o nam 1970
+    if (synced) ts.fromNtp((int64_t)t, now);
+    g_ntpAt = now + (synced ? 60000u : 2000u);
   }
   if (st != g_prevState) {
     g_prevState = st;

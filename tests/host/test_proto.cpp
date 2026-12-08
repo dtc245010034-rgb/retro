@@ -214,6 +214,17 @@ int main() {
     feed(r, std::string(kMaxLine + 1, 'z') + "\n", L, tl); CHECK(L.size() == 5 && tl == 2);
     feed(r, std::string("\xff\0q\n", 4), L, tl); CHECK(L.size() == 6 && L[5].size() == 3);
   }
+  // ---- time{epoch}: nguon PC, ok; thieu/khong phai so nguyen -> khoa "epoch"
+  {
+    Model m; FakeHost h;
+    run(m, h, R"({"id":9,"cmd":"time","epoch":1796230800})", 5000);
+    CHECK(ok() && R["id"] == 9);
+    CHECK(m.timeSrc.valid() && m.timeSrc.epochAt(5000) == 1796230800);
+    run(m, h, R"({"id":10,"cmd":"time"})"); CHECK(err("bad value") && R["key"] == "epoch");
+    run(m, h, R"({"id":10,"cmd":"time","epoch":"1796230800"})"); CHECK(err("bad value") && R["key"] == "epoch");
+    run(m, h, R"({"id":10,"cmd":"time","epoch":1.5})"); CHECK(err("bad value") && R["key"] == "epoch");
+    CHECK(m.timeSrc.epochAt(5000) == 1796230800);  // loi thi khong doi gio
+  }
   if (g_fail) { std::printf("test_proto: %d / %d THAT BAI\n", g_fail, g_checks); return 1; }
   std::printf("test_proto: %d kiem tra DAT\n", g_checks);
   return 0;

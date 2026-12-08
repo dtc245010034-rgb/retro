@@ -5,6 +5,7 @@
 #include <deque>
 #include <string>
 #include <vector>
+#include "clock.h"
 #include "wifimgr.h"
 
 enum class Page { Home, Weather, Notify, Devices, Settings };
@@ -58,6 +59,9 @@ struct Model {
   int scroll = 0;       // dong da cuon trong chi tiet (moi lan bam cuon 2 dong)
   int scrollMax = 0;    // UI dat: so dong cuon duoc toi da cua chi tiet hien tai
   Env env;
+  TimeSource timeSrc;    // nguon gio (NTP hoac PC); tick() day Env.minutes/date moi giay
+  uint32_t clockAt = 0;  // millis() den luot cap nhat gio ke tiep
+  bool clockShown = false;
 
   void press(Key k, uint32_t now);
   void addNote(Notification n, uint32_t now);  // toi da 20, moi nhat truoc

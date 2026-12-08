@@ -241,6 +241,11 @@ std::string handleLine(const std::string& line, Model& m, ProtoHost& host, uint3
     w["rssi"] = m.env.rssi;
     w["err"] = wifiErrName(m.env.werr);
     w["reason"] = host.wifi().lastReason();
+  } else if (cmd == "time") {
+    // epoch: giay UTC (so nguyen). PC gui khi cam USB; nguon moi nhat thang (xem TimeSource)
+    JsonVariantConst ep = o["epoch"];
+    if (!ep.is<int64_t>()) return failKey(id, "epoch");
+    m.timeSrc.fromPc(ep.as<int64_t>(), now);
   } else if (cmd == "beep") {
     JsonVariantConst ms = o["ms"];
     long v = 100;
