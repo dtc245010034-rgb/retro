@@ -84,11 +84,13 @@ def _bad(err, **kw):
     return web.HTTPBadRequest(text=_j({"ok": False, "err": err, **kw}), content_type="application/json")
 
 
-def make_app(link: Link, cfg, token: str, filt=None, sender=None) -> web.Application:
+def make_app(link: Link, cfg, token: str, filt=None, sender=None, rotate=None) -> web.Application:
+    """rotate: ham khong doi so, goi sau moi lan doi ma dang nhap thanh cong, tra ma moi (cho ban chay thu hai)."""
+    from . import autostart
     from .apps import installed_apps
     from .notif import Filter, Note, app_key, cut_bytes
     filt = filt or Filter(cfg)
-    state = {"token_used": False}
+    state = {"token_used": False, "token": token}
     sessions: set[str] = set()
 
     def authed(req):
@@ -106,9 +108,12 @@ def make_app(link: Link, cfg, token: str, filt=None, sender=None) -> web.Applica
         t = req.query.get("t")
         if req.path == "/" and t is not None and req.method == "GET":
             tb = t.encode("utf-8", "surrogateescape")
-            if state["token_used"] or not hmac.compare_digest(tb, token.encode()):
+            if state["token_used"] or not hmac.compare_digest(tb, state["token"].encode()):
                 raise web.HTTPForbidden()
-            state["token_used"] = True  # ma tren URL dung mot lan; cookie la gia tri ngau nhien khac
+            if rotate is not None:
+                state["token"] = rotate()  # ma moi, van dung mot lan
+            else:
+                state["token_used"] = True  # ma tren URL dung mot lan; cookie la gia tri ngau nhien khac
             sid = secrets.token_urlsafe(32)
             sessions.add(sid)
             resp = web.HTTPFound("/")
@@ -292,6 +297,20 @@ def make_app(link: Link, cfg, token: str, filt=None, sender=None) -> web.Applica
         sender.submit(Note("Retro", "Thử thông báo", "Nếu thấy dòng này là dock đã nhận được.", True, force=True))
         return web.json_response({"ok": True})
 
+    async def autostart_get(req):
+        return web.json_response({"ok": True, "on": autostart.is_enabled()})
+
+    async def autostart_set(req):
+        d = await body(req)
+        if set(d) != {"on"} or not isinstance(d["on"], bool):
+            raise _bad("on")
+        try:
+            autostart.set_enabled(d["on"])
+        except OSError:
+            log.warning("khong ghi duoc muc tu khoi dong")
+            raise web.HTTPInternalServerError(text=_j({"ok": False, "err": "save"}), content_type="application/json")
+        return web.json_response({"ok": True, "on": autostart.is_enabled()})
+
     def bg_json():
         b = cfg.bg
         user = bool(BG_NAME_RE.match(b.path)) and (cfg.path.parent / "bg" / b.path).is_file()
@@ -422,6 +441,8 @@ def make_app(link: Link, cfg, token: str, filt=None, sender=None) -> web.Applica
     app.router.add_get("/api/apps/installed", apps_installed)
     app.router.add_delete("/api/apps/{name}", apps_del)
     app.router.add_post("/api/notify/test", notify_test)
+    app.router.add_get("/api/autostart", autostart_get)
+    app.router.add_post("/api/autostart", autostart_set)
     app.router.add_get("/api/bg", bg_get)
     app.router.add_post("/api/bg", bg_set)
     app.router.add_post("/api/bg/upload", bg_upload)

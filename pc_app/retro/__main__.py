@@ -2,22 +2,32 @@ import argparse
 import asyncio
 import logging
 import secrets
+import sys
 import webbrowser
-from pathlib import Path
 
+from .autostart import InstanceLock, config_dir
 from .config import Config
 from .link import Link, find_dock_port
 from .notif import Filter, NotifyMonitor, Sender
 from .web import make_app, start_server
 
 
-async def amain(args):
-    cfg = Config.load(Path.home() / ".config" / "retro" / "config.json")
+async def amain(args, lock):
+    cfg = Config.load(config_dir() / "config.json")
     link = Link(lambda: cfg.port_override or find_dock_port())
     token = secrets.token_urlsafe(32)
     filt = Filter(cfg)
     sender = Sender(link, filt.allows)
-    runner, port = await start_server(make_app(link, cfg, token, filt, sender))
+    box = {}
+
+    def rotate():
+        """Ma dang nhap moi sau moi lan dung, ghi vao file khoa cho ban chay thu hai."""
+        t = secrets.token_urlsafe(32)
+        lock.publish(box["port"], t)
+        return t
+    runner, port = await start_server(make_app(link, cfg, token, filt, sender, rotate))
+    box["port"] = port
+    lock.publish(port, token)
     url = f"http://127.0.0.1:{port}/?t={token}"
     print(f"Retro: {url}", flush=True)
     if not args.no_browser:
@@ -52,8 +62,18 @@ def main():
     ap.add_argument("--no-browser", action="store_true")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+    lock = InstanceLock()
+    if not lock.acquire():
+        r = lock.read_running()
+        if r is None:
+            print("Retro đang chạy.", flush=True)
+        else:
+            print(f"Retro đang chạy, mở: http://127.0.0.1:{r[0]}/", flush=True)
+            if not args.no_browser:
+                webbrowser.open(f"http://127.0.0.1:{r[0]}/?t={r[1]}")
+        sys.exit(0)
     try:
-        asyncio.run(amain(args))
+        asyncio.run(amain(args, lock))
     except KeyboardInterrupt:
         pass
 

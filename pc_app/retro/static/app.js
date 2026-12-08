@@ -462,6 +462,16 @@ $('#hz-clk').onchange = e => setDock({clock: +e.target.value});
 $('#hz-off').innerHTML = Array.from({length: 9}, (_, i) => (i - 4) / 2).map(v => `<option value="${v}">${v > 0 ? '+' : v < 0 ? '−' : ''}${dec(Math.abs(v))} độ</option>`).join('');
 $('#hz-off').onchange = e => setDock({tempOffset: +e.target.value});
 $('#hz-snd').onchange = e => setDock({sound: e.target.checked});
+async function loadAutostart() {
+  const r = await api('GET', '/api/autostart');
+  if (r.ok) $('#as-on').checked = !!r.d.on;
+}
+$('#as-on').onchange = async e => {
+  const want = e.target.checked, r = await api('POST', '/api/autostart', {on: want});
+  if (r.ok) {e.target.checked = !!r.d.on; say('as-msg', r.d.on ? 'Đã bật tự chạy khi bật máy.' : 'Đã tắt tự chạy khi bật máy.')}
+  else {e.target.checked = !want; say('as-msg', 'Không ghi được cài đặt tự chạy.', true)}
+};
+loadAutostart();
 $('#bg-list').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   BG.mode = b.dataset.k; const patch = {mode: BG.mode};
