@@ -211,10 +211,10 @@ int main() {
     CHECK(f.accept(id1)); f.finish(true, 2000);
     { WxFlow cp = f; CHECK(!f.inflight() && !cp.shouldSend(2000 + 15 * M - 1, true) && cp.shouldSend(2000 + 15 * M, true)); }
     // doi ten thanh pho khong anh huong (WxFlow chi thay toa do); doi toa do < 0,005 do cung khong
-    f.setRegion(21.0304f, 105.8504f);
+    CHECK(!f.setRegion(21.0304f, 105.8504f));                 // cung khu vuc: khong bao doi
     CHECK(!f.shouldSend(3000, true));
     // doi khu vuc khi dang bay: ket qua cu bi bo, lay lai ngay voi ma moi
-    f.setRegion(10.78f, 106.7f);
+    CHECK(f.setRegion(10.78f, 106.7f) && !f.setRegion(10.78f, 106.7f));  // doi: bao mot lan
     CHECK(f.shouldSend(4000, true));
     const uint32_t id2 = f.nextId(); CHECK(f.sent(4000) == id2 && id2 > id1);
     f.setRegion(21.03f, 105.85f);
@@ -238,6 +238,7 @@ int main() {
     f.setRegion(1.0f, 1.0f); f.nextId(); f.sent(400000); f.setRegion(2.0f, 2.0f);
     CHECK(f.timedOut(400000 + WxFlow::kDeadlineMs) && f.sched.fails() == 0 && f.shouldSend(460001, true));
     // millis tran qua 0 khi dang bay
+    WxFlow k; CHECK(!k.setRegion(1, 1));                      // lan dau khong phai la doi khu vuc
     WxFlow g; g.setRegion(1, 1); g.sent(0xFFFFFFFFu - 1000);
     CHECK(!g.timedOut(5000) && g.timedOut(0xFFFFFFFFu - 1000 + WxFlow::kDeadlineMs));
   }

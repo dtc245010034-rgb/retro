@@ -48,7 +48,7 @@ class WxFlow {
  public:
   static constexpr uint32_t kDeadlineMs = 60000;
   WxSchedule sched;
-  void setRegion(float lat, float lon);        // goi moi vong
+  bool setRegion(float lat, float lon);        // goi moi vong; true dung mot lan khi khu vuc (lam tron 0,01 do) doi
   bool timedOut(uint32_t now);                 // goi moi vong; true mot lan khi qua han (da ghi nhan loi)
   bool shouldSend(uint32_t now, bool canFetch);  // den han, khong dang bay, canFetch (co mang, co gio, tang fetch ranh)
   uint32_t nextId() const { return id_ + 1; }  // ma cho yeu cau sap gui

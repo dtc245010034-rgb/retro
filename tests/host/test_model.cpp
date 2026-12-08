@@ -360,6 +360,7 @@ int main() {
   }
   {  // du lieu thoi tiet cu: > 30 phut (can ca gio hien tai lan gio luc lay)
     Env e;
+    e.wifi = true;
     e.wx.valid = true; e.wx.updated = "09:30"; e.wx.fetchedAt = 1800000000u; e.epoch = 1800000000u + 1800;
     CHECK(!wxStale(e));
     e.epoch += 1; CHECK(wxStale(e));
@@ -367,6 +368,14 @@ int main() {
     e.epoch = 1800000000u + 3600; e.wx.fetchedAt = 0; CHECK(!wxStale(e));
     e.wx.fetchedAt = 1800000000u; e.wx.valid = false; CHECK(!wxStale(e));
     e.wx.valid = true; e.epoch = 1800000000u - 5; CHECK(!wxStale(e));
+  }
+  {  // Wi-Fi rot: du lieu con moi van hien "Cap nhat" (co gio luc lay); khong co gio luc lay thi khong hien
+    Env e;
+    e.wx.valid = true; e.wx.updated = "09:30"; e.wx.fetchedAt = 1800000000u; e.epoch = 1800000000u + 60;
+    e.wifi = false; CHECK(wxStale(e));
+    e.wifi = true;  CHECK(!wxStale(e));
+    e.wifi = false; e.wx.updated.clear(); CHECK(!wxStale(e));
+    e.wx.updated = "09:30"; e.wx.valid = false; CHECK(!wxStale(e));
   }
   {  // the Noi/Quen gan vao SSID da mo: danh sach doi duoi sel thi dong the, khong Quen nham mang
     Model m;

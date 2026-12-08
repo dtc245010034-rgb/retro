@@ -51,11 +51,14 @@ struct Env {
   std::vector<Device> devs;
 };
 
-// Du lieu cu hon 30 phut (can biet ca gio hien tai lan gio luc lay) thi trang Thoi tiet hien "Cap nhat HH:MM".
+// Trang Thoi tiet hien "Cap nhat HH:MM" (thay cho "Gio ...") khi co du lieu va: mat Wi-Fi, hoac du lieu cu hon 30 phut
+// (can biet ca gio hien tai lan gio luc lay). Khong co gio luc lay (updated rong) thi khong hien.
 constexpr uint32_t kWxStaleSec = 30u * 60u;
+inline bool wxAged(const Env& e) {
+  return e.wx.fetchedAt != 0 && e.epoch != 0 && e.epoch > e.wx.fetchedAt && e.epoch - e.wx.fetchedAt > kWxStaleSec;
+}
 inline bool wxStale(const Env& e) {
-  return e.wx.valid && e.wx.fetchedAt != 0 && e.epoch != 0 && !e.wx.updated.empty() &&
-         e.epoch > e.wx.fetchedAt && e.epoch - e.wx.fetchedAt > kWxStaleSec;
+  return e.wx.valid && !e.wx.updated.empty() && (!e.wifi || wxAged(e));
 }
 
 // Viec UI nho app.cpp lam (Model khong cham radio/NVS): app doc act sau moi lan bam phim roi dat ve None.

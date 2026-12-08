@@ -123,15 +123,17 @@ void WxSchedule::onResult(bool ok, uint32_t now) {
   else { if (fails_ < 1000) ++fails_; at_ = now + backoffMs(fails_); }
 }
 
-void WxFlow::setRegion(float lat, float lon) {
+bool WxFlow::setRegion(float lat, float lon) {
   const int la = (int)std::lround(lat * 100.0f), lo = (int)std::lround(lon * 100.0f);
-  if (regionKnown_ && (la != lat100_ || lo != lon100_)) {
+  const bool changed = regionKnown_ && (la != lat100_ || lo != lon100_);
+  if (changed) {
     sched.requestNow();
     if (inflight_) stale_ = true;
   }
   regionKnown_ = true;
   lat100_ = la;
   lon100_ = lo;
+  return changed;
 }
 
 bool WxFlow::timedOut(uint32_t now) {

@@ -521,7 +521,9 @@ static void extraShots() {
     shot("6-home-matwifi", m); expect({"Mất"});
     Model w = makeModel(false, 0);
     w.env.wifi = false; w.page = Page::Weather;
-    shot("6-thoitiet-matmang-moi", w); expect({"Gió 8 km/h"}); expectNo({"Cập nhật"});   // mat mang nhung moi: van hien gio
+    shot("6-thoitiet-moi-matmang", w); expect({"Cập nhật 09:30"}); expectNo({"Gió 8 km/h"});  // mat mang: du lieu moi van bao gio cap nhat
+    w.env.wifi = true; w.env.bars = 3;
+    shot("6-thoitiet-moi", w); expect({"Gió 8 km/h"}); expectNo({"Cập nhật"});                 // co mang, moi: hien gio
     w.env.wx.fetchedAt = w.env.epoch - 40 * 60;
     shot("6-thoitiet-cu", w); expect({"Cập nhật 09:30"}); expectNo({"Gió 8 km/h"});
     w.env.wx.fetchedAt = w.env.epoch - 30 * 60;   // dung 30 phut: chua cu
