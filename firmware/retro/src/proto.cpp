@@ -368,6 +368,7 @@ std::string handleLine(const std::string& line, Model& m, ProtoHost& host, uint3
     else r["hum"] = (long)std::lround(m.hum);
     r["page"] = pageName(m.page);
     r["idle"] = m.idle;
+    r["idleImg"] = m.idle ? m.idleImg : -1;
     r["notes"] = (unsigned)m.notes.size();
     r["unread"] = m.unread();
     putCfg(r["cfg"].to<JsonObject>(), m.cfg);

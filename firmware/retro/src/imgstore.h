@@ -67,6 +67,8 @@ class ImgStore {
   ImgErr order(const std::vector<int>& files);
   // Nguon doc de giai nen; store giu, hop le den lan openReader/del/abort ke tiep.
   bool openReader(int file, RvSrc*& out);
+  void closeReader() { reader_.reset(); readerFile_ = 0; }  // tra file dang mo (man cho roi di)
+  int readerFile() const { return readerFile_; }          // file dang mo de doc, 0 neu khong (del/begin dong no)
   uint64_t total() const { return fs_ ? fs_->total() : 0; }
   uint64_t used() const { return fs_ ? fs_->used() : 0; }
   uint64_t freeBytes() const;  // total - used - kImgReserve (>= 0)

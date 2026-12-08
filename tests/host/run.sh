@@ -24,6 +24,7 @@ sources_for() {
     test_weather) echo "weather.cpp" ;;
     test_rv) echo "rv.cpp" ;;
     test_imgstore) echo "imgstore.cpp rv.cpp text.cpp" ;;
+    test_idleplay) echo "idleplay.cpp imgstore.cpp rv.cpp text.cpp" ;;
     test_keys) echo "keys.cpp" ;;
     test_wifimgr) echo "wifimgr.cpp" ;;
     test_clock) echo "clock.cpp model.cpp text.cpp" ;;
@@ -68,8 +69,8 @@ run_render() {
     gcc -c $cflags -w "$c" -o "$appobj/$(basename "$c").o"; o+=("$appobj/$(basename "$c").o")
   done
   mkdir -p tests/host/out
-  g++ -std=c++17 -O1 -Wall -Wextra -Werror -DLV_CONF_INCLUDE_SIMPLE -I"$SRC" -isystem "$LVGL" \
-      tests/host/render.cpp "$SRC/ui.cpp" "$SRC/theme.cpp" "$SRC/model.cpp" "$SRC/text.cpp" "$SRC/clock.cpp" \
+  g++ -std=c++17 -O1 -Wall -Wextra -Werror -DLV_CONF_INCLUDE_SIMPLE -I"$SRC" -isystem "$LVGL" -isystem "$AJSON/src" \
+      tests/host/render.cpp "$SRC/ui.cpp" "$SRC/idleplay.cpp" "$SRC/imgstore.cpp" "$SRC/rv.cpp" "$SRC/theme.cpp" "$SRC/model.cpp" "$SRC/text.cpp" "$SRC/clock.cpp" \
       "${o[@]}" "$OUT"/lvgl_obj/*.o -lm -o "$OUT/render"
   "$OUT/render" tests/host/out
 }

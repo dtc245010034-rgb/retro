@@ -7,6 +7,7 @@
 #include <ctime>
 #include "board.h"
 #include "fetch.h"
+#include "idleplay.h"
 #include "imgstore.h"
 #include "model.h"
 #include "net.h"
@@ -29,6 +30,7 @@ static constexpr size_t kRxPerLoop = 4096;       // byte doc toi da moi vong, de
 static Model g_m;
 static WifiMgr g_wifi;
 static LineReader g_rx;
+static IdlePlayer g_play;  // phat anh o man cho; chi giu bo dem + file mo khi dang o man cho
 static ImgStore g_img;  // kho anh LittleFS; chua gan duoc thi cac lenh img_* tra "no fs"
 // Thoi tiet: dieu phoi (WxFlow: lich, khu vuc, ma yeu cau, han chot 60 s). g_fetchOk = false khi task HTTPS khong tao duoc.
 static WxFlow g_wx;
@@ -156,6 +158,24 @@ static void pollWeather(uint32_t now) {
   }
 }
 
+// Vao man cho thi cap bo dem + mo anh; ra thi tra het. Moi vong toi da giai mot khung.
+static void pollIdle(uint32_t now) {
+  static bool in = false;
+  if (g_m.idle && !in) {
+    in = true;
+    g_play.enter(g_img, now);
+    if (g_play.active()) ++g_m.idleSeq;
+  } else if (!g_m.idle && in) {
+    in = false;
+    g_play.leave();
+  } else if (in && g_play.tick(now)) {
+    ++g_m.idleSeq;
+  }
+  const bool on = in && g_play.active();
+  g_m.idlePx = on ? g_play.pixels() : nullptr;
+  g_m.idleImg = on ? g_play.file() : -1;
+}
+
 void appSetup() {
   Serial.setRxBufferSize(8192);  // du cho mot loat lenh trong luc dang ve man
   Serial.begin(kBaud);
@@ -196,6 +216,7 @@ void appLoop() {
   pollWeather(now);
   g_img.tick(now);
   g_m.tick(now);
+  pollIdle(now);
 
   if (g_saveDue && (int32_t)(now - g_changedAt) >= (int32_t)kSaveDelayMs) {
     if (saveSettings(g_m.cfg)) {

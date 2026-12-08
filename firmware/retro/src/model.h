@@ -73,6 +73,11 @@ struct Model {
   bool inside = false;
   int sel = 0;
   bool idle = false;
+  // Anh o man cho (app.cpp nap tu IdlePlayer): idlePx = bo dem 160x128 RGB565 (nullptr = dung dong ho la roi),
+  // idleSeq tang moi khi bo dem co khung moi, idleImg = file dang phat hoac -1.
+  const uint16_t* idlePx = nullptr;
+  uint32_t idleSeq = 0;
+  int idleImg = -1;
   float temp = NAN, hum = NAN;
   std::deque<Notification> notes;
   Settings cfg;

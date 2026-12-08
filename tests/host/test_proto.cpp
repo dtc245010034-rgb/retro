@@ -94,6 +94,16 @@ int main() {
     CHECK(R["heap"] == 150000 && R["minHeap"] == 130000 && R["maxBlock"] == 110000 && R["up"] == 42);
     CHECK(R["uiUs"] == 900 && R["drawUs"] == 12000);
     CHECK(R["page"] == "home" && R["unread"] == 0 && R["notes"] == 0);
+    CHECK(R["idle"] == false && R["idleImg"] == -1);
+    m.idle = true; m.idleImg = 7;
+    run(m, h, R"({"id":1,"cmd":"status"})");
+    CHECK(ok() && R["idle"] == true && R["idleImg"] == 7);
+    m.idleImg = -1;
+    run(m, h, R"({"id":1,"cmd":"status"})");
+    CHECK(ok() && R["idleImg"] == -1);  // dang cho nhung chua co anh (dong ho la roi)
+    m.idle = false; m.idleImg = 9;
+    run(m, h, R"({"id":1,"cmd":"status"})");
+    CHECK(ok() && R["idleImg"] == -1);
     CHECK(R["cfg"]["brightness"] == 200 && R["cfg"]["theme"] == 0 && R["cfg"]["idleSec"] == 60 && R["cfg"]["sound"] == true);
     m.temp = 27.06f; m.hum = 61.6f; m.cfg.tempOffset = -1.5f; m.page = Page::Settings;
     run(m, h, R"({"id":2,"cmd":"status"})");

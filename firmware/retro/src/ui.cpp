@@ -27,6 +27,8 @@ struct UiState {
   lv_obj_t* scr = nullptr;
   uint32_t sig = 0;
   bool built = false;
+  lv_obj_t* canvas = nullptr;  // man cho co anh: canvas tro vao bo dem cua IdlePlayer
+  uint32_t seq = 0;
   const Theme* th = nullptr;
 } g;
 
@@ -500,6 +502,34 @@ void pageIdle(lv_obj_t* p, const Theme& t, const Model& m) {
   lab(p, 0, 74, kW, Fnt::S11, t.sand, m.env.date, Mode::Dots, Al::Center);
 }
 
+// Man cho co anh: canvas 160x128 tro thang vao bo dem cua IdlePlayer, gio de len tren nen toi mo.
+void pageIdleImage(lv_obj_t* p, const Theme& t, const Model& m) {
+  g.canvas = lv_canvas_create(p);
+  lv_obj_remove_style_all(g.canvas);
+  lv_canvas_set_buffer(g.canvas, (void*)m.idlePx, kW, 128, LV_COLOR_FORMAT_RGB565);
+  lv_obj_set_pos(g.canvas, 0, 0);
+  g.seq = m.idleSeq;
+  if (m.cfg.idleClock == 2) return;
+  std::string clk = clockText(m), suffix;
+  size_t sp = clk.find(' ');
+  if (sp != std::string::npos) { suffix = clk.substr(sp + 1); clk.resize(sp); }
+  if (m.cfg.idleClock == 1) {  // giua, 28 px nhu pageIdle
+    const int cw = textW(Fnt::S28, clk), sw = suffix.empty() ? 0 : textW(Fnt::S14, suffix) + 4;
+    const int x0 = (kW - (cw + sw)) / 2;
+    lv_obj_t* bg = rect(p, x0 - 6, 44, cw + sw + 12, lineHeight(Fnt::S28) + 4, lv_color_black(), 5);
+    lv_obj_set_style_bg_opa(bg, LV_OPA_60, 0);
+    lab(p, x0, 46, cw + 2, Fnt::S28, t.cream, clk, Mode::Clip);
+    if (sw) lab(p, x0 + cw + 4, 55, sw + 2, Fnt::S14, t.moss, suffix, Mode::Clip);
+    return;
+  }
+  // goc duoi phai, 14 px
+  const std::string all = suffix.empty() ? clk : clk + " " + suffix;
+  const int w = textW(Fnt::S14, all), h = lineHeight(Fnt::S14);
+  lv_obj_t* bg = rect(p, kW - w - 10, 128 - h - 8, w + 8, h + 4, lv_color_black(), 4);
+  lv_obj_set_style_bg_opa(bg, LV_OPA_60, 0);
+  lab(p, kW - w - 6, 128 - h - 6, w + 2, Fnt::S14, t.cream, all, Mode::Clip);
+}
+
 // ---------------------------------------------------------------- dong bo
 struct Hash {
   uint32_t h = 2166136261u;
@@ -520,6 +550,7 @@ int itemCountOf(const Model& m) {
 uint32_t signature(const Model& m) {
   Hash h;
   h.u((int)m.page); h.u(m.inside); h.u(m.detail); h.u(m.sel); h.u(m.scroll); h.u(m.idle);
+  h.u(m.idle && m.idlePx != nullptr); if (m.idle && m.idlePx) h.u(m.cfg.idleClock);
   h.u(m.cfg.theme); h.u(m.cfg.clock);
   // Nhiet do, do am chi hien o Trang chu: trang khac (nhat la man cho la roi) khong dung lai cay moi lan DHT doi.
   if (!m.idle && m.page == Page::Home) {
@@ -562,6 +593,7 @@ void uiInit() {
   if (old && old != g.scr) lv_obj_delete(old);
   g.sig = 0;
   g.built = false;
+  g.canvas = nullptr;
 }
 
 void uiSync(Model& m, uint32_t) {
@@ -586,14 +618,21 @@ void uiSync(Model& m, uint32_t) {
   // 2. ve lai khi thu nhin thay doi
   if (!g.scr) return;
   const uint32_t sig = signature(m);
-  if (g.built && sig == g.sig) return;
+  if (g.built && sig == g.sig) {
+    if (g.canvas && m.idle && m.idlePx && m.idleSeq != g.seq) {  // khung anh moi: chi ve lai canvas
+      g.seq = m.idleSeq;
+      lv_obj_invalidate(g.canvas);
+    }
+    return;
+  }
   g.sig = sig;
   g.built = true;
+  g.canvas = nullptr;
   const Theme& t = themeAt(m.cfg.theme);
   lv_obj_clean(g.scr);
   lv_obj_set_style_bg_color(g.scr, t.bg, 0);
   if (m.idle) {
-    pageIdle(g.scr, t, m);
+    if (m.idlePx) pageIdleImage(g.scr, t, m); else pageIdle(g.scr, t, m);
     return;
   }
   ico(g.scr, &icon_vine, 0, 18, t.leaf);

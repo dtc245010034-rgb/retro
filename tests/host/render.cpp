@@ -16,7 +16,10 @@
 #include <vector>
 #include <malloc.h>
 
+#include "idleplay.h"
+#include "imgstore.h"
 #include "lvgl.h"
+#include "memfs.h"
 #include "model.h"
 #include "png.h"
 #include "text.h"
@@ -661,6 +664,53 @@ static void extraShots() {
     shot("7-cho-12gio", m); expect({"1:05", "CH"});
     Model h = makeModel(false, 0); h.cfg.clock = 1; h.env.minutes = 0;
     shot("7-home-12gio-nuadem", h); expect({"12:00 SA"});
+  }
+  {  // man cho co anh (Task 18): anim3.rv, 3 kieu gio, ten anh 40 ky tu co dau (khong hien tren dock)
+    std::string rv;
+    {
+      FILE* f = std::fopen("tests/host/data/rv/anim3.rv", "rb");
+      CHECK(f != nullptr);
+      if (f) { char b[4096]; size_t n; while ((n = std::fread(b, 1, sizeof b, f)) > 0) rv.append(b, n); std::fclose(f); }
+    }
+    MemFs fs; ImgStore store; store.begin(fs);
+    const std::string name = "Ảnh hoàng hôn trên đồi chè Mộc Châu đẹp!";  // 40 ky tu
+    const uint32_t crc = crc32Update(0, (const uint8_t*)rv.data(), rv.size());
+    uint32_t have = 0; int file = -1;
+    CHECK(store.start(name, (uint32_t)rv.size(), crc, 0) == ImgErr::Ok);
+    for (size_t o = 0; o < rv.size(); o += 1024) {
+      size_t n = std::min<size_t>(1024, rv.size() - o);
+      CHECK(store.chunk((uint32_t)o, (const uint8_t*)rv.data() + o, n, 0, have) == ImgErr::Ok);
+    }
+    CHECK(store.finish(file) == ImgErr::Ok);
+    IdlePlayer pl; pl.enter(store, 0);
+    CHECK(pl.active());
+    const char* kNames[3] = {"goc", "giua", "an"};
+    for (int ck = 0; ck < 3; ++ck) {
+      Model m = makeModel(false, 0);
+      m.idle = true; m.idlePx = pl.pixels(); m.idleImg = pl.file(); m.idleSeq = 1; m.cfg.idleClock = (uint8_t)ck;
+      char nm[64]; std::snprintf(nm, sizeof nm, "8-cho-anh-gio-%s", kNames[ck]);
+      shot(nm, m);
+      if (ck == 2) expectNo({"09:41"}); else expect({"09:41"});
+      expectNo({"T5 3/12"});  // ngay chi hien o man cho la roi
+      // diem goc tren trai phai la diem cua khung anh (khong bi gio de len)
+      const uint16_t want = pl.pixels()[0];
+      CHECK(g_fb[0] == want && g_fb[W - 1] == pl.pixels()[W - 1]);
+    }
+    {  // khung moi: chi invalidate canvas, pixel doi theo bo dem
+      Model m = makeModel(false, 0);
+      m.idle = true; m.idlePx = pl.pixels(); m.idleImg = pl.file(); m.idleSeq = 1; m.cfg.idleClock = 2;
+      uiSync(m, g_now); settle();
+      uint16_t* px = const_cast<uint16_t*>(pl.pixels());
+      px[5 * W + 5] = 0xF800;
+      uiSync(m, g_now); settle();
+      m.idleSeq = 2;
+      uiSync(m, g_now); settle();
+      CHECK(g_fb[5 * W + 5] == 0xF800);
+      // anh het: ve lai dong ho la roi
+      m.idlePx = nullptr; m.idleImg = -1;
+      shot("8-cho-la-roi-het-anh", m); expect({"09:41", "T5 3/12"});
+    }
+    pl.leave();
   }
   {  // chu chay: sau mot luc cua so khung van khong tran
     Model m = makeModel(true, 0);
