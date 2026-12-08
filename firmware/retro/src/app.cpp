@@ -145,7 +145,7 @@ static void pollWeather(uint32_t now) {
     g_wx.finish(ok, now);
   }
   g_wx.timedOut(now);  // sau khi nhan ket qua: ket qua den dung vong het han van duoc dung
-  const bool can = g_m.env.wifi && g_m.timeSrc.valid() && !fetchBusy();
+  const bool can = g_m.env.wifi && g_m.timeSrc.valid() && time(nullptr) >= 1700000000 && !fetchBusy();  // TLS can dong ho he thong (NTP), ban "Cap nhat" can timeSrc;
   if (g_wx.shouldSend(now, can)) {
     const uint32_t id = g_wx.nextId();
     if (fetchRequest(openMeteoUrl(c.lat, c.lon).c_str(), id)) g_wx.sent(now);
