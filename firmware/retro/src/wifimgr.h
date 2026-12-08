@@ -35,7 +35,7 @@ class WifiMgr {
   void setEnabled(bool on, uint32_t now);
   bool enabled() const { return enabled_; }
   void onConnected(uint32_t now);
-  // ma ly do ngat. Ma 8 (chinh minh ngat) bi bo qua.
+  // ma ly do ngat. Ma 8 (chinh minh ngat) bi bo qua, tru khi dang Connected (AP ngat: thu lai).
   void onDisconnected(int reason, uint32_t now);
   // Goi moi vong. Begin: net.cpp phai noi toi target(). Disconnect: ngat radio.
   Act tick(uint32_t now);
