@@ -157,6 +157,17 @@ int main() {
     w.setEnabled(true, 40000);
     CHECK(w.tick(40000) == Act::Begin && w.state() == WifiState::Connecting);
   }
+  // ---- ma 8 luc dang Connected la mat ket noi that: thu lai; luc khac thi bo qua
+  {
+    WifiMgr w;
+    w.add("A", "");
+    w.tick(0); w.onConnected(1000);
+    w.onDisconnected(8, 2000);
+    CHECK(w.state() == WifiState::Connecting && w.lastReason() == 8);
+    CHECK(w.tick(2000) == Act::Begin && w.target()->ssid == "A");
+    w.onDisconnected(8, 2500);  // dang Connecting: bo qua, khong len lich thu lai
+    CHECK(w.tick(5000) == Act::None && w.state() == WifiState::Connecting);
+  }
   // ---- quen mang dang noi: ngat roi thu mang khac
   {
     WifiMgr w;

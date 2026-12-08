@@ -96,7 +96,9 @@ void WifiMgr::onConnected(uint32_t) {
 }
 
 void WifiMgr::onDisconnected(int reason, uint32_t now) {
-  if (reason == 8) return;  // WIFI_REASON_ASSOC_LEAVE: do chinh minh ngat
+  // WIFI_REASON_ASSOC_LEAVE (8): thuong do chinh minh ngat de thu mang khac; bo qua tru khi dang Connected
+  // (luc do la mat ket noi that, xu ly nhu moi ma khac)
+  if (reason == 8 && state_ != WifiState::Connected) return;
   if (!enabled_) return;
   reason_ = reason;
   err_ = classifyReason(reason);

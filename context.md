@@ -14,6 +14,7 @@ Cập nhật: 2026-12-05 (cuối phiên cloud). Repo: https://github.com/dtc2450
 |---|---|
 | `firmware/retro/retro.ino` | Firmware C6 chính, fw 0.4: chỉ gọi `appSetup`/`appLoop` trong `src/app.cpp`. Biên dịch, nạp: `firmware/retro/build.sh` |
 | `firmware/retro/src/` | `text` lọc chữ Việt, `model` trạng thái, `ui`/`theme`/`fonts` LVGL, `keys` 3 nút, `proto` giao thức USB, `settings` NVS, `board` phần cứng, `app` ghép |
+| `firmware/retro/src/net.cpp`, `wifimgr.cpp` | Wi-Fi (fw chặng 3): tối đa 5 mạng, mật khẩu lưu **không mã hóa** trong NVS namespace `wifi` vì flash encryption đang tắt; không bao giờ in ra log, `status` hay sự kiện |
 | `firmware/retro/tools/dock.py` | Gửi lệnh cho dock bằng tay: `status`, `set brightness=40`, `notify app người_gửi nội_dung`, `beep` |
 | `mockup/` | Mockup dock và app PC đã duyệt, `verify.py` kiểm tra |
 | `tests/host/` | Test chạy trên máy: `bash tests/host/run.sh` (cần LVGL 9.6.0 và ArduinoJson 7 trong `~/Arduino/libraries`) |
@@ -123,7 +124,7 @@ Biên dịch bằng arduino-cli với **arduino-esp32 4.0.0**. fw 0.4 (Task 6) b
 8. **Kiểm tra trên board:** mã IC LDO của board C6, transistor của module buzzer (S8550 thì lúc nghỉ phải để mức HIGH).
 
 ## Làm tiếp từ đây (cập nhật 2026-12-05)
-Nhánh `retro-dock`, đã push và đưa vào `main` ngày 2026-12-05 (hai nhánh trùng nhau; làm tiếp trên `retro-dock`, xong đợt thì đưa vào `main`). Cách chạy: subagent Sonnet 5.5 làm từng task, một agent khác soát, Claude kiểm tra; commit sau mỗi việc; xem hạn 5 giờ và tuần trước mỗi task (không giao khi 5 giờ ≥ 75% hoặc tuần ≥ 85%). Sổ chi tiết trên máy này, không vào git: `.superpowers/sdd/2026-12-03-retro-dock-plan/progress.md`.
+Nhánh `retro-dock`, đã push và đưa vào `main` ngày 2026-12-05 (hai nhánh trùng nhau; làm tiếp trên `retro-dock`, xong đợt thì đưa vào `main`). Cách chạy: subagent Sonnet 5.5 làm từng task, một agent khác soát, Claude kiểm tra; commit sau mỗi việc; xem hạn 5 giờ và tuần trước mỗi task (không giao khi 5 giờ ≥ 80% hoặc tuần ≥ 85%). Sổ chi tiết trên máy này, không vào git: `.superpowers/sdd/2026-12-03-retro-dock-plan/progress.md`.
 
 | Task | Trạng thái |
 |---|---|

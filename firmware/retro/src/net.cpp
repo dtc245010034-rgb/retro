@@ -78,6 +78,7 @@ uint32_t g_scanAt = 0;
 WifiState g_prevState = WifiState::NoSaved;
 int g_prevReason = 0;
 uint32_t g_rssiAt = 0;
+bool g_rssiNow = true;  // doc RSSI ngay (khong dung g_rssiAt = 0: so sanh co dau hong sau ~24,8 ngay)
 std::string g_ssid, g_ip;
 
 void connectTo(const WifiNet& n) {
@@ -115,7 +116,7 @@ void netLoop(WifiMgr& w, Env& env, uint32_t now, void (*emit)(const std::string&
       w.onConnected(now);
       g_ssid = cleanText(std::string(WiFi.SSID().c_str()), 32);
       g_ip = WiFi.localIP().toString().c_str();
-      g_rssiAt = 0;
+      g_rssiNow = true;
     } else {
       w.onDisconnected(ev.reason, now);
     }
@@ -136,7 +137,7 @@ void netLoop(WifiMgr& w, Env& env, uint32_t now, void (*emit)(const std::string&
   env.werr = w.lastErr();
   env.wifi = st == WifiState::Connected;
   if (env.wifi) {
-    if ((int32_t)(now - g_rssiAt) >= 0) { env.rssi = WiFi.RSSI(); g_rssiAt = now + 5000; }
+    if (g_rssiNow || (int32_t)(now - g_rssiAt) >= 0) { env.rssi = WiFi.RSSI(); g_rssiAt = now + 5000; g_rssiNow = false; }
     env.ssid = g_ssid;
     env.ip = g_ip;
     env.bars = barsFromRssi(env.rssi);

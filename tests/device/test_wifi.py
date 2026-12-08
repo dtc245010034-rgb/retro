@@ -43,6 +43,7 @@ def test_fake_network_is_not_found_and_not_badpass(dock):
     ev = dock.wait_json(lambda d: d.get("evt") == "wifi" and d.get("state") == "failed", 30.0)
     st = dock.cmd("status")["wifi"]
     assert st["state"] == "failed" and st["err"] != "badpass"
+    assert dock.cmd("status")["minHeap"] >= 40 * 1024
 
 
 def test_scan_returns_event(dock):
@@ -70,6 +71,7 @@ def test_real_network_connects(dock):
         st = dock.cmd("status")["wifi"]
         if st["state"] == "connected":
             assert st["ssid"] == ssid and st["ip"] and st["rssi"] < 0
+            assert dock.cmd("status")["minHeap"] >= 40 * 1024  # con du heap sau khi noi Wi-Fi
             return
         time.sleep(2)
     pytest.fail("khong noi duoc mang %s: %r" % (ssid, dock.cmd("status")["wifi"]))
