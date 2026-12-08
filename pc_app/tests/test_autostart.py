@@ -150,7 +150,7 @@ def test_publish_loi_khong_de_file_hong(home, monkeypatch):
     ("/tmp/a&b;c/run.sh", '"/tmp/a&b;c/run.sh"'),
     ("/tmp/100%/run.sh", "/tmp/100%%/run.sh"),
     ("/tmp/a b%/run.sh", '"/tmp/a b%%/run.sh"'),
-    ('/tmp/q"$x`y/run.sh', '"/tmp/q\\"\\$x\\`y/run.sh"'),
+    ('/tmp/q"$x`y/run.sh', '"/tmp/q\\\\"\\\\$x\\\\`y/run.sh"'),
     ("/tmp/b\\s/run.sh", '"/tmp/b\\\\\\\\s/run.sh"'),
 ])
 def test_exec_quote(path, exec_):

@@ -27,13 +27,17 @@ async def amain(args, lock):
         return t
     runner, port = await start_server(make_app(link, cfg, token, filt, sender, rotate))
     box["port"] = port
-    lock.publish(port, token)
+    try:
+        lock.publish(port, token)
+    except OSError as e:
+        logging.getLogger("retro").warning("khong ghi duoc trang thai chay (%s)", type(e).__name__)
     url = f"http://127.0.0.1:{port}/?t={token}"
     if args.no_browser:
         print(f"Retro đang chạy ở cổng {port}.", flush=True)
     else:
         print(f"Retro: http://127.0.0.1:{port}/", flush=True)
-        webbrowser.open(url)
+        if not webbrowser.open(url):
+            print(f"Mở thủ công: {url}", file=sys.stderr, flush=True)
     task = asyncio.create_task(link.run())
 
     async def on_note(app, summary, body):
@@ -72,7 +76,9 @@ def main():
         else:
             print(f"Retro đang chạy, mở: http://127.0.0.1:{r[0]}/", flush=True)
             if not args.no_browser:
-                webbrowser.open(f"http://127.0.0.1:{r[0]}/?t={r[1]}")
+                u = f"http://127.0.0.1:{r[0]}/?t={r[1]}"
+                if not webbrowser.open(u):
+                    print(f"Mở thủ công: {u}", file=sys.stderr, flush=True)
         sys.exit(0)
     try:
         asyncio.run(amain(args, lock))

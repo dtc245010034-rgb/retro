@@ -19,14 +19,14 @@ EXEC_RESERVED = set(" \t\n\"'\\><~|&;$*?#()`")
 
 
 def exec_quote(path: str) -> str:
-    """Quy tac Desktop Entry: co ky tu dac biet thi boc nhay kep; trong nhay kep thoat " ` $ bang \\,
-    backslash viet bon lan (thoat chuoi roi thoat Exec); % viet %%."""
+    """Quy tac Desktop Entry: co ky tu dac biet thi boc nhay kep; trong nhay kep thoat " ` $ bang backslash, roi moi backslash
+    tang gap doi (lop thoat chuoi cua .desktop chay truoc; backslash goc thanh bon); % viet %%."""
     p = path.replace("%", "%%")
     if not any(c in EXEC_RESERVED for c in p):
         return p
     p = p.replace("\\", "\\\\\\\\")
     for c in '"`$':
-        p = p.replace(c, "\\" + c)
+        p = p.replace(c, "\\\\" + c)
     return '"' + p + '"'
 
 
