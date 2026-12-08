@@ -38,9 +38,10 @@ void Model::press(Key k, uint32_t now) {
       if (!inside) {
         inside = true;
       } else if (page == Page::Settings && confirm) {
-        if (sel >= 1 && sel - 1 < static_cast<int>(env.nets.size())) {  // 0 = Noi, 1 = Quen
+        // 0 = Noi, 1 = Quen. Chi phat viec khi mang sel-1 van la mang da mo the (app.cpp co the chua kip syncNets).
+        if (sel >= 1 && sel - 1 < static_cast<int>(env.nets.size()) && env.nets[sel - 1] == confirmSsid) {
           act.kind = confirmSel == 0 ? UiAct::Connect : UiAct::Forget;
-          act.ssid = env.nets[sel - 1];
+          act.ssid = confirmSsid;
         }
         confirm = false;
       } else if (page == Page::Settings && sub == 0) {
@@ -52,6 +53,7 @@ void Model::press(Key k, uint32_t now) {
         } else if (sel - 1 < static_cast<int>(env.nets.size())) {
           confirm = true;  // hoi Noi / Quen cho mang nay
           confirmSel = 0;
+          confirmSsid = env.nets[sel - 1];
         }
       } else if (page == Page::Notify && !detail && sel >= 0 && sel < static_cast<int>(notes.size())) {
         detail = true;
@@ -73,6 +75,12 @@ void Model::press(Key k, uint32_t now) {
       }
       break;
   }
+}
+
+void Model::checkConfirm() {
+  if (!confirm) return;
+  const int n = static_cast<int>(env.nets.size());
+  if (sub != 1 || sel < 1 || sel > n || env.nets[sel - 1] != confirmSsid) confirm = false;
 }
 
 void Model::addNote(Notification n, uint32_t now) {

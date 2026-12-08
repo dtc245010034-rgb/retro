@@ -571,7 +571,7 @@ void uiSync(Model& m, uint32_t) {
   if (m.sel > hi) m.sel = hi;
   if (m.sel < 0) m.sel = 0;
   if (m.sub && (m.page != Page::Settings || !m.inside)) { m.sub = 0; m.confirm = false; }
-  if (m.confirm && (m.sub != 1 || m.sel < 1 || m.sel > (int)m.env.nets.size())) m.confirm = false;
+  m.checkConfirm();  // sel ra ngoai danh sach, hoac mang doi SSID (USB quen/them mang): dong the Noi/Quen
   if (m.detail && (m.page != Page::Notify || !m.inside || m.notes.empty())) { m.detail = false; m.scroll = 0; }
   if (m.detail) {
     int lines = detailLines(m.notes[m.sel]);

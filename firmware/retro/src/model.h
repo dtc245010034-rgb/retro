@@ -81,6 +81,7 @@ struct Model {
   int sub = 0;
   bool confirm = false;  // the chon cho mang sel-1: Noi / Quen
   int confirmSel = 0;    // 0 = Noi, 1 = Quen (mac dinh Noi)
+  std::string confirmSsid;  // SSID cua mang luc mo the: Noi/Quen luon nhac dung mang nay, du danh sach co doi
   UiAct act;
   Env env;
   TimeSource timeSrc;    // nguon gio (NTP hoac PC); tick() day Env.minutes/date moi giay
@@ -88,6 +89,8 @@ struct Model {
   bool clockShown = false;
 
   void press(Key k, uint32_t now);
+  // Dong the Noi/Quen neu mang sel-1 khong con la confirmSsid (danh sach doi vi USB/PC). uiSync goi moi khung.
+  void checkConfirm();
   void addNote(Notification n, uint32_t now);  // toi da 20, moi nhat truoc
   void tick(uint32_t now);                     // vao cho
   int unread() const;

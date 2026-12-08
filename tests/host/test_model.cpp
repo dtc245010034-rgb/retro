@@ -368,6 +368,52 @@ int main() {
     e.wx.fetchedAt = 1800000000u; e.wx.valid = false; CHECK(!wxStale(e));
     e.wx.valid = true; e.epoch = 1800000000u - 5; CHECK(!wxStale(e));
   }
+  {  // the Noi/Quen gan vao SSID da mo: danh sach doi duoi sel thi dong the, khong Quen nham mang
+    Model m;
+    m.page = Page::Settings; m.inside = true; m.sub = 1; m.itemCount = 4;
+    m.env.nets = {"Dog", "402", "Lab"};
+    m.sel = 2;                                                     // "402"
+    m.press(Key::Ok, 1);
+    CHECK(m.confirm && m.confirmSsid == "402" && m.confirmSel == 0 && m.sel == 2);
+    m.press(Key::Down, 2); CHECK(m.confirmSel == 1 && m.sel == 2 && m.confirm);   // Up/Down doi nut, sel giu nguyen
+    m.press(Key::Up, 3);   CHECK(m.confirmSel == 0 && m.sel == 2 && m.confirm);
+    m.press(Key::Down, 4); CHECK(m.confirmSel == 1 && m.sel == 2);                // dang o "Quen"
+    // PC/USB quen "Dog": danh sach doi, sel=2 gio tro vao "Lab". Vong uiSync phai dong the.
+    m.env.nets = {"402", "Lab"};
+    m.checkConfirm();
+    CHECK(!m.confirm && m.sel == 2 && m.sub == 1 && m.inside);
+    m.press(Key::Ok, 5);                                           // mo lai the cho "Lab" (Noi mac dinh), khong phat viec
+    CHECK(m.act.kind == UiAct::None && m.confirm && m.confirmSsid == "Lab" && m.confirmSel == 0);
+    m.checkConfirm(); CHECK(m.confirm);                            // van dung mang: khong dong nham
+    m.press(Key::Back, 6);
+    CHECK(!m.confirm && m.act.kind == UiAct::None);
+  }
+  {  // danh sach doi NGAY TRUOC khi bam Quen (chua kip uiSync): Ok van khong Quen "Lab"
+    Model m;
+    m.page = Page::Settings; m.inside = true; m.sub = 1; m.itemCount = 4;
+    m.env.nets = {"Dog", "402", "Lab"};
+    m.sel = 2;
+    m.press(Key::Ok, 1); m.press(Key::Down, 2);                    // "402", chon Quen
+    CHECK(m.confirm && m.confirmSel == 1);
+    m.env.nets = {"402", "Lab"};                                   // sel=2 gio la "Lab"
+    m.press(Key::Ok, 3);
+    CHECK(m.act.kind == UiAct::None && !m.confirm && m.sel == 2);
+  }
+  {  // nhieu lan doi danh sach nhung mang van la "402" o cung sel: the van mo
+    Model m;
+    m.page = Page::Settings; m.inside = true; m.sub = 1; m.itemCount = 4;
+    m.env.nets = {"Dog", "402", "Lab"};
+    m.sel = 2;
+    m.press(Key::Ok, 1);
+    m.env.nets = {"Dog", "402", "Lab"};                            // doi nhung khong doi thu tu
+    m.checkConfirm(); CHECK(m.confirm);
+    m.env.nets = {"Lab", "402"};                                   // "402" dich ve sel=2 (sel-1=1): doi chi so, van la "402"
+    m.checkConfirm(); CHECK(m.confirm && m.confirmSsid == "402");
+    m.sel = 1; m.env.nets = {"Lab", "402"};                        // sel=1 tro vao "Lab": dong the
+    m.checkConfirm(); CHECK(!m.confirm);
+    m.env.nets = {"Lab"};                                          // sel ra ngoai danh sach
+    m.checkConfirm(); CHECK(!m.confirm);
+  }
   std::printf("test_model: %d kiem tra DAT\n", g_checks);
   return 0;
 }
