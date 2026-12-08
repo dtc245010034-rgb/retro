@@ -18,8 +18,8 @@ struct ProtoHost {
   virtual void beep(uint16_t ms) = 0;
   virtual void settingsChanged() = 0;  // m.cfg vua doi (da sanitize): ap dung den nen, hen luu
   // So do he thong cho "status": heap trong, heap thap nhat, khoi lien lon nhat, giay da chay, thoi gian ve (us),
-  // so lan luu NVS loi lien tiep (0 = tot).
-  struct Stats { uint32_t heap = 0, minHeap = 0, maxBlock = 0, up = 0, uiUs = 0, drawUs = 0, saveErr = 0; };
+  // so lan luu NVS loi lien tiep (0 = tot), byte stack con trong thap nhat cua task HTTPS (-1 = task khong chay).
+  struct Stats { uint32_t heap = 0, minHeap = 0, maxBlock = 0, up = 0, uiUs = 0, drawUs = 0, saveErr = 0; int fetchStack = -1; };
   virtual Stats stats() = 0;
   virtual WifiMgr& wifi() = 0;    // danh sach mang + may trang thai; net.cpp thi hanh
   virtual bool wifiScan() = 0;    // bat dau quet khong chan; ket qua toi qua su kien "scan". false = khong quet duoc

@@ -257,6 +257,7 @@ std::string handleLine(const std::string& line, Model& m, ProtoHost& host, uint3
     r["uiUs"] = st.uiUs;
     r["drawUs"] = st.drawUs;
     r["saveErr"] = st.saveErr;
+    r["fetchStack"] = st.fetchStack;
     JsonObject w = r["wifi"].to<JsonObject>();
     w["state"] = wifiStateName(m.env.wst);
     w["ssid"] = m.env.ssid;

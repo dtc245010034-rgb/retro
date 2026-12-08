@@ -23,7 +23,7 @@ bool parseOpenMeteo(const char* json, size_t len, Weather& out);
 // "HH:MM" tu so phut ke tu 0:00 (ngoai 0..1439 -> chuoi rong).
 std::string hhmm(int minutes);
 
-// Lich lay thoi tiet: 15 phut mot lan; loi thi thu lai sau 1, 2, 4, 8 phut roi 15 phut.
+// Lich lay thoi tiet (xem them WxFlow ben duoi): 15 phut mot lan; loi thi thu lai sau 1, 2, 4, 8 phut roi 15 phut.
 // "Den han" duoc chot lai (khong phu thuoc so sanh co dau sau khi millis qua lau).
 class WxSchedule {
  public:
@@ -38,4 +38,27 @@ class WxSchedule {
   bool immediate_ = true;  // lan dau: lay ngay khi co mang
   uint32_t at_ = 0;
   int fails_ = 0;
+};
+
+// Dieu phoi mot yeu cau thoi tiet (thuan tuy, test tren may): ma yeu cau, khu vuc, han chot, ket qua tre/cu.
+//  - Khu vuc so theo 0,01 do (cung do chinh xac voi URL); chi doi ten thanh pho thi KHONG lay lai.
+//  - Doi khu vuc luc yeu cau dang bay: ket qua khi ve bi bo (khu vuc cu), lay lai ngay.
+//  - Qua kDeadlineMs ma chua co ket qua: coi la loi (lui lich); ket qua ve tre co ma cu nen bi bo.
+class WxFlow {
+ public:
+  static constexpr uint32_t kDeadlineMs = 60000;
+  WxSchedule sched;
+  void setRegion(float lat, float lon);        // goi moi vong
+  bool timedOut(uint32_t now);                 // goi moi vong; true mot lan khi qua han (da ghi nhan loi)
+  bool shouldSend(uint32_t now, bool canFetch);  // den han, khong dang bay, canFetch (co mang, co gio, tang fetch ranh)
+  uint32_t nextId() const { return id_ + 1; }  // ma cho yeu cau sap gui
+  uint32_t sent(uint32_t now);                 // goi sau khi gui duoc (dung nextId()); tra ma do
+  bool accept(uint32_t id);                    // ket qua ma id: true = hop le, can parse roi finish(); false = bo qua
+  void finish(bool ok, uint32_t now) { inflight_ = false; sched.onResult(ok, now); }
+  bool inflight() const { return inflight_; }
+
+ private:
+  bool regionKnown_ = false, inflight_ = false, stale_ = false;
+  int lat100_ = 0, lon100_ = 0;
+  uint32_t id_ = 0, deadline_ = 0;
 };

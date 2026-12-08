@@ -68,6 +68,7 @@ int main() {
     Model m; FakeHost h;
     run(m, h, R"({"id":1,"cmd":"status"})");
     CHECK(ok() && R["temp"].isNull() && R["hum"].isNull());
+    CHECK(R["fetchStack"] == -1);  // FakeHost: task HTTPS khong chay
     CHECK(raw.find("\"temp\":null") != std::string::npos && raw.find("\"hum\":null") != std::string::npos);
     CHECK(R["heap"] == 150000 && R["minHeap"] == 130000 && R["maxBlock"] == 110000 && R["up"] == 42);
     CHECK(R["uiUs"] == 900 && R["drawUs"] == 12000);

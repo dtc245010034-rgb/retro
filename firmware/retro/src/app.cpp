@@ -27,12 +27,9 @@ static constexpr size_t kRxPerLoop = 4096;       // byte doc toi da moi vong, de
 static Model g_m;
 static WifiMgr g_wifi;
 static LineReader g_rx;
-// Thoi tiet: lich lay, khu vuc dang hieu luc (doi thi lay lai ngay), yeu cau dang bay
-static WxSchedule g_wxSched;
-static bool g_wxInflight = false;
-static bool g_wxStale = false;  // doi khu vuc khi yeu cau dang bay: bo ket qua cu
-static bool g_wxRegionKnown = false;
-static float g_wxLat = 0, g_wxLon = 0;
+// Thoi tiet: dieu phoi (WxFlow: lich, khu vuc, ma yeu cau, han chot 60 s). g_fetchOk = false khi task HTTPS khong tao duoc.
+static WxFlow g_wx;
+static bool g_fetchOk = false;
 static std::string g_wxCity;
 static bool g_saveDue = false;
 static uint32_t g_saveErr = 0;                   // so lan luu loi lien tiep (0 = tot), bao trong "status"
@@ -70,6 +67,7 @@ struct Host : ProtoHost {
     s.uiUs = g_uiUs;
     s.drawUs = g_drawUs;
     s.saveErr = g_saveErr;
+    s.fetchStack = fetchStackFree();
     g_uiUs = g_drawUs = 0;
     return s;
   }
@@ -125,37 +123,31 @@ static void pollSense(uint32_t now) {
   }
 }
 
-// Moi vong: doi khu vuc -> lay ngay; den han + co mang + co gio he thong (can cho kiem chung chi) -> gui yeu cau;
-// co ket qua -> parse; loi thi giu so cu (parseOpenMeteo khong dong vao Weather khi false).
+// Moi vong: doi khu vuc -> lay ngay (doi ten thi chi cap nhat ten); qua 60 s chua co ket qua -> loi + lui lich;
+// den han + co mang + co gio he thong (can cho kiem chung chi) + task ranh -> gui yeu cau; co ket qua -> parse.
+// Loi thi giu so cu (parseOpenMeteo khong dong vao Weather khi false). Ket qua tre/cu bi bo theo ma yeu cau.
 static void pollWeather(uint32_t now) {
+  if (!g_fetchOk) return;
   const Settings& c = g_m.cfg;
-  if (!g_wxRegionKnown || c.lat != g_wxLat || c.lon != g_wxLon || c.city != g_wxCity) {
-    if (g_wxRegionKnown) { g_wxSched.requestNow(); if (g_wxInflight) g_wxStale = true; }  // lan dau thi lich da san sang
-    g_wxRegionKnown = true;
-    g_wxLat = c.lat;
-    g_wxLon = c.lon;
-    g_wxCity = c.city;
-  }
+  g_wx.setRegion(c.lat, c.lon);
+  if (c.city != g_wxCity) { g_wxCity = c.city; g_m.env.wx.city = cleanText(c.city, 24); }
+  g_wx.timedOut(now);
   FetchResult r;
-  if (g_wxInflight && fetchPoll(r)) {
-    g_wxInflight = false;
-    if (g_wxStale) {
-      g_wxStale = false;  // ket qua cua khu vuc cu: bo, lay lai ngay
-      g_wxSched.requestNow();
-      return;
-    }
+  if (fetchPoll(r) && g_wx.accept(r.id)) {
     Weather w = g_m.env.wx;
-    bool ok = r.status == 200 && parseOpenMeteo(fetchBody(), r.len, w);
+    const bool ok = r.status == 200 && parseOpenMeteo(fetchBody(), r.len, w);
     if (ok) {
       w.city = cleanText(c.city, 24);
       w.updated = g_m.timeSrc.valid() ? hhmm(toLocal(g_m.timeSrc.epochAt(now)).minutes) : std::string();
       g_m.env.wx = w;
     }
-    g_wxSched.onResult(ok, now);
+    g_wx.finish(ok, now);
   }
-  if (g_wxInflight) return;
-  if (!g_wxSched.due(now) || !g_m.env.wifi || time(nullptr) < 1700000000) return;
-  if (fetchRequest(openMeteoUrl(c.lat, c.lon).c_str())) g_wxInflight = true;
+  const bool can = g_m.env.wifi && time(nullptr) >= 1700000000 && !fetchBusy();
+  if (g_wx.shouldSend(now, can)) {
+    const uint32_t id = g_wx.nextId();
+    if (fetchRequest(openMeteoUrl(c.lat, c.lon).c_str(), id)) g_wx.sent(now);
+  }
 }
 
 void appSetup() {
@@ -166,7 +158,7 @@ void appSetup() {
   g_m.cfg = loadSettings();
   boardBacklight(g_m.cfg.brightness);
   netInit(g_wifi);
-  fetchInit();
+  g_fetchOk = fetchInit();
   g_wifi.setEnabled(g_m.cfg.wifi, millis());
 
   lv_init();

@@ -122,3 +122,37 @@ void WxSchedule::onResult(bool ok, uint32_t now) {
   if (ok) { fails_ = 0; at_ = now + kOkMs; }
   else { if (fails_ < 1000) ++fails_; at_ = now + backoffMs(fails_); }
 }
+
+void WxFlow::setRegion(float lat, float lon) {
+  const int la = (int)std::lround(lat * 100.0f), lo = (int)std::lround(lon * 100.0f);
+  if (regionKnown_ && (la != lat100_ || lo != lon100_)) {
+    sched.requestNow();
+    if (inflight_) stale_ = true;
+  }
+  regionKnown_ = true;
+  lat100_ = la;
+  lon100_ = lo;
+}
+
+bool WxFlow::timedOut(uint32_t now) {
+  if (!inflight_ || (int32_t)(now - deadline_) < 0) return false;
+  inflight_ = false;
+  if (stale_) { stale_ = false; sched.requestNow(); }  // khu vuc da doi: khong tinh la loi, lay lai ngay
+  else sched.onResult(false, now);
+  return true;
+}
+
+bool WxFlow::shouldSend(uint32_t now, bool canFetch) { return !inflight_ && sched.due(now) && canFetch; }
+
+uint32_t WxFlow::sent(uint32_t now) {
+  inflight_ = true;
+  stale_ = false;
+  deadline_ = now + kDeadlineMs;
+  return ++id_;
+}
+
+bool WxFlow::accept(uint32_t id) {
+  if (!inflight_ || id != id_) return false;  // tre (da qua han) hoac khong phai yeu cau hien tai
+  if (stale_) { inflight_ = false; stale_ = false; sched.requestNow(); return false; }
+  return true;
+}
