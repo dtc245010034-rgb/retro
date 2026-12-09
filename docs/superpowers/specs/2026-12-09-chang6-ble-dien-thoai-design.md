@@ -34,3 +34,12 @@ Chưa từng đo điện thoại nối BLE với dock. Việc đầu tiên: th�
 
 ## Để người làm tự quyết
 Chi tiết GATT (UUID, đặc tính ghi/thông báo), cỡ khối, cách chia gói theo MTU, giao diện trang (theo phong cách Forest của app PC).
+
+## Kết quả thử nhanh (2026-12-09, `firmware/spike_ble`, `web/spike-ble.html`, điện thoại Android + Chrome)
+- Ghép passkey 6 số (DisplayOnly, bond + MITM + SC) chạy được. Mã ngẫu nhiên hết hạn ~30 s.
+- MTU thỏa thuận 256; gói ghi tối đa 253 byte (ghi dài hơn bị cắt im lặng). Dùng gói 244 byte.
+- Ghi không chờ xác nhận (WriteNR): 200 KB trong 2,0 s (98 KB/s), đủ byte, CRC khớp. 1 MB dự kiến dưới 1 phút kể cả ghi flash.
+- RAM: BLE bật tốn ~46 KB; tắt trả lại (lần đầu giữ ~2 KB), 5 lần bật/tắt không rò.
+- Đặc tính Notify phải khai `BLEPermission::None` (khai quyền đọc thì thư viện ẩn đi).
+- Cần xử lý ở bản thật: Chrome báo "GATT operation already in progress" nếu chồng lệnh, trang phải xếp hàng/thử lại; kết nối cũ (Android giữ sau khi ghép) làm dock ngừng quảng bá, dock phải ngắt kết nối thừa; sau khi nạp firmware mới điện thoại bị hỏi mã lại.
+- Chưa đo: RAM khi BLE cùng Wi-Fi + màn chờ phát ảnh trong firmware thật.
