@@ -515,7 +515,10 @@ void pageIdle(lv_obj_t* p, const Theme& t, const Model& m) {
 // nen sang -> chu den tren nen trang mo. Chi doi style khi kieu sang/toi doi.
 void idleClockColor(const uint16_t* px) {
   if (!g.clkBg) return;
-  const int bright = regionLuma(px, g.clkX, g.clkY, g.clkW, g.clkH) >= kLumaBright ? 1 : 0;
+  // Vung tre +-10 quanh nguong: anh dong sat nguong khong lam chu chop doi mau moi khung.
+  const int l = regionLuma(px, g.clkX, g.clkY, g.clkW, g.clkH);
+  const int bright = g.clkBright < 0 ? (l >= kLumaBright ? 1 : 0)
+                     : g.clkBright ? (l >= kLumaBright - 10 ? 1 : 0) : (l >= kLumaBright + 10 ? 1 : 0);
   if (bright == g.clkBright) return;
   g.clkBright = bright;
   lv_obj_set_style_bg_color(g.clkBg, bright ? lv_color_white() : lv_color_black(), 0);
@@ -622,6 +625,7 @@ void uiInit() {
   g.sig = 0;
   g.built = false;
   g.canvas = nullptr;
+  g.clkBg = g.clkLab[0] = g.clkLab[1] = nullptr;
 }
 
 void uiSync(Model& m, uint32_t) {

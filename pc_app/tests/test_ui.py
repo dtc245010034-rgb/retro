@@ -290,7 +290,7 @@ def test_idle_clock_position_and_errors(ui):
     assert wait_for(lambda: h.dock.cfg["idleSec"] == 0)
     page.wait_for_function("() => document.getElementById('mc-idle').disabled")
     page.locator("#mc-on").check()
-    assert wait_for(lambda: h.dock.cfg["idleSec"] > 0)
+    assert wait_for(lambda: h.dock.cfg["idleSec"] == 60)
     page.locator("#mc-idle").select_option("300")
     assert wait_for(lambda: h.dock.cfg["idleSec"] == 300)
     # khong phai anh
