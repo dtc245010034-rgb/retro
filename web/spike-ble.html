@@ -42,7 +42,7 @@ async function run(fast) {
   try {
     const total = 200 * 1024, data = new Uint8Array(total); for (let i = 0; i < total; i++) data[i] = (i * 31 + (i >> 8)) & 255;
     await rx.writeValueWithResponse(new Uint8Array([82]));  // 'R'
-    let size = 509, t0 = performance.now();
+    let size = 244, t0 = performance.now();
     for (let off = 0; off < total; off += size - 1) {
       const part = data.subarray(off, Math.min(total, off + size - 1)), pkt = new Uint8Array(part.length + 1);
       pkt[0] = 68; pkt.set(part, 1);  // 'D'

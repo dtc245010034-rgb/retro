@@ -40,7 +40,7 @@ static void bleOn() {
   srv.onMtuChanged([](BLEServer&, const BLEConnInfo&, uint16_t m) { g_mtu = m; Serial.printf("{\"evt\":\"mtu\",\"mtu\":%u}\n", m); });
   BLEService svc = srv.createService(SVC);
   BLECharacteristic rx = svc.createCharacteristic(RX_UUID, BLEProperty::Write | BLEProperty::WriteNR, BLEPermission::WriteAuthenticated);
-  g_tx = svc.createCharacteristic(TX_UUID, BLEProperty::Notify, BLEPermission::ReadAuthenticated);
+  g_tx = svc.createCharacteristic(TX_UUID, BLEProperty::Notify, BLEPermission::None);
   rx.onWrite([](BLECharacteristic& c, const BLEConnInfo&) {
     size_t len = 0;
     const uint8_t* d = c.getValue(&len);
