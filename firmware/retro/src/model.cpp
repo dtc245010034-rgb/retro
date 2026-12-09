@@ -19,19 +19,20 @@ void Model::press(Key k, uint32_t now) {
         const int n = static_cast<int>(notes.size());
         if (k == Key::Down) {
           if (scroll < scrollMax) scroll = scroll + 2 < scrollMax ? scroll + 2 : scrollMax;
-          else if (sel + 1 < n) { ++sel; scroll = 0; notes[sel].read = true; }
+          else if (n > 0) { sel = sel + 1 < n ? sel + 1 : 0; scroll = 0; notes[sel].read = true; }
         } else {
           if (scroll > 0) scroll = scroll > 2 ? scroll - 2 : 0;
-          else if (sel > 0 && sel < n) { --sel; scroll = 0; notes[sel].read = true; }
+          else if (n > 0) { sel = sel > 0 && sel < n ? sel - 1 : n - 1; scroll = 0; notes[sel].read = true; }
         }
       } else if (!inside) {
         int d = (k == Key::Down) ? 1 : kPageCount - 1;
         page = static_cast<Page>((static_cast<int>(page) + d) % kPageCount);
         sel = 0;
       } else {
-        int hi = itemCount > 0 ? itemCount - 1 : 0;
+        // Vong lap: len o dau thi xuong cuoi, xuong o cuoi thi ve dau (chi can mot nut).
+        const int n = itemCount > 0 ? itemCount : 1;
         int s = sel + (k == Key::Down ? 1 : -1);
-        sel = s < 0 ? 0 : (s > hi ? hi : s);
+        sel = s < 0 ? n - 1 : (s >= n ? 0 : s);
       }
       break;
     case Key::Ok:

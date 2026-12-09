@@ -75,7 +75,7 @@ int main() {
     for (int i = 0; i < 50; ++i) m.press(Key::Back, 10 + i);   // Back lap lai o Home
     CHECK(m.page == Page::Home && !m.inside && m.sel == 0);
   }
-  // --- trong danh sach: ket [0, itemCount-1] ---
+  // --- trong danh sach: vong lap trong [0, itemCount-1] ---
   {
     Model m;
     m.page = Page::Devices;
@@ -86,11 +86,17 @@ int main() {
     for (int i = 0; i < 10; ++i) m.press(Key::Up, 20 + i);
     CHECK(m.sel == 0);
     m.itemCount = 3;
-    for (int i = 0; i < 10; ++i) m.press(Key::Down, 40 + i);
+    m.press(Key::Down, 40); m.press(Key::Down, 41);
     CHECK(m.sel == 2);
-    m.press(Key::Up, 60);
+    m.press(Key::Down, 42);                // cuoi danh sach: vong ve dau
+    CHECK(m.sel == 0);
+    m.press(Key::Up, 60);                  // dau danh sach: vong xuong cuoi
+    CHECK(m.sel == 2);
+    m.press(Key::Up, 61);
     CHECK(m.sel == 1);
-    for (int i = 0; i < 10; ++i) m.press(Key::Up, 70 + i);
+    for (int i = 0; i < 10; ++i) m.press(Key::Down, 70 + i);  // 10 buoc tren 3 muc
+    CHECK(m.sel == 2);
+    m.press(Key::Down, 80);
     CHECK(m.sel == 0);
     m.itemCount = -4;                      // gia tri xau
     m.press(Key::Down, 90);
@@ -220,7 +226,8 @@ int main() {
     m.press(Key::Down, 26);                          // het cuon: sang thong bao ke
     CHECK(m.sel == 2 && m.scroll == 0 && m.detail && m.notes[2].read && m.unread() == 1);
     m.scrollMax = 0;                                 // UI do lai cho thong bao moi: khong cuon duoc
-    m.press(Key::Down, 27); CHECK(m.sel == 2 && m.scroll == 0);   // het thong bao: dung yen
+    m.press(Key::Down, 27); CHECK(m.sel == 0 && m.scroll == 0 && m.detail);   // het thong bao: vong ve thong bao dau
+    m.press(Key::Up, 28); CHECK(m.sel == 2 && m.detail);   // dau: vong ve thong bao cuoi
     m.press(Key::Up, 28);                            // scroll == 0 nen sang thong bao truoc
     CHECK(m.sel == 1 && m.scroll == 0 && m.detail);
     m.scrollMax = 3;
