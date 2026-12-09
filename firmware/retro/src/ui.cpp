@@ -140,9 +140,9 @@ void scrollbar(lv_obj_t* p, const Theme& t, int y, int h, int total, int vis, in
 }
 
 void signalBars(lv_obj_t* p, int x, int y, int n, lv_color_t on, lv_color_t off) {
-  for (int i = 0; i < 4; ++i) {
-    int h = (int)lroundf(3 + i * 2.4f);
-    rect(p, x + (int)lroundf(i * 3.4f), y + 9 - h, 2, h, i < n ? on : off, 0);
+  for (int i = 0; i < 3; ++i) {  // 3 vach, khop barsFromRssi 0..3: song manh thi day vach
+    int h = 3 + i * 3;
+    rect(p, x + 2 + i * 4, y + 9 - h, 3, h, i < n ? on : off, 0);
   }
 }
 
@@ -164,7 +164,9 @@ void header(lv_obj_t* p, const Theme& t, const Model& m, bool back) {
   int cx = 156 - cw;
   bool up = m.env.wifi;
   int wx = cx - 6 - 14;
-  ico(p, up ? &icon_wifi : &icon_wifix, wx, 3, up ? t.moss : t.warn);
+  // Song Wi-Fi ngay tren thanh tren: vach song (yeu thi mau canh bao), mat mang thi bieu tuong gach.
+  if (up) signalBars(p, wx + 1, 4, m.env.bars, m.env.bars >= 2 ? t.moss : t.warn, t.off);
+  else ico(p, &icon_wifix, wx, 3, t.warn);
   lab(p, cx, 2, cw + 1, Fnt::S11B, t.cream, clk, Mode::Clip);
   lab(p, 26, 2, wx - 6 - 26, Fnt::S11B, t.cream, m.page == Page::Settings && m.inside && m.sub == 1 ? "Wi-Fi" : titleOf(m.page), Mode::Dots);
 }
@@ -186,17 +188,18 @@ void pageHome(lv_obj_t* p, const Theme& t, const Model& m) {
   lab(p, 16, 38, tw + 2, Fnt::S28, t.cream, tmp, Mode::Clip);
   if (dht) lab(p, 16 + tw + 3, 45, 19, Fnt::S14, t.moss, "°C", Mode::Clip);
 
-  rect(p, 107, 21, 49, 56, t.panel, 6);
-  ico(p, &icon_drop, 111, 27, t.moss);
+  rect(p, 107, 21, 49, 56, t.panel, 6);  // o phai chi con do am (song Wi-Fi da len thanh tren)
+  ico(p, &icon_drop, 111, 26, t.moss);
+  lab(p, 122, 24, 32, Fnt::S11B, t.sand, "Ẩm %", Mode::Clip);  // don vi o nhan: so 28 px moi vua o 49 px
   {
-    const std::string hs = hok ? fmt("%d%%", (int)lroundf(m.hum)) : "--%";
-    // "100%" khong vua o 14 px: ha xuong 11 dam, can theo duong co so cua chu 14
-    if (textW(Fnt::S14, hs) <= 32) lab(p, 124, 25, 32, Fnt::S14, hok ? t.cream : t.sand, hs, Mode::Clip);
-    else lab(p, 124, 28, 32, Fnt::S11B, t.cream, hs, Mode::Clip);
+    const std::string num = hok ? fmt("%d", (int)lroundf(m.hum)) : "--";
+    const int vw = textW(Fnt::S28, num);
+    if (vw <= 45) lab(p, 107 + (49 - vw) / 2, 38, vw + 2, Fnt::S28, hok ? t.cream : t.sand, num, Mode::Clip);
+    else {  // "100" khong vua 28 px
+      const int w = textW(Fnt::S14, num);
+      lab(p, 107 + (49 - w) / 2, 45, w + 1, Fnt::S14, t.cream, num, Mode::Clip);
+    }
   }
-  const int bars = e.wifi ? e.bars : 0;
-  signalBars(p, 111, 52, bars, bars >= 2 ? t.moss : t.warn, t.off);
-  lab(p, 126, 50, 29, Fnt::S11B, bars >= 2 ? t.moss : t.warn, bars >= 3 ? "Tốt" : bars == 2 ? "Vừa" : bars == 1 ? "Yếu" : "Mất", Mode::Clip);
 
   rect(p, 12, 81, 144, 38, t.panel, 6);
   if (e.wx.valid) {

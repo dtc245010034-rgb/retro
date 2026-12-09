@@ -345,9 +345,9 @@ static void setupPage(Model& m, int page, bool longData) {
 static void expectPage(int page, bool longData) {
   switch (page) {
     case 0:
-      expect({"Retro", longData ? "12:38" : "09:41", "Trong phòng", "°C", "Tốt"});
-      if (!longData) expect({"27,1", "62%", "Đà Lạt", "29°", "2 thông báo mới"});
-      else expect({"88,8", "100%", "Thành phố Hồ Chí Minh", "38°", "4 thông báo mới"});
+      expect({"Retro", longData ? "12:38" : "09:41", "Trong phòng", "°C", "Ẩm %"});
+      if (!longData) expect({"27,1", "62", "Đà Lạt", "29°", "2 thông báo mới"});
+      else expect({"88,8", "100", "Thành phố Hồ Chí Minh", "38°", "4 thông báo mới"});
       break;
     case 1:
       expect({"Thời tiết"});
@@ -515,13 +515,13 @@ static void extraShots() {
     m.temp = NAN; m.hum = NAN;
     char name[64]; std::snprintf(name, sizeof name, "6-home-nan-t%d", th);
     shot(name, m);
-    expect({"--", "--%", "Cảm biến lỗi"});
-    expectNo({"27,1", "62%", "nan", "NAN", "-nan"});
+    expect({"--", "--", "Cảm biến lỗi"});
+    expectNo({"27,1", "62", "nan", "NAN", "-nan"});
   }
   {  // mat Wi-Fi
     Model m = makeModel(false, 0);
     m.env.wifi = false; m.env.bars = 0;
-    shot("6-home-matwifi", m); expect({"Mất"});
+    shot("6-home-matwifi", m); expectNo({"Mất", "Tốt"});
     Model w = makeModel(false, 0);
     w.env.wifi = false; w.page = Page::Weather;
     shot("6-thoitiet-moi-matmang", w); expect({"Cập nhật 09:30"}); expectNo({"Gió 8 km/h"});  // mat mang: du lieu moi van bao gio cap nhat
