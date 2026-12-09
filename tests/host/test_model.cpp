@@ -45,24 +45,29 @@ int main() {
   // --- doi trang dat sel=0 ---
   {
     Model m;
-    m.press(Key::Down, 1);
+    m.page = Page::Notify;
     m.press(Key::Ok, 2); m.itemCount = 5;
     m.press(Key::Down, 3); m.press(Key::Down, 4);
     CHECK(m.sel == 2);
     m.press(Key::Back, 5);
     CHECK(m.sel == 2 && !m.inside);        // Back giu sel
     m.press(Key::Down, 6);
-    CHECK(m.page == Page::Notify && m.sel == 0);
+    CHECK(m.page == Page::Devices && m.sel == 0);
   }
   // --- Ok / Back ---
   {
     Model m;
-    m.press(Key::Ok, 1);
-    CHECK(m.inside);
-    m.press(Key::Ok, 2);                   // Ok khi inside: Model khong doi
-    CHECK(m.inside && m.sel == 0 && m.page == Page::Home);
-    m.press(Key::Back, 3);
+    m.press(Key::Ok, 1);                   // Trang chu khong co muc: OK khong vao
     CHECK(!m.inside && m.page == Page::Home);
+    m.press(Key::Down, 2); m.press(Key::Ok, 2);
+    CHECK(!m.inside && m.page == Page::Weather);  // Thoi tiet cung vay
+    m.press(Key::Down, 2); m.press(Key::Down, 2); m.press(Key::Ok, 2);
+    CHECK(m.inside && m.page == Page::Devices);
+    m.press(Key::Ok, 2);                   // Ok khi inside (Thiet bi): Model khong doi
+    CHECK(m.inside && m.sel == 0 && m.page == Page::Devices);
+    m.press(Key::Back, 3);
+    m.page = Page::Home;
+    CHECK(!m.inside);
     m.press(Key::Down, 4); m.press(Key::Down, 5);
     CHECK(m.page == Page::Notify);
     m.press(Key::Back, 6);                 // ngoai: ve Home
@@ -73,7 +78,7 @@ int main() {
   // --- trong danh sach: ket [0, itemCount-1] ---
   {
     Model m;
-    m.press(Key::Down, 1);
+    m.page = Page::Devices;
     m.press(Key::Ok, 2);
     CHECK(m.inside);
     for (int i = 0; i < 10; ++i) m.press(Key::Down, 3 + i);
@@ -94,7 +99,7 @@ int main() {
     CHECK(m.sel == 2);
     m.itemCount = 1; m.press(Key::Up, 93);   // itemCount nho di: sel van hop le sau phim
     CHECK(m.sel >= 0 && m.sel <= 0);
-    CHECK(m.page == Page::Weather && m.inside);
+    CHECK(m.page == Page::Devices && m.inside);
   }
   // --- lastInput va idle ---
   {
@@ -104,11 +109,12 @@ int main() {
     m.idle = true;
     m.press(Key::Down, 900);               // phim dau chi bo idle
     CHECK(!m.idle && m.page == Page::Weather && !m.inside && m.sel == 0 && m.lastInput == 900);
+    m.page = Page::Notify;
     m.press(Key::Ok, 901); m.itemCount = 4; m.press(Key::Down, 902);
     CHECK(m.inside && m.sel == 1);
     m.idle = true;
     m.press(Key::Back, 1000);              // Back cung chi bo idle
-    CHECK(!m.idle && m.inside && m.sel == 1 && m.page == Page::Weather);
+    CHECK(!m.idle && m.inside && m.sel == 1 && m.page == Page::Notify);
     m.idle = true;
     m.press(Key::Ok, 1001);
     CHECK(!m.idle && m.inside && m.sel == 1);
@@ -159,7 +165,7 @@ int main() {
   }
   {
     Model m;
-    m.press(Key::Down, 1); m.press(Key::Ok, 2); m.itemCount = 5; m.press(Key::Down, 3);
+    m.page = Page::Devices; m.press(Key::Ok, 2); m.itemCount = 5; m.press(Key::Down, 3);
     m.idle = true;
     m.addNote(mk(), 5000);
     CHECK(m.page == Page::Notify && !m.inside && m.sel == 0 && !m.idle && m.lastInput == 5000);
@@ -231,7 +237,7 @@ int main() {
   {
     Model m;
     m.press(Key::Ok, 1); m.press(Key::Ok, 2);
-    CHECK(m.inside && !m.detail);                    // Trang chu
+    CHECK(!m.inside && !m.detail);                   // Trang chu: OK khong vao
     Model e;
     e.press(Key::Down, 1); e.press(Key::Down, 2);    // Notify
     e.press(Key::Ok, 3); e.press(Key::Ok, 4);

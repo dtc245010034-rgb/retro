@@ -36,7 +36,8 @@ void Model::press(Key k, uint32_t now) {
       break;
     case Key::Ok:
       if (!inside) {
-        inside = true;
+        // Chi trang co muc de chon moi vao duoc; Trang chu, Thoi tiet: OK khong lam gi (truoc day ket phim len/xuong).
+        if (page == Page::Notify || page == Page::Devices || page == Page::Settings) inside = true;
       } else if (page == Page::Settings && confirm) {
         // 0 = Noi, 1 = Quen. Chi phat viec khi mang sel-1 van la mang da mo the (app.cpp co the chua kip syncNets).
         if (sel >= 1 && sel - 1 < static_cast<int>(env.nets.size()) && env.nets[sel - 1] == confirmSsid) {
