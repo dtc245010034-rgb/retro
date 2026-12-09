@@ -115,3 +115,19 @@ bool IdlePlayer::tick(uint32_t now) {
   if (static_cast<int32_t>(now - nextAt_) > 0) nextAt_ = now + d;  // tre qua mot khung: khong don de bu
   return true;
 }
+
+int regionLuma(const uint16_t* px, int x, int y, int w, int h) {
+  const int W = static_cast<int>(kRvW), H = static_cast<int>(kRvH);
+  int x0 = x < 0 ? 0 : x, y0 = y < 0 ? 0 : y;
+  int x1 = x + w > W ? W : x + w, y1 = y + h > H ? H : y + h;
+  if (!px || x1 <= x0 || y1 <= y0) return 0;
+  uint32_t sum = 0, n = 0;
+  for (int yy = y0; yy < y1; yy += 2)
+    for (int xx = x0; xx < x1; xx += 2) {
+      const uint16_t c = px[yy * W + xx];
+      const uint32_t r = (c >> 11) * 255 / 31, g = ((c >> 5) & 63) * 255 / 63, b = (c & 31) * 255 / 31;
+      sum += (r * 77 + g * 150 + b * 29) >> 8;
+      ++n;
+    }
+  return static_cast<int>(sum / n);
+}

@@ -1,6 +1,7 @@
 // Giao dien LVGL cua dock Retro: dung theo mockup/dock.html (da duyet). Moi thu dat theo toa do co dinh:
 // o co kich thuoc co dinh, chu dai tu cat "..." hoac chay vong (ten app), noi dung thong bao xuong dong va cuon.
 #include "ui.h"
+#include "idleplay.h"
 
 #include <cmath>
 #include <cstdarg>
@@ -30,6 +31,11 @@ struct UiState {
   lv_obj_t* canvas = nullptr;  // man cho co anh: canvas tro vao bo dem cua IdlePlayer
   uint32_t seq = 0;
   const Theme* th = nullptr;
+  // gio tren anh man cho: nen mo + chu, doi mau theo do sang vung anh duoi no moi khung
+  lv_obj_t* clkBg = nullptr;
+  lv_obj_t* clkLab[2] = {nullptr, nullptr};
+  int clkX = 0, clkY = 0, clkW = 0, clkH = 0;
+  int clkBright = -1;  // -1 chua ve, 0 nen toi (chu trang), 1 nen sang (chu den)
 } g;
 
 // ---------------------------------------------------------------- dung widget
@@ -505,6 +511,19 @@ void pageIdle(lv_obj_t* p, const Theme& t, const Model& m) {
   lab(p, 0, 74, kW, Fnt::S11, t.sand, m.env.date, Mode::Dots, Al::Center);
 }
 
+// Mau gio tren anh theo do sang vung anh duoi no (khong theo giao dien): nen toi -> chu trang tren nen den mo,
+// nen sang -> chu den tren nen trang mo. Chi doi style khi kieu sang/toi doi.
+void idleClockColor(const uint16_t* px) {
+  if (!g.clkBg) return;
+  const int bright = regionLuma(px, g.clkX, g.clkY, g.clkW, g.clkH) >= kLumaBright ? 1 : 0;
+  if (bright == g.clkBright) return;
+  g.clkBright = bright;
+  lv_obj_set_style_bg_color(g.clkBg, bright ? lv_color_white() : lv_color_black(), 0);
+  lv_obj_set_style_bg_opa(g.clkBg, bright ? LV_OPA_70 : LV_OPA_60, 0);
+  for (lv_obj_t* l : g.clkLab)
+    if (l) lv_obj_set_style_text_color(l, bright ? lv_color_hex(0x141414) : lv_color_white(), 0);
+}
+
 // Man cho co anh: canvas 160x128 tro thang vao bo dem cua IdlePlayer, gio de len tren nen toi mo.
 void pageIdleImage(lv_obj_t* p, const Theme& t, const Model& m) {
   g.canvas = lv_canvas_create(p);
@@ -512,25 +531,31 @@ void pageIdleImage(lv_obj_t* p, const Theme& t, const Model& m) {
   lv_canvas_set_buffer(g.canvas, (void*)m.idlePx, kW, 128, LV_COLOR_FORMAT_RGB565);
   lv_obj_set_pos(g.canvas, 0, 0);
   g.seq = m.idleSeq;
-  if (m.cfg.idleClock == 2) return;
+  g.clkBg = g.clkLab[0] = g.clkLab[1] = nullptr;
+  g.clkBright = -1;
+  const int pos = m.cfg.idleClock;  // 0 duoi phai, 1 giua, 2 an, 3 duoi trai, 4 tren trai, 5 tren phai
+  if (pos == 2) return;
   std::string clk = clockText(m), suffix;
   size_t sp = clk.find(' ');
   if (sp != std::string::npos) { suffix = clk.substr(sp + 1); clk.resize(sp); }
-  if (m.cfg.idleClock == 1) {  // giua, 28 px nhu pageIdle
+  if (pos == 1) {  // giua, 28 px nhu pageIdle
     const int cw = textW(Fnt::S28, clk), sw = suffix.empty() ? 0 : textW(Fnt::S14, suffix) + 4;
     const int x0 = (kW - (cw + sw)) / 2;
-    lv_obj_t* bg = rect(p, x0 - 6, 44, cw + sw + 12, lineHeight(Fnt::S28) + 4, lv_color_black(), 5);
-    lv_obj_set_style_bg_opa(bg, LV_OPA_60, 0);
-    lab(p, x0, 46, cw + 2, Fnt::S28, t.cream, clk, Mode::Clip);
-    if (sw) lab(p, x0 + cw + 4, 55, sw + 2, Fnt::S14, t.cream, suffix, Mode::Clip);
-    return;
+    g.clkX = x0 - 6; g.clkY = 44; g.clkW = cw + sw + 12; g.clkH = lineHeight(Fnt::S28) + 4;
+    g.clkBg = rect(p, g.clkX, g.clkY, g.clkW, g.clkH, lv_color_black(), 5);
+    g.clkLab[0] = lab(p, x0, 46, cw + 2, Fnt::S28, t.cream, clk, Mode::Clip);
+    if (sw) g.clkLab[1] = lab(p, x0 + cw + 4, 55, sw + 2, Fnt::S14, t.cream, suffix, Mode::Clip);
+  } else {  // mot goc, 14 px
+    const std::string all = suffix.empty() ? clk : clk + " " + suffix;
+    const int w = textW(Fnt::S14, all), h = lineHeight(Fnt::S14);
+    const bool left = pos == 3 || pos == 4, top = pos == 4 || pos == 5;
+    g.clkW = w + 8; g.clkH = h + 4;
+    g.clkX = left ? 6 : kW - g.clkW - 6;
+    g.clkY = top ? 6 : 128 - g.clkH - 4;
+    g.clkBg = rect(p, g.clkX, g.clkY, g.clkW, g.clkH, lv_color_black(), 4);
+    g.clkLab[0] = lab(p, g.clkX + 4, g.clkY + 2, w + 2, Fnt::S14, t.cream, all, Mode::Clip);
   }
-  // goc duoi phai, 14 px
-  const std::string all = suffix.empty() ? clk : clk + " " + suffix;
-  const int w = textW(Fnt::S14, all), h = lineHeight(Fnt::S14);
-  lv_obj_t* bg = rect(p, kW - w - 10, 128 - h - 8, w + 8, h + 4, lv_color_black(), 4);
-  lv_obj_set_style_bg_opa(bg, LV_OPA_60, 0);
-  lab(p, kW - w - 6, 128 - h - 6, w + 2, Fnt::S14, t.cream, all, Mode::Clip);
+  idleClockColor(m.idlePx);
 }
 
 // ---------------------------------------------------------------- dong bo
@@ -625,12 +650,14 @@ void uiSync(Model& m, uint32_t) {
     if (g.canvas && m.idle && m.idlePx && m.idleSeq != g.seq) {  // khung anh moi: chi ve lai canvas
       g.seq = m.idleSeq;
       lv_obj_invalidate(g.canvas);
+      idleClockColor(m.idlePx);
     }
     return;
   }
   g.sig = sig;
   g.built = true;
   g.canvas = nullptr;
+  g.clkBg = g.clkLab[0] = g.clkLab[1] = nullptr;
   const Theme& t = themeAt(m.cfg.theme);
   lv_obj_clean(g.scr);
   lv_obj_set_style_bg_color(g.scr, t.bg, 0);

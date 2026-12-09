@@ -284,12 +284,14 @@ int main() {
     run(m, h, R"({"id":13,"cmd":"time","epoch":4102444800})"); CHECK(ok());
     CHECK(m.timeSrc.epochAt(1000) == 4102444800);
   }
-  // ---- idleClock: 0 goc, 1 giua, 2 an; ngoai khoang -> 0 (khong bao loi)
+  // ---- idleClock: 0..5 (goc duoi phai, giua, an, duoi trai, tren trai, tren phai); ngoai khoang -> 0 (khong bao loi)
   {
     Model m; FakeHost h;
     CHECK(m.cfg.idleClock == 0);
     run(m, h, R"({"id":1,"cmd":"set","idleClock":2})"); CHECK(ok() && R["cfg"]["idleClock"] == 2 && m.cfg.idleClock == 2 && h.changed == 1);
     run(m, h, R"({"id":1,"cmd":"set","idleClock":1})"); CHECK(ok() && R["cfg"]["idleClock"] == 1);
+    run(m, h, R"({"id":1,"cmd":"set","idleClock":5})"); CHECK(ok() && R["cfg"]["idleClock"] == 5 && m.cfg.idleClock == 5);
+    run(m, h, R"({"id":1,"cmd":"set","idleClock":6})"); CHECK(ok() && R["cfg"]["idleClock"] == 0);
     run(m, h, R"({"id":1,"cmd":"set","idleClock":7})"); CHECK(ok() && R["cfg"]["idleClock"] == 0 && m.cfg.idleClock == 0);
     run(m, h, R"({"id":1,"cmd":"set","idleClock":-1})"); CHECK(ok() && m.cfg.idleClock == 0);
     run(m, h, R"({"id":1,"cmd":"set","idleClock":"1"})"); CHECK(err("bad value") && R["key"] == "idleClock");

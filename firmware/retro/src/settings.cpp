@@ -9,7 +9,7 @@ Settings sanitize(Settings s) {
   if (s.brightness < 5) s.brightness = 5;
   if (s.theme > 2) s.theme = def.theme;
   if (s.clock > 1) s.clock = def.clock;
-  if (s.idleClock > 2) s.idleClock = def.idleClock;
+  if (s.idleClock > 5) s.idleClock = def.idleClock;
   if (s.idleSec != 0 && s.idleSec != 30 && s.idleSec != 60 && s.idleSec != 300) s.idleSec = def.idleSec;
   if (!std::isfinite(s.tempOffset) || s.tempOffset < -10.0f || s.tempOffset > 10.0f) s.tempOffset = def.tempOffset;
   s.tempOffset = round01(s.tempOffset);

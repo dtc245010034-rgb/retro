@@ -1,3 +1,4 @@
+#include <algorithm>
 // Test man cho phat anh (Task 18): IdlePlayer + ImgStore tren MemFs, dong ho gia.
 #include <cstdint>
 #include <cstdio>
@@ -283,6 +284,21 @@ int main() {
     const uint32_t fStart = B + 10 + (uint32_t)u;
     long v = runUntilChange(r, f, fStart + 10, 60000);
     CHECK(v >= 29960 && v <= 30010 && r.file() == g);
+  }
+  // --- regionLuma: chon mau chu gio theo nen ---
+  {
+    std::vector<uint16_t> px(kRvPixels, 0x0000);            // den
+    CHECK(regionLuma(px.data(), 100, 100, 50, 20) == 0);
+    for (int y = 100; y < 128; ++y) for (int x = 100; x < 160; ++x) px[y * 160 + x] = 0xFFFF;  // goc duoi phai trang
+    CHECK(regionLuma(px.data(), 100, 100, 60, 28) >= 250);
+    CHECK(regionLuma(px.data(), 0, 0, 60, 28) == 0);
+    CHECK(regionLuma(px.data(), 140, 110, 80, 80) >= 250);   // tran khung: kep, khong doc ngoai
+    CHECK(regionLuma(px.data(), -20, -20, 10, 10) == 0);     // hoan toan ngoai khung
+    CHECK(regionLuma(nullptr, 0, 0, 10, 10) == 0);
+    std::fill(px.begin(), px.end(), (uint16_t)0x07E0);     // xanh la: sang hon do, lam
+    const int gl = regionLuma(px.data(), 0, 0, 160, 128);
+    std::fill(px.begin(), px.end(), (uint16_t)0x001F);
+    CHECK(gl >= kLumaBright && regionLuma(px.data(), 0, 0, 160, 128) < kLumaBright);
   }
   std::printf("test_idleplay: %d kiem tra, %d loi\n", g_checks, g_fail);
   return g_fail ? 1 : 0;

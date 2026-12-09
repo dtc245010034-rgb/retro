@@ -13,6 +13,11 @@ constexpr uint32_t kIdleBufBytes = kRvPixels * 2 + 64;  // bo dem + le can 64 by
 constexpr uint32_t kIdleKeepHeap = 40u * 1024u + 8192u;  // heap con lai toi thieu sau khi cap bo dem (40 KB + du phong)
 constexpr uint32_t kIdleKeepBlock = 4096;                // khoi lien lon nhat con lai toi thieu
 
+// Do sang trung binh 0..255 cua vung (x,y,w,h) trong bo dem RGB565 160x128 (vung bi kep vao khung; rong -> 0).
+// Dung de chon mau chu gio tren anh: vung sang thi chu toi, vung toi thi chu trang.
+int regionLuma(const uint16_t* px, int x, int y, int w, int h);
+constexpr int kLumaBright = 140;  // >= nguong nay coi la nen sang
+
 class IdlePlayer {
  public:
   typedef void* (*AllocFn)(size_t);

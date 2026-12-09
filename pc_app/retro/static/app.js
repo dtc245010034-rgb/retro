@@ -447,9 +447,14 @@ function renderIdle() {
   $('#mc-zoom-lab').textContent = `Cắt khung: phóng to, ${Math.round(MC.crop.z * 100)}%`;
   const sync = $('#mc-sync'); sync.disabled = !up || !src || busy; sync.textContent = busy ? `Đang gửi… ${MC.pct}%` : 'Gửi lên dock';
   const im = $('#mc-img'); im.hidden = !(src && MC.prevUrl); $('#mc-empty').hidden = !im.hidden;
-  if (!im.hidden && im.dataset.u !== MC.prevUrl) {im.dataset.u = MC.prevUrl; im.src = MC.prevUrl}
-  $$('#mc-pos button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === (num(cl) ? cl : 0))));
-  const c = $('#mc-clk'); c.className = 'clk' + (cl === 1 ? ' c' : cl === 2 ? ' n' : '');
+  if (!im.hidden && im.dataset.u !== MC.prevUrl) {im.dataset.u = MC.prevUrl; MC.luma = null; im.src = MC.prevUrl}
+  $$('#mc-pos button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === (num(cl) && cl >= 0 && cl <= 5 ? cl : 0))));
+  const pos = num(cl) && cl >= 0 && cl <= 5 ? cl : 0;
+  const c = $('#mc-clk'); c.className = 'clk' + ['', ' c', ' n', ' bl', ' tl', ' tr'][pos] + (MC.luma && MC.luma[pos] >= 140 ? ' lt' : '');
+  const isec = cfgOf().idleSec, on = num(isec) && isec > 0, act = document.activeElement;
+  if (act !== $('#mc-on')) $('#mc-on').checked = on;
+  if (act !== $('#mc-idle') && on) $('#mc-idle').value = String(isec);
+  $('#mc-idle').disabled = !up || !on;
   renderIdleClock(); mcDockSizes();
   const thumb = (file, fr) => MC.thumbs[file] ? `<div class="thumb" aria-hidden="true"><img alt="" src="${MC.thumbs[file]}"></div>` : `<div class="thumb ph" aria-hidden="true">${fr > 1 ? 'GIF' : 'Ảnh'}</div>`;
   let h = '';
@@ -667,3 +672,22 @@ show(); renderAll(); bgApply();
 loadBg(); loadApps(); connectWs(); pollStatus();
 setInterval(pollStatus, 3000);
 setInterval(() => {if (S.st) {renderPreview(); const ep = dockEpoch(); if (ep !== null && $('#p-tong-quan').classList.contains('on')) renderOverview(); if (ep !== null && $('#p-man-cho').classList.contains('on')) renderIdleClock()}}, 1000);
+
+// Màu giờ trên ảnh xem trước: cùng quy tắc với dock (độ sáng trung bình vùng dưới giờ >= 140 thì chữ đen).
+// Vùng tính trên khung 160x128, theo vị trí 0..5 (dưới phải, giữa, ẩn, dưới trái, trên trái, trên phải).
+const MC_BOX = [[112, 104, 42, 20], [35, 44, 90, 36], null, [6, 104, 42, 20], [6, 6, 42, 20], [112, 6, 42, 20]];
+$('#mc-img').addEventListener('load', e => {
+  try {
+    const cv = document.createElement('canvas'); cv.width = 160; cv.height = 128;
+    const cx = cv.getContext('2d', {willReadFrequently: true}); cx.drawImage(e.target, 0, 0, 160, 128);
+    MC.luma = MC_BOX.map(b => {
+      if (!b) return 0;
+      const d = cx.getImageData(b[0], b[1], b[2], b[3]).data; let t = 0;
+      for (let i = 0; i < d.length; i += 4) t += (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
+      return t / (d.length / 4);
+    });
+  } catch (_) {MC.luma = null}
+  renderIdle();
+});
+$('#mc-on').onchange = e => setDock({idleSec: e.target.checked ? (+$('#mc-idle').value || 60) : 0}, 'mc-msg');
+$('#mc-idle').onchange = e => setDock({idleSec: +e.target.value}, 'mc-msg');

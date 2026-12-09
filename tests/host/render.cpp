@@ -684,17 +684,35 @@ static void extraShots() {
     CHECK(store.finish(file) == ImgErr::Ok);
     IdlePlayer pl; pl.enter(store, 0);
     CHECK(pl.active());
-    const char* kNames[3] = {"goc", "giua", "an"};
-    for (int ck = 0; ck < 3; ++ck) {
+    const char* kNames[6] = {"goc", "giua", "an", "duoi-trai", "tren-trai", "tren-phai"};
+    for (int ck = 0; ck < 6; ++ck) {
       Model m = makeModel(false, 0);
       m.idle = true; m.idlePx = pl.pixels(); m.idleImg = pl.file(); m.idleSeq = 1; m.cfg.idleClock = (uint8_t)ck;
       char nm[64]; std::snprintf(nm, sizeof nm, "8-cho-anh-gio-%s", kNames[ck]);
       shot(nm, m);
       if (ck == 2) expectNo({"09:41"}); else expect({"09:41"});
       expectNo({"T5 3/12"});  // ngay chi hien o man cho la roi
-      // diem goc tren trai phai la diem cua khung anh (khong bi gio de len)
-      const uint16_t want = pl.pixels()[0];
-      CHECK(g_fb[0] == want && g_fb[W - 1] == pl.pixels()[W - 1]);
+      // goc khong co gio phai la diem cua khung anh: duoi trai khi gio o tren/phai, tren trai khi gio o duoi/giua
+      const int probe = (ck == 3 || ck == 4) ? (H - 1) * W + W - 1 : (ck == 5 ? (H - 1) * W : 0);
+      CHECK(g_fb[probe] == pl.pixels()[probe]);
+    }
+    {  // mau gio tu chon theo nen, doi ngay khi khung moi sang/toi khac (giao dien sang lan toi)
+      std::vector<uint16_t> keep(pl.pixels(), pl.pixels() + W * H);
+      uint16_t* px = const_cast<uint16_t*>(pl.pixels());
+      for (int th = 0; th < 3; ++th) {
+        Model m = makeModel(false, th);
+        m.idle = true; m.idlePx = pl.pixels(); m.idleImg = pl.file(); m.idleSeq = 10; m.cfg.idleClock = 0;
+        std::fill(px, px + W * H, (uint16_t)0xFFFF);  // anh trang
+        uiSync(m, g_now); settle();
+        const int at = (H - 4 - 9) * W + (W - 8);       // le phai trong nen mo cua gio goc duoi phai
+        CHECK(((g_fb[at] >> 11) & 31) >= 20);           // nen trang mo
+        std::fill(px, px + W * H, (uint16_t)0x0000);  // khung ke den
+        m.idleSeq = 11; uiSync(m, g_now); settle();
+        CHECK(((g_fb[at] >> 11) & 31) <= 4);            // nen den mo
+        char nm[64]; std::snprintf(nm, sizeof nm, "8-cho-anh-gio-tren-den-t%d", th);
+        shot(nm, m); expect({"09:41"});
+      }
+      std::copy(keep.begin(), keep.end(), px);
     }
     {  // khung moi: chi invalidate canvas, pixel doi theo bo dem
       Model m = makeModel(false, 0);

@@ -15,7 +15,7 @@ struct Notification { std::string app, sender, body; uint32_t at = 0; bool read 
 struct Settings {
   uint8_t brightness = 200, theme = 0, clock = 0;
   uint16_t idleSec = 60;
-  uint8_t idleClock = 0;  // gio tren man cho: 0 = o goc, 1 = o giua, 2 = an
+  uint8_t idleClock = 0;  // gio tren man cho: 0 duoi phai, 1 giua, 2 an, 3 duoi trai, 4 tren trai, 5 tren phai
   bool sound = true;
   bool wifi = true;  // bat Wi-Fi
   float tempOffset = 0;

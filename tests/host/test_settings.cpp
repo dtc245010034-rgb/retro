@@ -24,6 +24,8 @@ int main() {
   CHECK(with([](Settings& s) { s.idleSec = 7; }).idleSec == 60);
   CHECK(with([](Settings& s) { s.idleClock = 7; }).idleClock == 0);
   CHECK(with([](Settings& s) { s.idleClock = 2; }).idleClock == 2);
+  CHECK(with([](Settings& s) { s.idleClock = 5; }).idleClock == 5);
+  CHECK(with([](Settings& s) { s.idleClock = 6; }).idleClock == 0);
   { Settings a, b; b.idleClock = 1; CHECK(!sameSettings(a, b)); }
   // bien
   CHECK(with([](Settings& s) { s.brightness = 4; }).brightness == 5);

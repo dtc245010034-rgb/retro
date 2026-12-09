@@ -105,9 +105,9 @@ std::string cmdSet(JsonObjectConst o, JsonVariantConst id, Model& m, ProtoHost& 
   if (has) s.clock = (uint8_t)v;
   if (!getInt(o, "idleSec", has, v) || (has && v != 0 && v != 30 && v != 60 && v != 300)) return failKey(id, "idleSec");
   if (has) s.idleSec = (uint16_t)v;
-  // idleClock ngoai 0..2 khong bao loi: sanitize dua ve 0 (xem plan)
+  // idleClock ngoai 0..5 khong bao loi: sanitize dua ve 0 (xem plan)
   if (!getInt(o, "idleClock", has, v)) return failKey(id, "idleClock");
-  if (has) s.idleClock = (uint8_t)(v < 0 || v > 2 ? 0 : v);
+  if (has) s.idleClock = (uint8_t)(v < 0 || v > 5 ? 0 : v);
   JsonVariantConst snd = o["sound"];
   if (!snd.isNull()) {
     if (!snd.is<bool>()) return failKey(id, "sound");

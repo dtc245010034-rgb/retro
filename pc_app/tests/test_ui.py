@@ -273,9 +273,26 @@ def test_idle_clock_position_and_errors(ui):
     page.get_by_role("button", name="Ẩn").click()
     assert wait_for(lambda: h.dock.cfg["idleClock"] == 2)
     page.wait_for_function("() => getComputedStyle(document.getElementById('mc-clk')).display === 'none'")
-    page.get_by_role("button", name="Ở giữa").click()
+    page.get_by_role("button", name="Giữa", exact=True).click()
     assert wait_for(lambda: h.dock.cfg["idleClock"] == 1)
     page.wait_for_function("() => document.getElementById('mc-clk').classList.contains('c')")
+    page.get_by_role("button", name="Trên trái").click()
+    assert wait_for(lambda: h.dock.cfg["idleClock"] == 4)
+    page.wait_for_function("() => document.getElementById('mc-clk').classList.contains('tl')")
+    # anh trang: chu gio xem truoc doi sang den (cung quy tac voi dock)
+    import io
+    from PIL import Image
+    buf = io.BytesIO(); Image.new("RGB", (200, 160), "white").save(buf, "PNG")
+    pick(page, buf.getvalue(), "trang.png")
+    page.wait_for_function("() => document.getElementById('mc-clk').classList.contains('lt')")
+    # tat han man cho: idleSec 0, o thoi gian bi khoa; bat lai dung gia tri trong o
+    page.locator("#mc-on").uncheck()
+    assert wait_for(lambda: h.dock.cfg["idleSec"] == 0)
+    page.wait_for_function("() => document.getElementById('mc-idle').disabled")
+    page.locator("#mc-on").check()
+    assert wait_for(lambda: h.dock.cfg["idleSec"] > 0)
+    page.locator("#mc-idle").select_option("300")
+    assert wait_for(lambda: h.dock.cfg["idleSec"] == 300)
     # khong phai anh
     pick(page, b"khong phai anh", "x.png")
     page.wait_for_selector("#mc-msg:has-text('Không đọc được ảnh')")
