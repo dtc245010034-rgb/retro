@@ -93,6 +93,12 @@ async def send(link, data: bytes, name: str, progress_cb=None) -> int:
                     raise
                 continue  # mot lan thu lai: neu dock da nhan thi se bao offset kem have
             except DockError as e:
+                if e.err == "bad value" and e.reply.get("key") == "data":
+                    # vai byte rot tren UART lam hong base64: gui lai dung khoi nay
+                    stuck += 1
+                    if stuck > MAX_REOFFSET:
+                        raise SendError(dock_msg("offset")) from None
+                    continue
                 if e.err != "offset":
                     raise SendError(dock_msg(e.err)) from None
                 have = e.reply.get("have")

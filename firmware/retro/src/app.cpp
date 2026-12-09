@@ -165,14 +165,15 @@ static void pollWeather(uint32_t now) {
 // Vao man cho thi cap bo dem + mo anh; ra thi tra het. Moi vong toi da giai mot khung.
 static void pollIdle(uint32_t now) {
   static bool in = false;
-  if (g_m.idle && !in) {
+  // Doc flash tat cache -> ngat UART bi hoan, FIFO 128 byte tran va rot byte: khong doc anh khi dang nhan anh.
+  if (g_m.idle && !in && !g_img.uploading()) {
     in = true;
     g_play.enter(g_img, now);
     if (g_play.active()) ++g_m.idleSeq;
   } else if (!g_m.idle && in) {
     in = false;
     g_play.leave();
-  } else if (in && g_play.tick(now)) {
+  } else if (in && !g_img.uploading() && g_play.tick(now)) {
     ++g_m.idleSeq;
   }
   const bool on = in && g_play.active();

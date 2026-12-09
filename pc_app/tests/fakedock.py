@@ -29,6 +29,7 @@ class FakeDock:
         self.img_nofs = False
         self.img_no_space = False
         self.img_offset_once_at: int | None = None   # chunk co off nay bi tra loi offset mot lan (dock "quen" chunk truoc)
+        self.img_bad_once_at: int | None = None      # chunk co off nay bi bao base64 hong mot lan (rot byte tren UART)
         self.img_die_after_chunks: int | None = None  # rut USB sau khi ack chunk thu n
         self.img_chunks = 0
         self.img_check_format = False
@@ -138,10 +139,13 @@ class FakeDock:
                 return err("offset", have=len(u["buf"]))
             if off != len(u["buf"]):
                 return err("offset", have=len(u["buf"]))
+            if self.img_bad_once_at is not None and off == self.img_bad_once_at:
+                self.img_bad_once_at = None
+                return err("bad value", key="data")
             try:
                 raw = base64.b64decode(d.get("data", ""), validate=True)
             except ValueError:
-                return err("bad data")
+                return err("bad value", key="data")
             if len(raw) > 1024 or len(u["buf"]) + len(raw) > u["size"]:
                 return err("too big")
             u["buf"] += raw

@@ -60,6 +60,16 @@ async def test_offset_error_resends_from_have(env):
     assert offs == [0, 1024, 2048, 1024, 2048, 3072, 4096]
 
 
+async def test_garbled_chunk_is_resent(env):
+    dock, link = env
+    dock.img_bad_once_at = 1024
+    data = blob(3000)
+    await imgsend.send(link, data, "x")
+    assert dock.img_items[0]["data"] == data
+    offs = [d["off"] for d in dock.received if d["cmd"] == "img_chunk"]
+    assert offs == [0, 1024, 1024, 2048]
+
+
 async def test_connection_lost_midway(env):
     dock, link = env
     dock.img_die_after_chunks = 2

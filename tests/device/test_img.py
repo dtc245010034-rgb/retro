@@ -64,7 +64,12 @@ def upload(dock, name, data, crc_delta=0):
 
 
 def img_list(dock):
+    # Sau reset, kho anh mount sau "hello" vai vong lap: cho het "no fs".
+    deadline = time.time() + 10.0
     r = dock.cmd("img_list", timeout=5.0)
+    while r.get("err") == "no fs" and time.time() < deadline:
+        time.sleep(0.2)
+        r = dock.cmd("img_list", timeout=5.0)
     assert r["ok"] is True, r
     return r
 
