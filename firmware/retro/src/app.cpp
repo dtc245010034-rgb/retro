@@ -220,10 +220,13 @@ void appLoop() {
   netLoop(g_wifi, g_m.env, g_m.timeSrc, now, sendLine);
   pollWeather(now);
   g_img.tick(now);
+  // Dang nhan anh la dang dung dock: khong vao man cho (hoat anh la roi an CPU, nhan cham ~30%).
+  if (g_img.uploading()) g_m.lastInput = now;
   g_m.tick(now);
   pollIdle(now);
 
-  if (g_saveDue && (int32_t)(now - g_changedAt) >= (int32_t)kSaveDelayMs) {
+  // Ghi NVS cung ghi flash (tat cache, rot byte UART): hoan khi dang nhan anh, gui xong moi luu.
+  if (g_saveDue && !g_img.uploading() && (int32_t)(now - g_changedAt) >= (int32_t)kSaveDelayMs) {
     if (saveSettings(g_m.cfg)) {
       g_saveDue = false;
       g_saveErr = 0;
