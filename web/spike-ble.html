@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Retro: thử Bluetooth</title>
+<style>
+body{font:16px/1.45 system-ui,sans-serif;margin:16px;background:#1f2a1c;color:#EDE6D3}
+button{font:600 16px system-ui;padding:12px 16px;margin:6px 6px 6px 0;border:0;border-radius:10px;background:#8DB36B;color:#1f2a1c}
+button:disabled{opacity:.4}
+pre{white-space:pre-wrap;background:#141c12;padding:10px;border-radius:8px;font-size:13px}
+</style>
+</head>
+<body>
+<h1>Thử Bluetooth với dock</h1>
+<p>Trang thử tạm (chặng 6). Bấm Nối dock, chọn "Retro". Nếu điện thoại hỏi mã, gõ mã 6 số dock báo.</p>
+<button id="c">Nối dock</button>
+<button id="t1" disabled>Gửi 200 KB (có xác nhận)</button>
+<button id="t2" disabled>Gửi 200 KB (nhanh)</button>
+<pre id="log"></pre>
+<script>
+const SVC = '7e1a0001-5c3b-4e6a-9a59-2f1c0d0e0a01', RX = '7e1a0002-5c3b-4e6a-9a59-2f1c0d0e0a01', TX = '7e1a0003-5c3b-4e6a-9a59-2f1c0d0e0a01';
+const $ = s => document.querySelector(s), log = m => { $('#log').textContent = m + '\n' + $('#log').textContent; };
+let rx, tx, waitQ = null;
+function crc32(b, c = 0) { c = ~c >>> 0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xEDB88320 & -(c & 1)); } return ~c >>> 0; }
+$('#c').onclick = async () => {
+  try {
+    if (!navigator.bluetooth) { log('Trình duyệt không hỗ trợ Web Bluetooth (cần Chrome Android).'); return; }
+    const dev = await navigator.bluetooth.requestDevice({ filters: [{ name: 'Retro' }], optionalServices: [SVC] });
+    dev.addEventListener('gattserverdisconnected', () => { log('Mất kết nối.'); $('#t1').disabled = $('#t2').disabled = true; });
+    log('Đang nối ' + dev.name + '…');
+    const srv = await (await dev.gatt.connect()).getPrimaryService(SVC);
+    rx = await srv.getCharacteristic(RX); tx = await srv.getCharacteristic(TX);
+    await tx.startNotifications();   // cần ghép: điện thoại hỏi mã 6 số ở đây
+    tx.addEventListener('characteristicvaluechanged', e => { const s = new TextDecoder().decode(e.target.value); if (waitQ) { waitQ(s); waitQ = null; } else log('Dock: ' + s); });
+    log('Đã nối, đã ghép.');
+    $('#t1').disabled = $('#t2').disabled = false;
+  } catch (e) { log('Lỗi: ' + e.message); }
+};
+async function run(fast) {
+  $('#t1').disabled = $('#t2').disabled = true;
+  try {
+    const total = 200 * 1024, data = new Uint8Array(total); for (let i = 0; i < total; i++) data[i] = (i * 31 + (i >> 8)) & 255;
+    await rx.writeValueWithResponse(new Uint8Array([82]));  // 'R'
+    let size = 509, t0 = performance.now();
+    for (let off = 0; off < total; off += size - 1) {
+      const part = data.subarray(off, Math.min(total, off + size - 1)), pkt = new Uint8Array(part.length + 1);
+      pkt[0] = 68; pkt.set(part, 1);  // 'D'
+      try { fast ? await rx.writeValueWithoutResponse(pkt) : await rx.writeValueWithResponse(pkt); }
+      catch (e) { if (size > 20) { size = 20; off -= size - 1; log('Gói to bị từ chối, thử gói 20 byte: ' + e.message); continue; } throw e; }
+    }
+    const t = (performance.now() - t0) / 1000;
+    const r = await new Promise(ok => { waitQ = ok; rx.writeValueWithResponse(new Uint8Array([81])); });  // 'Q'
+    const d = JSON.parse(r), want = crc32(data);
+    log(`${fast ? 'Nhanh' : 'Có xác nhận'}: ${(total / 1024 / t).toFixed(1)} KB/s (${t.toFixed(1)} s), gói ${size} byte, dock nhận ${d.n}/${total} byte, CRC ${d.crc === want ? 'khớp' : 'SAI'}, MTU ${d.mtu}, RAM thấp nhất ${d.min}`);
+  } catch (e) { log('Lỗi: ' + e.message); }
+  $('#t1').disabled = $('#t2').disabled = false;
+}
+$('#t1').onclick = () => run(false); $('#t2').onclick = () => run(true);
+</script>
+</body>
+</html>
