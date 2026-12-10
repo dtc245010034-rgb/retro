@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { groupByTime, convertRendered, normDelay, checkCrop, checkLimits, imageInfo, load, ImgError, ERR_TOO_LONG, ERR_BIG, ERR_UNREADABLE, ERR_NO_ANIM } from "../js/conv.js";
+import { groupByTime, convertRendered, normDelay, checkCrop, checkLimits, imageInfo, load, ImgError, render, convert, ERR_CLOSED, ERR_TOO_LONG, ERR_BIG, ERR_UNREADABLE, ERR_NO_ANIM } from "../js/conv.js";
 import { encode } from "../js/rv.js";
 import { MAX_FILE, W, H } from "../js/rv.js";
 
@@ -175,4 +175,26 @@ test("load: GIF/WebP dong khi khong co ImageDecoder bao loi ro rang, du file.typ
   assert.equal(typeof ImageDecoder, "undefined");
   await assert.rejects(load(fakeFile(gifHead(40, 32), "")), e => e.message === ERR_NO_ANIM);
   await assert.rejects(load(fakeFile(webpX(40, 32, true), "")), e => e.message === ERR_NO_ANIM);
+});
+
+test("load: giai ma khung 0 loi thi dong decoder, render sau close bao ImgError", async () => {
+  let closed = 0;
+  class FakeDecoder {
+    constructor() { this.completed = Promise.resolve(); this.tracks = { ready: Promise.resolve(), selectedTrack: { frameCount: 3 } }; }
+    decode() { return Promise.reject(new Error("hong")); }
+    close() { closed++; }
+  }
+  globalThis.ImageDecoder = FakeDecoder;
+  try {
+    await assert.rejects(load(fakeFile(gifHead(40, 32))), e => e instanceof ImgError && e.message === ERR_UNREADABLE);
+    assert.equal(closed, 1);
+    const dead = { w: 40, h: 32, n: 3, first: null, dec: null };
+    await assert.rejects(render(dead, [0, 0, 40, 32], 1), e => e instanceof ImgError && e.message === ERR_CLOSED);
+    await assert.rejects(render(dead, [0, 0, 40, 32], 0), e => e instanceof ImgError && e.message === ERR_CLOSED);
+    await assert.rejects(convert(dead, [0, 0, 40, 32]), e => e instanceof ImgError && e.message === ERR_CLOSED);
+    const still = { w: 40, h: 32, n: 1, first: null, dec: null };
+    await assert.rejects(convert(still, [0, 0, 40, 32]), e => e.message === ERR_CLOSED);
+  } finally {
+    delete globalThis.ImageDecoder;
+  }
 });

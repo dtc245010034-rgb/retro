@@ -8,6 +8,7 @@ export const MAX_TOTAL_PIXELS = 120_000_000;
 export const DEFAULT_DELAY = 100;
 export const ERR_UNREADABLE = "Không đọc được ảnh";
 export const ERR_BIG = "Ảnh quá lớn";
+export const ERR_CLOSED = "Ảnh đã được đóng, hãy chọn lại ảnh.";
 export const ERR_NO_ANIM = "Trình duyệt này chưa mở được ảnh động. Hãy dùng Chrome trên Android hoặc chọn ảnh tĩnh.";
 export const ERR_TOO_LONG = "Ảnh động quá dài hoặc quá nhiều chi tiết để nén vừa 1 MB. Hãy cắt ngắn GIF.";
 
@@ -131,13 +132,13 @@ export function imageInfo(u8) {
 // File -> src {w, h, n, type, buf, first, dec}. Bo nho gioi han: chi giu byte file goc va MOT khung dau;
 // cac khung khac duoc giai ma tung khung luc ve (xem withFrame). Chi dung trong trinh duyet.
 export async function load(file) {
-  let dec = null;
+  let dec = null, src = null;
   try {
     const buf = await file.arrayBuffer();
     const info = imageInfo(new Uint8Array(buf, 0, Math.min(buf.byteLength, 65536 * 4)));
     if (!info) throw new ImgError(ERR_UNREADABLE);
     checkLimits(info.w, info.h, 1);   // kiem tra truoc khi giai ma de anh "bom" khong lam sap tab
-    const src = { w: info.w, h: info.h, n: 1, type: info.type, buf, first: null, dec: null };
+    src = { w: info.w, h: info.h, n: 1, type: info.type, buf, first: null, dec: null };
     const maybeAnim = info.type === "image/gif" || (info.type === "image/webp" && info.animated);
     if (maybeAnim) {
       if (typeof ImageDecoder === "undefined") throw new ImgError(ERR_NO_ANIM);
@@ -163,6 +164,7 @@ export async function load(file) {
     return src;
   } catch (e) {
     if (dec) try { dec.close(); } catch (_) { /* da dong */ }
+    if (src) close(src);
     if (e instanceof ImgError) throw e;
     throw new ImgError(ERR_UNREADABLE);
   }
@@ -177,6 +179,7 @@ export function close(src) {
 
 // Giai ma khung i, goi fn(image, durationMs), dong khung ngay sau do.
 async function withFrame(src, i, fn) {
+  if (!src.dec) throw new ImgError(ERR_CLOSED);
   const r = await src.dec.decode({ frameIndex: i });
   try {
     return await fn(r.image, Math.round((r.image.duration || 0) / 1000));
@@ -201,6 +204,7 @@ function draw(source, crop) {
 export async function render(src, crop, frameIdx = 0) {
   const c = checkCrop(src, crop);
   if (frameIdx === 0 && src.first) return draw(src.first, c);
+  if (!src.dec) throw new ImgError(ERR_CLOSED);
   return withFrame(src, frameIdx, img => draw(img, c));
 }
 
@@ -208,7 +212,9 @@ export async function convert(src, crop) {
   const c = checkCrop(src, crop);
   try {
     const frames = [];
+    if (src.n > 1 && !src.dec) throw new ImgError(ERR_CLOSED);
     if (src.n === 1) {
+      if (!src.first) throw new ImgError(ERR_CLOSED);
       frames.push({ px: toRgb565(draw(src.first, c)), delay: 0 });
     } else {
       for (let i = 0; i < src.n; i++) {
