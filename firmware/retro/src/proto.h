@@ -1,7 +1,7 @@
 // Giao thuc USB: JSON moi dong. Thuan tuy (ArduinoJson + Model), test tren may; phan cung goi qua ProtoHost.
 //   Vao:  {"id":7,"cmd":"hello|status|notify|set|beep|wifi_add|wifi_forget|wifi_list|wifi_scan|img_begin|img_chunk|img_end|img_abort|img_list|img_del|img_order",...}
 //   Ra:   {"id":7,"ok":true,...}  hoac  {"id":7,"ok":false,"err":"..."}   (id lap lai nguyen dang; thieu thi null)
-//   Su kien tu dock (khong tra loi lenh nao): {"evt":"hello","device":"retro","fw":"0.5"} luc khoi dong.
+//   Su kien tu dock (khong tra loi lenh nao): {"evt":"hello","device":"retro","fw":"0.7"} luc khoi dong.
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -14,7 +14,7 @@
 
 // Ghi chu img_chunk: host PHAI cho tra loi (stop-and-wait), khong pipeline. Ghi/xoa flash khoa ngat UART, FIFO 128 byte
 // tran sau ~1,4 ms o 921600 baud nen gui chunk ke tiep khi chua co ack se mat byte. Muon nhanh hon thi tang kImgMaxChunk.
-#define RETRO_FW "0.6"
+#define RETRO_FW "0.7"
 
 // Phan cung ma lenh can toi. retro.ino cai that, test cai gia.
 struct ProtoHost {

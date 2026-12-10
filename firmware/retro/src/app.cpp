@@ -5,6 +5,7 @@
 #include <lvgl.h>
 #include <cmath>
 #include <ctime>
+#include "ble.h"
 #include "board.h"
 #include "fetch.h"
 #include "idleplay.h"
@@ -57,7 +58,7 @@ static void flushCb(lv_display_t* d, const lv_area_t* a, uint8_t* px) {
 
 static uint32_t tickCb() { return millis(); }
 
-static ChanGate g_gate;  // cong gac kenh USB/BLE (noi BLE o Task 22)
+static ChanGate g_gate;  // cong gac kenh USB/BLE
 
 struct Host : ProtoHost {
   void beep(uint16_t ms) override { boardBeep(ms); }
@@ -86,6 +87,30 @@ struct Host : ProtoHost {
   }
 };
 static Host g_host;
+
+// Tat BLE: phien tai cua BLE dang do thi huy (file tam xoa, anh cu con nguyen), roi tra bo nho.
+static void bleShutdown() {
+  if (g_gate.held() && g_gate.owner() == Chan::Ble) {
+    g_img.abort();
+    g_gate.ended();
+  }
+  bleStop();
+  g_m.env.ble = BleInfo();
+}
+
+// BLE chi bat khi dang o trang Cai dat > Anh tu dien thoai va khong o man cho; het dieu kien la tat (roi trang, vao man cho,
+// addNote doi trang). Bat khong du heap: trang hien "Khong du bo nho".
+static void bleControl(UiAct::Kind act, uint32_t now) {
+  const bool want = g_m.page == Page::Settings && g_m.inside && g_m.sub == 2 && !g_m.idle;
+  if (act == UiAct::BleOff || (bleActive() && !want)) bleShutdown();
+  if (act == UiAct::BleOn && want && !bleActive()) {
+    g_m.env.ble = BleInfo();
+    if (bleStart()) g_m.env.ble.state = BleState::Waiting;
+    else g_m.env.ble.state = BleState::NoMem;
+  }
+  if (!want && !bleActive() && g_m.env.ble.state != BleState::Off) g_m.env.ble = BleInfo();  // roi trang: xoa NoMem
+  if (bleActive()) bleLoop(g_m, g_host, now);
+}
 
 static void sendLine(const std::string& s) {
   Serial.write((const uint8_t*)s.data(), s.size());
@@ -213,16 +238,21 @@ void appLoop() {
   pollSerial(now);
 
   Key k;
+  UiAct::Kind bleAct = UiAct::None;
   while (boardKey(k, now)) {
     if (g_m.cfg.sound && !g_m.idle) boardBeep(12);
     g_m.press(k, now);
+    const UiAct::Kind ak = g_m.act.kind;
     if (applyUiAct(g_m, g_wifi, now)) g_host.settingsChanged();  // moi phim mot lan: khong mat viec
+    bleAct = ak == UiAct::BleOn || ak == UiAct::BleOff ? ak : bleAct;  // BleOff/BleOn lien tiep: lay cai moi nhat
   }
   syncNets(g_m, g_wifi);  // ke ca khi USB them/quen mang
   pollSense(now);
   netLoop(g_wifi, g_m.env, g_m.timeSrc, now, sendLine);
   pollWeather(now);
   g_img.tick(now);
+  if (g_gate.held() && !g_img.uploading()) g_gate.ended();  // ImgStore tu huy phien (30 s khong chunk): nha cong gac
+  bleControl(bleAct, now);
   // Dang nhan anh la dang dung dock: khong vao man cho (hoat anh la roi an CPU, nhan cham ~30%).
   if (g_img.uploading()) g_m.lastInput = now;
   g_m.tick(now);

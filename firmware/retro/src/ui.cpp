@@ -174,7 +174,7 @@ void header(lv_obj_t* p, const Theme& t, const Model& m, bool back) {
   if (up) signalBars(p, wx + 1, 4, m.env.bars, m.env.bars >= 2 ? t.moss : t.warn, t.off);
   else ico(p, &icon_wifix, wx, 3, t.warn);
   lab(p, cx, 2, cw + 1, Fnt::S11B, t.cream, clk, Mode::Clip);
-  lab(p, 26, 2, wx - 6 - 26, Fnt::S11B, t.cream, m.page == Page::Settings && m.inside && m.sub == 1 ? "Wi-Fi" : titleOf(m.page), Mode::Dots);
+  lab(p, 26, 2, wx - 6 - 26, Fnt::S11B, t.cream, m.page == Page::Settings && m.inside && m.sub == 1 ? "Wi-Fi" : m.page == Page::Settings && m.inside && m.sub == 2 ? "Ảnh điện thoại" : titleOf(m.page), Mode::Dots);
 }
 
 lv_obj_t* wxIcon(lv_obj_t* p, WxIcon i, int cx, int cy, lv_color_t c) {
@@ -439,8 +439,50 @@ void pageWifi(lv_obj_t* p, const Theme& t, const Model& m) {
   lab(p, 12, 108, 144, Fnt::S11, t.sand, "Thêm mạng bằng app PC", Mode::Clip, Al::Center);
 }
 
+// Trang con Anh tu dien thoai (BLE): mot man theo trang thai. Ma ghep chi hien o day (khong bao gio ra Serial/status).
+void pageBle(lv_obj_t* p, const Theme& t, const Model& m) {
+  const BleInfo& b = m.env.ble;
+  rect(p, 12, 21, 144, 84, t.panel, 6);
+  switch (b.state) {
+    case BleState::Waiting:
+      lab(p, 17, 25, 134, Fnt::S11B, t.moss, "Đang chờ điện thoại", Mode::Dots);
+      lab(p, 17, 43, 134, Fnt::S11, t.sand, "Mở trang Retro trên", Mode::Dots);
+      lab(p, 17, 57, 134, Fnt::S11, t.sand, "điện thoại rồi bấm", Mode::Dots);
+      lab(p, 17, 71, 134, Fnt::S11, t.sand, "\"Kết nối\"", Mode::Dots);
+      break;
+    case BleState::Pairing: {
+      const std::string code = fmt("%06u", (unsigned)(b.passkey % 1000000u));
+      lab(p, 17, 25, 134, Fnt::S11B, t.moss, "Mã ghép", Mode::Dots);
+      lab(p, 17, 44, 134, Fnt::S28, t.cream, code, Mode::Clip, Al::Center);
+      lab(p, 17, 84, 134, Fnt::S11, t.sand, "Nhập mã trên điện thoại", Mode::Dots, Al::Center);
+      break;
+    }
+    case BleState::Connected:
+      lab(p, 17, 25, 134, Fnt::S11B, t.moss, "Đã nối", Mode::Dots);
+      lab(p, 17, 43, 134, Fnt::S11, t.sand, "Chọn ảnh trên điện thoại", Mode::Dots);
+      break;
+    case BleState::Receiving: {
+      const int pct = b.pct < 0 ? 0 : b.pct > 100 ? 100 : b.pct;
+      lab(p, 17, 25, 134, Fnt::S11B, t.moss, fmt("Đang nhận %d%%", pct), Mode::Dots);
+      rect(p, 18, 50, 132, 10, t.off, 5);
+      if (pct > 0) rect(p, 18, 50, 132 * pct / 100 < 10 ? 10 : 132 * pct / 100, 10, t.moss, 5);
+      lab(p, 17, 70, 134, Fnt::S11, t.sand, "Đừng rời xa dock", Mode::Dots);
+      break;
+    }
+    case BleState::NoMem:
+      lab(p, 17, 25, 134, Fnt::S11B, t.warn, "Không đủ bộ nhớ,", Mode::Dots);
+      lab(p, 17, 41, 134, Fnt::S11B, t.warn, "thử lại sau", Mode::Dots);
+      break;
+    default:  // Off: het 120 s ranh, hoac chua kip bat
+      lab(p, 17, 25, 134, Fnt::S11B, t.dim, "Bluetooth đã tắt", Mode::Dots);
+      lab(p, 17, 43, 134, Fnt::S11, t.sand, "Thoát ra rồi vào lại", Mode::Dots);
+  }
+  lab(p, 12, 108, 144, Fnt::S11, t.sand, "Giữ OK: quay lại", Mode::Clip, Al::Center);
+}
+
 void pageSettings(lv_obj_t* p, const Theme& t, const Model& m) {
   if (m.inside && m.sub == 1) { pageWifi(p, t, m); return; }
+  if (m.inside && m.sub == 2) { pageBle(p, t, m); return; }
   const MenuItem items[5] = {
       {&icon_display, "Màn hình", ""},
       {&icon_wifi, "Wi-Fi", m.env.wifi ? "Đã nối" : "Mất"},
@@ -573,7 +615,7 @@ int itemCountOf(const Model& m) {
   switch (m.page) {
     case Page::Notify: return (int)m.notes.size();
     case Page::Devices: return (int)m.env.devs.size();
-    case Page::Settings: return m.inside && m.sub == 1 ? 1 + (int)m.env.nets.size() : 5;
+    case Page::Settings: return m.inside && m.sub == 1 ? 1 + (int)m.env.nets.size() : m.inside && m.sub == 2 ? 1 : 5;
     default: return 0;
   }
 }
@@ -595,6 +637,9 @@ uint32_t signature(const Model& m) {
     h.u(m.cfg.wifi); h.u(m.confirm); h.u(m.confirmSel); h.u((int)e.wst); h.u((int)e.werr);
     h.s(e.ssid); h.s(e.ip); h.u(e.wreason); h.u((int)e.nets.size());
     for (const std::string& n : e.nets) h.s(n);
+  }
+  if (m.page == Page::Settings && m.inside && m.sub == 2) {  // trang BLE: trang thai, ma ghep, tien do
+    h.u((int)e.ble.state); h.u((int32_t)e.ble.passkey); h.u(e.ble.pct);
   }
   h.u(m.sub); h.u(m.confirm);
   h.u(e.wx.valid); h.s(e.wx.city); h.s(e.wx.desc); h.s(e.wx.updated);

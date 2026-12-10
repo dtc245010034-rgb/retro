@@ -13,7 +13,9 @@ void Model::press(Key k, uint32_t now) {
   switch (k) {
     case Key::Up:
     case Key::Down:
-      if (inside && confirm) {
+      if (inside && page == Page::Settings && sub == 2) {
+        // trang BLE chi co mot man: Len/Xuong khong lam gi
+      } else if (inside && confirm) {
         confirmSel = confirmSel ? 0 : 1;
       } else if (inside && detail) {  // chi tiet thong bao: cuon 2 dong, het cuon thi sang thong bao ke
         const int n = static_cast<int>(notes.size());
@@ -48,6 +50,9 @@ void Model::press(Key k, uint32_t now) {
         confirm = false;
       } else if (page == Page::Settings && sub == 0) {
         if (sel == 1) { sub = 1; sel = 0; }
+        else if (sel == 2) { sub = 2; sel = 0; act.kind = UiAct::BleOn; act.ssid.clear(); }
+      } else if (page == Page::Settings && sub == 2) {
+        // OK khong lam gi o trang BLE
       } else if (page == Page::Settings && sub == 1) {
         if (sel == 0) {
           cfg.wifi = !cfg.wifi;
@@ -69,6 +74,11 @@ void Model::press(Key k, uint32_t now) {
       } else if (inside && page == Page::Settings && sub == 1) {
         sub = 0;  // giu OK = Back: ve Cai dat (con tro o muc Wi-Fi)
         sel = 1;
+      } else if (inside && page == Page::Settings && sub == 2) {
+        sub = 0;  // ve Cai dat (con tro o muc Anh tu dien thoai), tat BLE
+        sel = 2;
+        act.kind = UiAct::BleOff;
+        act.ssid.clear();
       } else if (inside) {
         if (detail) { detail = false; scroll = 0; } else inside = false;
       } else {
@@ -104,7 +114,10 @@ void Model::addNote(Notification n, uint32_t now) {
 }
 
 void Model::tick(uint32_t now) {
-  if (cfg.idleSec > 0 && (uint32_t)(now - lastInput) >= (uint32_t)cfg.idleSec * 1000u) idle = true;
+  // Dang co ket noi BLE la dang dung dock: khong vao man cho.
+  const bool bleBusy = env.ble.state == BleState::Connected || env.ble.state == BleState::Receiving;
+  if (bleBusy) lastInput = now;
+  else if (cfg.idleSec > 0 && (uint32_t)(now - lastInput) >= (uint32_t)cfg.idleSec * 1000u) idle = true;
   timeSrc.rebase(now);  // moi vong: khoang cach moc luon ngan, noi suy dung ke ca khi millis tran
   if (timeSrc.valid() && (!clockShown || (int32_t)(now - clockAt) >= 0)) {
     clockShown = true;

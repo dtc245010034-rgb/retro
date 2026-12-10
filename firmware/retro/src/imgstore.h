@@ -62,6 +62,7 @@ class ImgStore {
   void tick(uint32_t now);  // bo dang sau kImgIdleMs khong co chunk
   bool mounted() const { return fs_ != nullptr; }  // false: chua/khong gan duoc LittleFS, img_* tra "no fs"
   bool uploading() const { return active_; }
+  int pct() const { return active_ && size_ ? (int)((uint64_t)have_ * 100 / size_) : -1; }  // tien do nhan 0..100, -1 khi khong nhan
   const std::vector<ImgItem>& items() const { return items_; }
   ImgErr del(int file);
   ImgErr order(const std::vector<int>& files);

@@ -635,6 +635,34 @@ static void extraShots() {
     g.confirm = true; g.sel = 1; g.confirmSel = 1; g.confirmSsid = g.env.nets[0];
     shot("6-wifi-the-32W", g);
   }
+  {  // Cai dat > Anh tu dien thoai (BLE): 5 trang thai x 3 giao dien
+    for (int th = 0; th < 3; ++th) {
+      auto ble = [th](BleState st) { Model m = makeModel(false, th); m.page = Page::Settings; m.inside = true; m.sub = 2; m.env.ble.state = st; return m; };
+      char nm[64];
+      Model a = ble(BleState::Waiting);
+      std::snprintf(nm, sizeof nm, "9-ble-cho-t%d", th); shot(nm, a);
+      expect({"Ảnh điện thoại", "Đang chờ điện thoại", "Mở trang Retro trên", "điện thoại rồi bấm", "\"Kết nối\"", "Giữ OK: quay lại"});
+      Model b = ble(BleState::Pairing); b.env.ble.passkey = 123456;
+      std::snprintf(nm, sizeof nm, "9-ble-ma-t%d", th); shot(nm, b);
+      expect({"Mã ghép", "123456", "Nhập mã trên điện thoại"});
+      b.env.ble.passkey = 42;   // so ngan: dem so 0 phia truoc
+      std::snprintf(nm, sizeof nm, "9-ble-ma-so0-t%d", th); shot(nm, b); expect({"000042"});
+      b.env.ble.passkey = 999999;
+      std::snprintf(nm, sizeof nm, "9-ble-ma-rong-t%d", th); shot(nm, b); expect({"999999"});
+      Model c = ble(BleState::Connected);
+      std::snprintf(nm, sizeof nm, "9-ble-danoi-t%d", th); shot(nm, c); expect({"Đã nối", "Chọn ảnh trên điện thoại"});
+      Model d = ble(BleState::Receiving); d.env.ble.pct = 42;
+      std::snprintf(nm, sizeof nm, "9-ble-nhan-t%d", th); shot(nm, d); expect({"Đang nhận 42%"});
+      d.env.ble.pct = 100; std::snprintf(nm, sizeof nm, "9-ble-nhan100-t%d", th); shot(nm, d); expect({"Đang nhận 100%"});
+      d.env.ble.pct = 0; std::snprintf(nm, sizeof nm, "9-ble-nhan0-t%d", th); shot(nm, d); expect({"Đang nhận 0%"});
+      Model e = ble(BleState::NoMem);
+      std::snprintf(nm, sizeof nm, "9-ble-hetbonho-t%d", th); shot(nm, e); expect({"Không đủ bộ nhớ,", "thử lại sau"});
+      Model f = ble(BleState::Off);
+      std::snprintf(nm, sizeof nm, "9-ble-tat-t%d", th); shot(nm, f); expect({"Bluetooth đã tắt"});
+    }
+    Model m = makeModel(false, 0); m.page = Page::Settings; m.inside = true; m.sub = 2; m.sel = 3;
+    uiSync(m, g_now); CHECK(m.itemCount == 1 && m.sel == 0);
+  }
   {  // sel vuot gioi han khi danh sach co lai: uiSync ep ve hop le
     Model m = makeModel(false, 0);
     m.page = Page::Notify; m.inside = true; m.sel = 3;

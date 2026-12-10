@@ -36,6 +36,13 @@ struct Weather {
   WxDay days[3];
 };
 struct Device { std::string name; bool on = false, ok = true, pending = false; DevIcon icon = DevIcon::Plug; };
+// BLE (Cai dat > Anh tu dien thoai): ble.cpp nap moi vong. passkey chi de ve len man dock, khong bao gio ra Serial/status.
+enum class BleState : uint8_t { Off, NoMem, Waiting, Pairing, Connected, Receiving };
+struct BleInfo {
+  BleState state = BleState::Off;
+  uint32_t passkey = 0;
+  int pct = -1;  // tien do nhan anh 0..100, -1 khi khong nhan
+};
 struct Env {
   int minutes = -1;      // gio trong ngay, phut ke tu 0:00; -1 = chua co gio
   uint32_t epoch = 0;    // epoch UTC (giay) luc Model::tick cap nhat gio; 0 = chua co gio
@@ -50,6 +57,7 @@ struct Env {
   std::vector<std::string> nets;  // SSID cac mang da luu, dung thu tu WifiMgr::nets() (app.cpp nap); khong co mat khau
   Weather wx;
   std::vector<Device> devs;
+  BleInfo ble;
 };
 
 // Trang Thoi tiet hien "Cap nhat HH:MM" (thay cho "Gio ...") khi co du lieu va: mat Wi-Fi, hoac du lieu cu hon 30 phut
@@ -64,7 +72,7 @@ inline bool wxStale(const Env& e) {
 
 // Viec UI nho app.cpp lam (Model khong cham radio/NVS): app doc act sau moi lan bam phim roi dat ve None.
 struct UiAct {
-  enum Kind : uint8_t { None, SetWifi, Connect, Forget } kind = None;
+  enum Kind : uint8_t { None, SetWifi, Connect, Forget, BleOn, BleOff } kind = None;
   std::string ssid;  // Connect/Forget: SSID (nhu trong Env::nets); app tim lai trong danh sach hien tai, khong con thi bo qua
 };
 
@@ -86,7 +94,7 @@ struct Model {
   bool detail = false;  // Notify: dang xem noi dung day du cua thong bao sel
   int scroll = 0;       // dong da cuon trong chi tiet (moi lan bam cuon 2 dong)
   int scrollMax = 0;    // UI dat: so dong cuon duoc toi da cua chi tiet hien tai
-  // Cai dat > Wi-Fi: sub = 1 la trang con. Muc: 0 = Bat/tat, 1..N = mang da luu (N = env.nets.size()).
+  // Cai dat > Wi-Fi: sub = 1 la trang con; sub = 2 la trang Anh tu dien thoai (BLE). Muc: 0 = Bat/tat, 1..N = mang da luu (N = env.nets.size()).
   int sub = 0;
   bool confirm = false;  // the chon cho mang sel-1: Noi / Quen
   int confirmSel = 0;    // 0 = Noi, 1 = Quen (mac dinh Noi)

@@ -436,6 +436,36 @@ int main() {
     m.env.nets = {"Lab"};                                          // sel ra ngoai danh sach
     m.checkConfirm(); CHECK(!m.confirm);
   }
+  // --- Cai dat > Anh tu dien thoai (BLE) ---
+  {
+    Model m;
+    m.page = Page::Settings;
+    m.press(Key::Ok, 1); m.itemCount = 5;            // vao Cai dat
+    m.press(Key::Down, 2); m.press(Key::Down, 3);    // muc 2: Anh tu dien thoai
+    CHECK(m.sel == 2 && m.sub == 0 && m.act.kind == UiAct::None);
+    m.press(Key::Ok, 4);
+    CHECK(m.sub == 2 && m.inside && m.act.kind == UiAct::BleOn);
+    m.act = UiAct(); m.itemCount = 1;
+    m.press(Key::Up, 5); m.press(Key::Down, 6); m.press(Key::Ok, 7);   // khong lam gi
+    CHECK(m.sub == 2 && m.sel == 0 && m.act.kind == UiAct::None && m.inside);
+    m.press(Key::Back, 8);
+    CHECK(m.sub == 0 && m.inside && m.sel == 2 && m.act.kind == UiAct::BleOff);
+    m.act = UiAct();
+    m.press(Key::Back, 9);                           // ra khoi Cai dat khong phat BleOff nua
+    CHECK(!m.inside && m.act.kind == UiAct::None);
+  }
+  {  // dang co ket noi BLE thi khong vao man cho; het ket noi thi vao lai nhu thuong
+    Model m;
+    m.page = Page::Settings; m.inside = true; m.sub = 2; m.lastInput = 0;
+    for (BleState s : {BleState::Connected, BleState::Receiving}) {
+      m.env.ble.state = s;
+      m.tick(10 * 60 * 1000); CHECK(!m.idle);
+      m.tick(20 * 60 * 1000); CHECK(!m.idle);
+    }
+    m.env.ble.state = BleState::Pairing;             // dang ghep: van tinh gio ranh
+    m.tick(20 * 60 * 1000 + 59000); CHECK(!m.idle);
+    m.tick(20 * 60 * 1000 + 60000); CHECK(m.idle);
+  }
   std::printf("test_model: %d kiem tra DAT\n", g_checks);
   return 0;
 }

@@ -97,6 +97,15 @@ int main() {
     CHECK(R["uiUs"] == 900 && R["drawUs"] == 12000);
     CHECK(R["page"] == "home" && R["unread"] == 0 && R["notes"] == 0);
     CHECK(R["idle"] == false && R["idleImg"] == -1);
+    CHECK(R["ble"]["state"] == "off" && R["ble"]["owner"] == "none");
+    m.env.ble.state = BleState::Pairing; m.env.ble.passkey = 123456; h.cgate.began(Chan::Ble);
+    run(m, h, R"({"id":1,"cmd":"status"})");
+    CHECK(R["ble"]["state"] == "pairing" && R["ble"]["owner"] == "ble" && raw.find("123456") == std::string::npos && raw.find("passkey") == std::string::npos);
+    h.cgate.began(Chan::Usb); m.env.ble.state = BleState::Receiving;
+    run(m, h, R"({"id":1,"cmd":"status"})");
+    CHECK(R["ble"]["state"] == "receiving" && R["ble"]["owner"] == "usb");
+    h.cgate.ended();
+    m.env = Env();
     m.idle = true; m.idleImg = 7;
     run(m, h, R"({"id":1,"cmd":"status"})");
     CHECK(ok() && R["idle"] == true && R["idleImg"] == 7);

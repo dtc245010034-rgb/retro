@@ -394,6 +394,13 @@ std::string handleLine(const std::string& line, Model& m, ProtoHost& host, uint3
     r["saveErr"] = st.saveErr;
     r["fetchStack"] = st.fetchStack;
     if (m.timeSrc.valid()) r["epoch"] = m.timeSrc.epochAt(now); else r["epoch"] = nullptr;
+    {  // BLE: chi trang thai va kenh giu phien; khong bao gio co ma ghep
+      static const char* const kBle[] = {"off", "nomem", "waiting", "pairing", "connected", "receiving"};
+      JsonObject bo = r["ble"].to<JsonObject>();
+      const unsigned bi = (unsigned)m.env.ble.state;
+      bo["state"] = kBle[bi < 6 ? bi : 0];
+      bo["owner"] = !host.gate().held() ? "none" : host.gate().owner() == Chan::Ble ? "ble" : "usb";
+    }
     JsonObject wx = r["wx"].to<JsonObject>();
     wx["valid"] = m.env.wx.valid;
     if (m.env.wx.valid) {
