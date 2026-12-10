@@ -138,7 +138,9 @@ void bleLoop(Model& m, ProtoHost& host, uint32_t now) {
   // Doc hang doi -> dong -> lenh. Mat byte (hang doi day): bo dong hong tai dung diem roi, dong tot sau do con nguyen.
   size_t budget = kPerLoop;
   for (;;) {
-    if (g_ring.takeDrop()) g_rd.discardLine();
+    const int drop = g_ring.takeDrop();
+    if (drop == 1) g_rd.discardLine();
+    else if (drop == 2) { g_rd = LineReader(); notifyLine(tooLongReply()); }  // dong hong ket thuc ngay diem roi
     uint8_t byte;
     if (!budget || !g_ring.pop(byte)) break;
     --budget;

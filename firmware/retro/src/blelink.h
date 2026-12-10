@@ -43,8 +43,10 @@ class ByteRing {
       if (h - t >= buf_.size()) {
         if (!dropped_.load(std::memory_order_relaxed)) {
           dropAt_.store(h, std::memory_order_relaxed);
+          dropNl_.store(false, std::memory_order_relaxed);
           dropped_.store(true, std::memory_order_release);
         }
+        for (size_t j = i; j < n; ++j) if (d[j] == '\n') dropNl_.store(true, std::memory_order_relaxed);  // byte roi co xuong dong
         break;
       }
       buf_[h & mask_] = d[i];
@@ -52,11 +54,13 @@ class ByteRing {
     }
     head_.store(h, std::memory_order_release);
   }
-  bool takeDrop() {  // chi task doc
-    if (!dropped_.load(std::memory_order_acquire)) return false;
-    if (tail_.load(std::memory_order_relaxed) != dropAt_.load(std::memory_order_relaxed)) return false;
+  // 0 = khong roi / chua toi diem roi; 1 = roi byte khong co '\n' (phia doc: discardLine, bo toi het dong);
+  // 2 = byte roi co '\n' (dong hong da ket thuc o do: phia doc bo dong dang do + bao loi mot lan, dong ke tiep nguyen ven).
+  int takeDrop() {  // chi task doc
+    if (!dropped_.load(std::memory_order_acquire)) return 0;
+    if (tail_.load(std::memory_order_relaxed) != dropAt_.load(std::memory_order_relaxed)) return 0;
     dropped_.store(false, std::memory_order_relaxed);
-    return true;
+    return dropNl_.load(std::memory_order_relaxed) ? 2 : 1;
   }
   bool pop(uint8_t& c) {  // chi task doc
     const uint32_t t = tail_.load(std::memory_order_relaxed);
@@ -74,5 +78,5 @@ class ByteRing {
   std::vector<uint8_t> buf_;
   uint32_t mask_;
   std::atomic<uint32_t> head_{0}, tail_{0}, dropAt_{0};
-  std::atomic<bool> dropped_{false};
+  std::atomic<bool> dropped_{false}, dropNl_{false};
 };

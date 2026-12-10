@@ -127,7 +127,9 @@ int main() {
     std::vector<std::string> lines; int tooLong = 0;
     auto drain = [&]() {
       for (;;) {
-        if (r.takeDrop()) rd.discardLine();
+        const int dr = r.takeDrop();
+        if (dr == 1) rd.discardLine();
+        else if (dr == 2) { rd = LineReader(); ++tooLong; }
         uint8_t c;
         if (!r.pop(c)) break;
         LineReader::Res x = rd.feed((char)c);
@@ -136,19 +138,24 @@ int main() {
       }
     };
     auto put = [&](const std::string& s) { r.push((const uint8_t*)s.data(), s.size()); };
-    put("{\"a\":1}\n");           // 8 byte hop le
-    put("{\"b\":22222222}\n");    // 16 byte: vuot, bi cat o byte thu 8 cua no
-    drain();                       // doc het phan hop le truoc diem roi
-    CHECK(lines.size() == 1 && lines[0] == "{\"a\":1}" && tooLong == 0);
-    put("22222}\n");              // phan duoi dong hong den sau khi da co cho
-    put("{\"c\":3}\n");
+    // (1) byte roi khong co '\n': bo phan con lai cua dong den het dong, dong ke tiep nguyen ven
+    put("{\"a\":1}\n");                 // 8 byte
+    put("{\"b\":2222");                 // 9 byte, byte cuoi bi roi
     drain();
-    CHECK(lines.size() == 2 && lines[1] == "{\"c\":3}" && tooLong == 1);   // dong hong bi bo dung mot lan
+    CHECK(lines.size() == 1 && lines[0] == "{\"a\":1}" && tooLong == 0);
+    put("22}\n{\"c\":3}\n");
+    drain();
+    CHECK(lines.size() == 2 && lines[1] == "{\"c\":3}" && tooLong == 1);
+    // (2) byte roi co '\n' (mat ca duoi dong lan xuong dong): dong hong bao loi dung mot lan, dong ke tiep KHONG bi nuot
+    put("{\"a\":1}\n");                 // 8 byte
+    put("{\"b\":22}\n");                // 9 byte, '\n' cuoi bi roi
+    drain();
+    CHECK(lines.size() == 3 && lines[2] == "{\"a\":1}" && tooLong == 2);
     put("{\"d\":4}\n"); drain();
-    CHECK(lines.size() == 3 && lines[2] == "{\"d\":4}" && tooLong == 1);
+    CHECK(lines.size() == 4 && lines[3] == "{\"d\":4}" && tooLong == 2);
     // clear bo byte dang cho va diem roi
     put("0123456789abcdefXYZ"); r.clear(); put("{\"e\":5}\n"); drain();
-    CHECK(lines.size() == 4 && lines[3] == "{\"e\":5}" && tooLong == 1);
+    CHECK(lines.size() == 5 && lines[4] == "{\"e\":5}" && tooLong == 2);
   }
   std::printf("test_blelink: %d kiem tra DAT\n", g_checks);
   return 0;
