@@ -2,7 +2,7 @@
 export const SVC = "7e1a0001-5c3b-4e6a-9a59-2f1c0d0e0a01";
 export const RX = "7e1a0002-5c3b-4e6a-9a59-2f1c0d0e0a01";
 export const TX = "7e1a0003-5c3b-4e6a-9a59-2f1c0d0e0a01";
-export const PKT = 244, RETRY_MS = 20, RETRY_MAX = 50;
+export const PKT = 244, RETRY_MS = 5, RETRY_MAX = 200;   // chi ngu khi Chrome bao "in progress"; ghi binh thuong khong ngu
 
 export class BleDown extends Error {
   constructor(msg = "Mất kết nối dock") { super(msg); this.name = "BleDown"; }
@@ -24,6 +24,8 @@ export class DockBle {
     this.connected = false;
     this.dev = null; this.rx = null; this.tx = null;
     this.pending = new Map();
+    this.pipeline = 4;   // so img_chunk cho phep bay cung luc (upload.js)
+    this.retries = 0;    // so lan gap "in progress" (de do)
     this.nextId = 1;
     this.chain = Promise.resolve();
     this.dec = new TextDecoder();
@@ -104,6 +106,7 @@ export class DockBle {
       catch (e) {
         if (!inProgress(e)) { if (!this.connected) throw new BleDown(); throw e; }
         if (n >= RETRY_MAX) throw e;
+        this.retries++;
         await sleep(RETRY_MS);
       }
     }

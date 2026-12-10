@@ -13,6 +13,8 @@ bool bleStart();
 // Tat BLE: BLE.end(false) (giu controller cho lan bat sau). Goi khi roi trang, vao man cho, hoac het 120 s ranh.
 void bleStop();
 bool bleActive();
+// Con byte BLE chua doc: vong chinh bo delay de khong tre them.
+bool blePending();
 // Moi vong lap khi BLE dang bat: nap m.env.ble, ngat ket noi cu (moi nhat thang), quang ba lai, doc hang doi ->
 // LineReader -> handleLine(Chan::Ble) -> notify tung goi <= 244 byte, huy phien tai neu ket noi mat, tu tat sau 120 s ranh.
 void bleLoop(Model& m, ProtoHost& host, uint32_t now);

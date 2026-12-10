@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DockBle, BleDown, BleTimeout, DockError, PKT } from "../js/ble.js";
+import { DockBle, BleDown, BleTimeout, DockError, PKT, RETRY_MAX } from "../js/ble.js";
 
 // Dock gia: ghi vao rx -> ghep dong -> tra loi qua tx theo cach do test chon.
 function fake({ replies = null, failWrites = 0, failConnectAt = null } = {}) {
@@ -80,18 +80,19 @@ test("goi <= 244 byte va dong dai duoc cat", async () => {
   assert.ok(f.st.writes.length >= 6 && f.st.writes.every(n => n <= 244));
 });
 
-test("'already in progress' duoc thu lai, het 50 lan thi loi va ngat", async () => {
+test("'already in progress' duoc thu lai, het RETRY_MAX lan thi loi va ngat", async () => {
   let f = fake({ failWrites: 3, replies: (l, st) => st.reply({ id: l.id, ok: true }) });
   let d = new DockBle(f.bt);
   await d.connect();
   await d.cmd("a", {}, 2000);
   assert.equal(f.st.failWrites, 0);
+  assert.equal(d.retries, 3);
   f = fake({ failWrites: 1000 });
   d = new DockBle(f.bt);
   let closed = 0; d.onclose = () => closed++;
   await d.connect();
   await assert.rejects(d.cmd("a", {}, 5000), e => /in progress/.test(e.message));
-  assert.equal(1000 - f.st.failWrites, 51);
+  assert.equal(1000 - f.st.failWrites, RETRY_MAX + 1);
   assert.equal(closed, 1);          // ghi hong giua chung: ngat de dong bo lai
   assert.equal(d.connected, false);
 });
@@ -115,4 +116,15 @@ test("mat ket noi: lenh dang cho bi BleDown, goi onclose mot lan", async () => {
   await assert.rejects(p, BleDown);
   assert.equal(closed, 1);
   await assert.rejects(d.cmd("b"), BleDown);
+});
+
+test("duong ghi binh thuong khong ngu va khong dem thu lai", async () => {
+  const f = fake({ replies: (l, st) => st.reply({ id: l.id, ok: true }) });
+  const d = new DockBle(f.bt);
+  await d.connect();
+  const t0 = Date.now();
+  for (let i = 0; i < 20; i++) await d.cmd("a", { pad: "x".repeat(600) }, 2000);
+  assert.equal(d.retries, 0);
+  assert.ok(Date.now() - t0 < 500);
+  assert.equal(d.pipeline, 4);
 });

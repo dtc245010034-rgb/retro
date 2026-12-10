@@ -69,6 +69,9 @@ class ByteRing {
     tail_.store(t + 1, std::memory_order_release);
     return true;
   }
+  size_t size() const {  // so byte dang cho (xap xi neu dang ghi)
+    return head_.load(std::memory_order_acquire) - tail_.load(std::memory_order_acquire);
+  }
   void clear() {  // task doc: bo het byte dang cho (ket noi mat / tat)
     tail_.store(head_.load(std::memory_order_acquire), std::memory_order_release);
     dropped_.store(false, std::memory_order_relaxed);

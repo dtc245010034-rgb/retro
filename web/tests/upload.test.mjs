@@ -86,3 +86,82 @@ test("cleanName giong ban Python", () => {
   assert.equal(cleanName("日本"), "Ảnh");
   assert.equal(cleanName("a".repeat(60)).length, 40);
 });
+
+// ---- pipeline (chi BLE): dock gia xu ly dong theo thu tu, tra loi bat dong bo
+function pipeDock({ pipeline = 4, fail = null } = {}) {
+  const st = { have: 0, buf: [], log: [], maxFly: 0, fly: 0 };
+  const d = {
+    connected: true, pipeline, st,
+    async cmd(name, args = {}) {
+      st.log.push({ name, off: args.off });
+      if (name !== "img_chunk") return name === "img_end" ? { file: 3 } : {};
+      st.fly++; st.maxFly = Math.max(st.maxFly, st.fly);
+      await new Promise(r => setImmediate(r));   // tra loi tre: cho phep nhieu lenh cung bay
+      st.fly--;
+      const f = fail && fail(args, st);
+      if (f === "timeout") { // dock da nhan nhung tra loi mat
+        if (args.off === st.have) { const b = Buffer.from(args.data, "base64"); st.buf.push(...b); st.have += b.length; }
+        throw new BleTimeout();
+      }
+      if (f === "drop") throw new BleTimeout();   // dock khong nhan
+      if (args.off !== st.have) throw de("offset", { have: st.have });
+      const b = Buffer.from(args.data, "base64");
+      st.buf.push(...b); st.have += b.length;
+      return { have: st.have };
+    },
+  };
+  return d;
+}
+
+test("pipeline: toi da 4 chunk bay, du lieu dung va tien do tang dan", async () => {
+  const d = pipeDock(), seen = [];
+  const src = data(CHUNK * 10 + 77);
+  assert.equal(await sendImage(d, src, "a", p => seen.push(p)), 3);
+  assert.deepEqual(Buffer.from(d.st.buf), Buffer.from(src));
+  assert.equal(d.st.maxFly, 4);
+  assert.equal(seen.at(-1), 100);
+  assert.ok(seen.every((v, i) => !i || v > seen[i - 1]));
+});
+
+test("pipeline: khong khai bao pipeline thi van stop-and-wait", async () => {
+  const d = pipeDock({ pipeline: null });
+  await sendImage(d, data(CHUNK * 5), "a");
+  assert.equal(d.st.maxFly, 1);
+});
+
+test("pipeline: loi offset giua cua so, cho het roi tiep tu have xac nhan", async () => {
+  let hit = false;
+  // chunk off=2048 bi dock tu choi (offset) mot lan -> cac chunk sau no cung bi offset
+  const d = pipeDock({ fail: (a, st) => { if (a.off === 2 * CHUNK && !hit) { hit = true; return "drop"; } } });
+  // "drop" = timeout khong nhan: chunk 3,4,5 se bao offset have=2048; tiep tu 2048
+  const src = data(CHUNK * 8);
+  assert.equal(await sendImage(d, src, "a"), 3);
+  assert.deepEqual(Buffer.from(d.st.buf), Buffer.from(src));
+  const offs = d.st.log.filter(x => x.name === "img_chunk").map(x => x.off);
+  assert.deepEqual(offs.slice(0, 7), [0, 1, 2, 3, 4, 5, 2].map(k => k * CHUNK));
+  assert.equal(d.st.log.filter(x => x.name === "img_abort").length, 0);
+});
+
+test("pipeline: tra loi mat nhung dock da nhan -> tiep tu have cua chunk sau", async () => {
+  let hit = false;
+  const d = pipeDock({ fail: (a) => { if (a.off === CHUNK && !hit) { hit = true; return "timeout"; } } });
+  const src = data(CHUNK * 6);
+  assert.equal(await sendImage(d, src, "a"), 3);
+  assert.deepEqual(Buffer.from(d.st.buf), Buffer.from(src));
+  // chunk 1 da nhan, chunk 2..4 khop thu tu nen cung nhan; khong gui lai chunk da nhan
+  const offs = d.st.log.filter(x => x.name === "img_chunk").map(x => x.off);
+  assert.equal(new Set(offs).size, offs.length);
+});
+
+test("pipeline: loi dock that giua cua so thi dung va abort", async () => {
+  const d = pipeDock();
+  const orig = d.cmd;
+  d.cmd = async (n, a) => { if (n === "img_chunk" && a.off === 2 * CHUNK) { await new Promise(r => setImmediate(r)); throw de("no space"); } return orig(n, a); };
+  await assert.rejects(sendImage(d, data(CHUNK * 8), "a"), e => e.message === "Dock hết chỗ chứa ảnh");
+  assert.equal(d.st.log.at(-1).name, "img_abort");
+});
+
+test("pipeline: offset lien tuc khong tien thi bo cuoc", async () => {
+  const d = pipeDock({ fail: () => "drop" });
+  await assert.rejects(sendImage(d, data(CHUNK * 6), "a"), e => e instanceof SendError);
+});

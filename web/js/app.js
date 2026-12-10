@@ -9,6 +9,7 @@ const ASPECT = 160 / 128;
 
 const dock = new DockBle();
 const S = { up: false, connecting: false, sending: false, loading: false, acting: false, del: null, items: [], total: 0, used: 0, src: null, name: "", crop: { x: 0, y: 0, z: 1 }, seq: 0, timer: null, loadSeq: 0 };
+const tnow = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
 
 function say(id, msg, err) {
   const e = $("#" + id);
@@ -90,6 +91,7 @@ async function pickFile(f) {
 // ---------- danh sach ----------
 function renderList() {
   $("#free").textContent = S.up && S.total ? `Còn ${fmtSize(Math.max(0, S.total - S.used))} trên ${fmtSize(S.total)}` : "";
+  S.renderAt = tnow();
   const off = !S.up || S.sending || S.acting, L = S.items;
   $("#list").innerHTML = L.length ? L.map((x, i) => `<li><div class="nm"><b>${esc(x.name || "Không tên")}</b><span class="small muted">${Number(x.frames) > 1 ? Number(x.frames) + " khung" : "Ảnh tĩnh"}, ${esc(fmtSize(Number(x.size)))}</span></div>
     <div class="acts"><button type="button" class="lnk" data-mv="-1" data-i="${i}" aria-label="Lên, ${esc(x.name || "Không tên")}" ${off || i === 0 ? "disabled" : ""}>Lên</button><button type="button" class="lnk" data-mv="1" data-i="${i}" aria-label="Xuống, ${esc(x.name || "Không tên")}" ${off || i === L.length - 1 ? "disabled" : ""}>Xuống</button>${S.del === Number(x.file) ? `<button type="button" class="lnk bad" data-delok="${Number(x.file)}" aria-label="Xóa thật ${esc(x.name || "Không tên")}" ${off ? "disabled" : ""}>Xóa thật?</button><button type="button" class="lnk" data-delno="1">Hủy</button>` : `<button type="button" class="lnk bad" data-del="${Number(x.file)}" aria-label="Xóa ${esc(x.name || "Không tên")}" ${off ? "disabled" : ""}>Xóa</button>`}</div></li>`).join("")
@@ -153,6 +155,9 @@ async function send() {
   if (S.up) await refresh();
 }
 
+// Nut Lên/Xuống/Xóa thật chi nhan sau khi danh sach da ve xong FRESH_MS: cham doi khong gui thu tu/xoa cu
+// (nut moi ve o cung cho tren danh sach vua doi, hoac 'Xóa thật?' hien ngay duoi ngon tay vua bam 'Xóa').
+const FRESH_MS = 300;
 async function act(fn) {
   if (S.acting) return;
   S.acting = true; S.del = null; update();
@@ -163,7 +168,9 @@ async function act(fn) {
 
 $("#list").addEventListener("click", e => {
   const b = e.target.closest("button");
-  if (!b || b.disabled) return;
+  if (!b || b.disabled || S.acting || S.sending) return;
+  const fresh = tnow() - (S.renderAt || 0) >= FRESH_MS;
+  if ((b.dataset.delok || b.dataset.mv) && !fresh) return;
   if (b.dataset.del) { S.del = +b.dataset.del; renderList(); }
   else if (b.dataset.delno) { S.del = null; renderList(); }
   else if (b.dataset.delok) {

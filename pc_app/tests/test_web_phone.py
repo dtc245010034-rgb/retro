@@ -30,6 +30,7 @@ FAKE = r"""
   function crc32(b) { let c = ~0 >>> 0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xEDB88320 & -(c & 1)); } return ~c >>> 0; }
   let acc = '';
   const txListeners = [];
+  let txChain = Promise.resolve();
   let seed = 12345;
   const rnd = n => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
   F.lines = 0;
@@ -42,7 +43,10 @@ FAKE = r"""
     let o = 0;
     const pieces = [];
     while (o < bytes.length) { const n = Math.min(244, 1 + rnd(120)); pieces.push(bytes.slice(o, o + n)); o += n; }
-    pieces.forEach((part, k) => setTimeout(() => { if (!F.connected) return; for (const l of txListeners) l({ target: { value: new DataView(part.buffer) } }); }, k));
+    // Thong bao den dung thu tu (nhu BLE that): moi tra loi xep sau tra loi truoc, cac manh cach nhau 1 ms
+    pieces.forEach(part => {
+      txChain = txChain.then(() => new Promise(res => setTimeout(() => { if (F.connected) for (const l of txListeners) l({ target: { value: new DataView(part.buffer) } }); res(); }, 1)));
+    });
     if (!late && F.dup) setTimeout(() => notify(obj, true), 8 + pieces.length);
   }
   function err(i, e, extra) { return Object.assign({ id: i, ok: false, err: e }, extra || {}); }
@@ -255,14 +259,17 @@ def test_gatt_in_progress_is_retried(page):
 def test_delete_and_reorder_send_exact_commands(page):
     page.evaluate("""__fake.items.push({file: 3, name: 'A', data: new Uint8Array(100), frames: 1}, {file: 5, name: 'B', data: new Uint8Array(100), frames: 1}, {file: 9, name: 'C', data: new Uint8Array(100), frames: 1})""")
     connect(page)
+    page.wait_for_timeout(350)   # nut moi ve chi nhan sau 300 ms
     page.click("button[aria-label='Xuống, A']")
     page.wait_for_function("document.querySelectorAll('#list li b')[0].textContent === 'B'")
     assert page.evaluate("__fake.order") == [[5, 3, 9]]
+    page.wait_for_timeout(350)
     page.click("button[aria-label='Lên, C']")
     page.wait_for_function("document.querySelectorAll('#list li b')[1].textContent === 'C'")
     assert page.evaluate("__fake.order")[-1] == [5, 9, 3]
     page.click("button[aria-label='Xóa B']")
     assert page.evaluate("__fake.cmds.filter(c => c.cmd === 'img_del').length") == 0   # moi bam 1 lan: chua xoa
+    page.wait_for_timeout(350)
     page.click("button[aria-label='Xóa thật B']")
     page.wait_for_function("document.querySelectorAll('#list li').length === 2")
     dels = page.evaluate("__fake.cmds.filter(c => c.cmd === 'img_del')")
@@ -316,3 +323,25 @@ def test_pick_and_send_locked_while_sending(page):
     assert locked == [True, True]
     page.wait_for_selector("#smsg:has-text('Đã gửi xong')")
     assert page.locator("#pick").is_enabled()
+
+
+def test_double_tap_up_and_delete_send_one_command(page):
+    page.evaluate("""__fake.items.push({file: 3, name: 'A', data: new Uint8Array(100), frames: 1}, {file: 5, name: 'B', data: new Uint8Array(100), frames: 1}, {file: 9, name: 'C', data: new Uint8Array(100), frames: 1})""")
+    connect(page)
+    page.wait_for_timeout(350)
+    # cham doi Lên: chi mot img_order, lan cham thu hai (nut o cung cho tren danh sach vua doi) bi bo
+    page.locator("button[aria-label='Lên, C']").dblclick(delay=20)
+    page.wait_for_function("document.querySelectorAll('#list li b')[1].textContent === 'C'")
+    page.wait_for_timeout(500)
+    assert page.evaluate("__fake.order") == [[3, 9, 5]]
+    assert not page.evaluate("document.querySelector('#smsg').classList.contains('bad')") or page.locator("#smsg").inner_text() == ""
+    page.wait_for_timeout(350)
+    # cham doi Xóa: lan hai roi vao 'Xóa thật?' o cung cho, khong duoc xoa ngay
+    page.locator("button[aria-label='Xóa A']").dblclick(delay=20)
+    page.wait_for_timeout(500)
+    assert page.evaluate("__fake.cmds.filter(c => c.cmd === 'img_del').length") == 0
+    assert page.locator("button[aria-label='Xóa thật A']").count() == 1
+    page.locator("button[aria-label='Xóa thật A']").dblclick(delay=20)
+    page.wait_for_function("document.querySelectorAll('#list li').length === 2")
+    page.wait_for_timeout(500)
+    assert [d["file"] for d in page.evaluate("__fake.cmds.filter(c => c.cmd === 'img_del')")] == [3]

@@ -1,7 +1,7 @@
 // Gui mot file RV1 len dock qua BLE (dung-doi-tra-loi tung khoi). Port tu pc_app/retro/imgsend.py.
 import { DockError, BleDown, BleTimeout } from "./ble.js";
 
-export const CHUNK = 1024, MAX_NAME = 40, MAX_REOFFSET = 8;
+export const CHUNK = 1024, MAX_WINDOW = 4, MAX_NAME = 40, MAX_REOFFSET = 8;
 export const T_BEGIN = 5000, T_CHUNK = 5000, T_END = 15000, T_ABORT = 2000;
 export const LOST = "Mất kết nối dock, ảnh cũ vẫn còn";
 export const BUSY = "Dock đang nhận ảnh từ máy tính";
@@ -71,35 +71,54 @@ export async function sendImage(dock, data, name, onProgress = () => {}) {
     catch (e) { if (e instanceof DockError) throw new SendError(dockMsg(e.err)); throw e; }
     started = true;
     progress(0);
-    let off = 0, stuck = 0, timeouts = 0;
-    while (off < total) {
-      const part = data.subarray(off, off + CHUNK);
-      let r;
-      try { r = await dock.cmd("img_chunk", { off, data: b64(part) }, T_CHUNK); }
-      catch (e) {
-        if (e instanceof BleTimeout) { if (++timeouts > 1) throw e; continue; }
-        if (!(e instanceof DockError)) throw e;
-        if (e.err === "bad value" && e.reply.key === "data") {
-          if (++stuck > MAX_REOFFSET) throw new SendError(dockMsg("offset"));
-          continue;
-        }
-        if (e.err !== "offset") throw new SendError(dockMsg(e.err));
-        const have = e.reply.have;
+    // Cua so img_chunk dang bay: chi BLE (dock.pipeline), USB/khong khai bao thi 1 = dung-doi-tra-loi.
+    // Dock xu ly dong theo thu tu; loi giua cua so thi cho het tra loi roi tiep tu `have` xac nhan cuoi.
+    const win = Math.max(1, Math.min(MAX_WINDOW, Number(dock.pipeline) || 1));
+    let confirmed = 0, sendOff = 0, stuck = 0, timeouts = 0;
+    const fly = [];
+    const issue = () => {
+      const part = data.subarray(sendOff, sendOff + CHUNK);
+      const f = { off: sendOff, end: sendOff + part.length };
+      f.p = dock.cmd("img_chunk", { off: f.off, data: b64(part) }, T_CHUNK).then(r => ({ r }), e => ({ e }));
+      sendOff = f.end;
+      fly.push(f);
+    };
+    while (confirmed < total) {
+      while (fly.length < win && sendOff < total) issue();
+      const f = fly.shift();
+      const res = await f.p;
+      if (res.r && res.r.have === f.end) {
+        timeouts = 0; stuck = 0;
+        confirmed = f.end;
+        progress(Math.min(99, Math.floor(confirmed * 100 / total)));
+        continue;
+      }
+      // Co loi (hoac have la): lay het tra loi con lai, `have` cua tra loi sau cung la vi tri that cua dock
+      const first = res;
+      let have = res.r ? res.r.have : (res.e instanceof DockError && res.e.err === "offset" ? res.e.reply.have : undefined);
+      let down = res.e && !(res.e instanceof DockError) && !(res.e instanceof BleTimeout) ? res.e : null;
+      for (const g of fly.splice(0)) {
+        const x = await g.p;
+        const h = x.r ? x.r.have : (x.e instanceof DockError && x.e.err === "offset" ? x.e.reply.have : undefined);
+        if (h !== undefined) have = h;
+        if (!down && x.e && !(x.e instanceof DockError) && !(x.e instanceof BleTimeout)) down = x.e;
+      }
+      if (down) throw down;
+      if (first.e) {
+        const e = first.e;
+        if (e instanceof BleTimeout) { if (++timeouts > 1) throw e; }
+        else if (e.err === "bad value" && e.reply.key === "data") { if (++stuck > MAX_REOFFSET) throw new SendError(dockMsg("offset")); }
+        else if (e.err !== "offset") throw new SendError(dockMsg(e.err));
+        else { timeouts = 0; if (++stuck > MAX_REOFFSET) throw new SendError(dockMsg("offset")); if (!isInt(first.e.reply.have)) throw new SendError(dockMsg("offset")); }
+      } else {
         timeouts = 0;
-        if (!isInt(have) || have < 0 || have > total || ++stuck > MAX_REOFFSET) throw new SendError(dockMsg("offset"));
-        off = have;
-        continue;
+        if (++stuck > MAX_REOFFSET) throw new SendError(dockMsg("offset"));
       }
-      timeouts = 0;
-      const nxt = off + part.length;
-      if (r.have !== nxt) {
-        if (!isInt(r.have) || r.have < 0 || r.have > total || ++stuck > MAX_REOFFSET) throw new SendError(dockMsg("offset"));
-        off = r.have;
-        continue;
+      if (have !== undefined) {
+        if (!isInt(have) || have < 0 || have > total) throw new SendError(dockMsg("offset"));
+        confirmed = have;
       }
-      stuck = 0;
-      off = nxt;
-      progress(Math.min(99, Math.floor(off * 100 / total)));
+      sendOff = confirmed;
     }
     let r;
     try { r = await dock.cmd("img_end", {}, T_END); }

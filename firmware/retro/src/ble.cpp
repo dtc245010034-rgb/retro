@@ -15,7 +15,8 @@ static constexpr uint32_t kNeedFree = (46 + 40 + 8) * 1024;  // BLE ~46 KB + LVG
 static constexpr uint32_t kNeedBlock = 32 * 1024;
 static constexpr uint32_t kIdleOffMs = 120000;  // khong ket noi va khong lenh: tu tat
 static constexpr uint32_t kPollMs = 100;        // chu ky do ket noi / xac thuc / quang ba
-static constexpr size_t kPerLoop = 1024;        // byte lay toi da moi vong (mot chunk la ~1,4 KB/dong)
+static constexpr size_t kPerLoop = 4096;        // byte lay toi da moi vong: du mot dong 2048 byte tron ven (chunk ~1,4 KB/dong)
+static constexpr uint16_t kNone = 0xFFFF;
 
 static bool g_on = false;
 static BLEServer g_srv;
@@ -25,21 +26,27 @@ static uint32_t g_activity = 0, g_poll = 0, g_seenDisc = 0, g_seenRx = 0;
 static size_t g_conns = 0;
 static bool g_authed = false;
 
-static ByteRing g_ring(4096);  // ghi trong callback BLE, doc trong loop
+static ByteRing g_ring(8192);  // ghi trong callback BLE, doc trong loop (chua ~5 dong chunk khi pipeline 4)
 // Trang thai do callback dat
 static std::atomic<uint32_t> g_discSeq{0}, g_rxSeq{0};
-static std::atomic<uint16_t> g_newest{0xFFFF};
+static std::atomic<uint16_t> g_newest{kNone};
+static std::atomic<uint16_t> g_lastWriter{kNone};   // ket noi vua ghi byte vao hang doi (chi ket noi da xac thuc)
+static std::atomic<uint16_t> g_sessConn{kNone};     // ket noi da gui img_begin cua phien BLE dang giu
+static std::atomic<bool> g_sessDropped{false}, g_writerDropped{false};
+static std::vector<uint16_t> g_tuned;               // ket noi da xin tham so nhanh (chi bleLoop dung)
 static std::atomic<bool> g_pairing{false};
 static std::atomic<uint32_t> g_passkey{0};
 
 bool bleActive() { return g_on; }
+bool blePending() { return g_on && g_ring.size() > 0; }
 
 bool bleStart() {
   if (g_on) return true;
   const uint32_t fr = esp_get_free_heap_size();
   const uint32_t blk = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
   if (fr < kNeedFree || blk < kNeedBlock) return false;
-  g_ring.clear(); g_discSeq = 0; g_rxSeq = 0; g_newest = 0xFFFF;
+  g_ring.clear(); g_discSeq = 0; g_rxSeq = 0; g_newest = kNone;
+  g_lastWriter = kNone; g_sessConn = kNone; g_sessDropped = false; g_writerDropped = false; g_tuned.clear();
   g_pairing = false; g_passkey = 0;
   g_rd = LineReader();
   if (!BLE.begin("Retro")) { BLE.end(false); return false; }
@@ -56,14 +63,19 @@ bool bleStart() {
   g_srv = BLE.createServer();
   g_srv.advertiseOnDisconnect(true);
   g_srv.onConnect([](BLEServer&, const BLEConnInfo& c) { g_newest = c.getHandle(); });
-  g_srv.onDisconnect([](BLEServer&, const BLEConnInfo&, uint8_t) {
+  g_srv.onDisconnect([](BLEServer&, const BLEConnInfo& c, uint8_t) {
     g_pairing = false;
+    const uint16_t h = c.getHandle();
+    if (h == g_sessConn.load()) g_sessDropped = true;
+    if (h == g_lastWriter.load()) g_writerDropped = true;
     g_discSeq.fetch_add(1);
   });
   BLEService svc = g_srv.createService(kSvc);
   BLECharacteristic rx = svc.createCharacteristic(kRx, BLEProperty::Write | BLEProperty::WriteNR, BLEPermission::WriteAuthenticated);
   g_tx = svc.createCharacteristic(kTx, BLEProperty::Notify, BLEPermission::None);  // khai quyen doc thi thu vien an di
-  rx.onWrite([](BLECharacteristic& c, const BLEConnInfo&) {
+  rx.onWrite([](BLECharacteristic& c, const BLEConnInfo& ci) {
+    if (!ci.isEncrypted() || !ci.isAuthenticated()) return;  // ngoai quyen WriteAuthenticated: khong tin, chi nhan tu ket noi da ma hoa + xac thuc
+    g_lastWriter = ci.getHandle();
     size_t len = 0;
     const uint8_t* d = c.getValue(&len);
     if (!d || !len) return;
@@ -100,22 +112,30 @@ static void notifyLine(const std::string& reply) {
   }
 }
 
+static void abortBleSession(ProtoHost& host) {
+  if (host.gate().held() && host.gate().owner() == Chan::Ble) {
+    host.img().abort();
+    host.gate().ended();
+  }
+  g_sessConn = kNone;
+}
+
 void bleLoop(Model& m, ProtoHost& host, uint32_t now) {
   BleInfo& b = m.env.ble;
   if (!g_on) { b.pct = -1; return; }
 
-  // Ket noi mat: huy phien tai cua BLE (anh cu con nguyen), bo dong do dang, bo byte cu.
+  // Ket noi mat: chi huy phien tai khi chinh ket noi da gui img_begin roi di (ket noi la khong lam gi ca).
   const uint32_t ds = g_discSeq.load();
   if (ds != g_seenDisc) {
     g_seenDisc = ds;
-    if (host.gate().held() && host.gate().owner() == Chan::Ble) {
-      host.img().abort();
-      host.gate().ended();
-    }
-    g_rd = LineReader();
-    g_ring.clear();
+    g_poll = now - kPollMs;  // do lai danh sach ket noi ngay
     g_activity = now;
   }
+  if (g_writerDropped.exchange(false)) {  // ket noi dang ghi bi mat: bo dong do dang va byte cu
+    g_rd = LineReader();
+    g_ring.clear();
+  }
+  if (g_sessDropped.exchange(false)) abortBleSession(host);
 
   // Dinh ky: moi nhat thang, quang ba lai, xac thuc
   if ((int32_t)(now - g_poll) >= (int32_t)kPollMs) {
@@ -123,13 +143,34 @@ void bleLoop(Model& m, ProtoHost& host, uint32_t now) {
     const std::vector<BLEConnInfo> cs = g_srv.getConnections();
     g_conns = cs.size();
     const uint16_t newest = g_newest.load();
-    if (g_conns > 1) {
-      bool hasNewest = false;
-      for (const BLEConnInfo& c : cs) if (c.getHandle() == newest) hasNewest = true;
-      if (hasNewest) for (const BLEConnInfo& c : cs) if (c.getHandle() != newest) g_srv.disconnect(c.getHandle());
-    }
+    // Moi nhat thang chi khi ket noi moi nhat da xac thuc xong: ket noi la khong duoc dong ket noi dien thoai da ghep.
+    bool newestAuthed = false;
+    for (const BLEConnInfo& c : cs) if (c.getHandle() == newest && c.isAuthenticated() && c.isEncrypted()) newestAuthed = true;
+    if (g_conns > 1 && newestAuthed) for (const BLEConnInfo& c : cs) if (c.getHandle() != newest) g_srv.disconnect(c.getHandle());
     g_authed = false;
-    for (const BLEConnInfo& c : cs) if (c.getHandle() == newest && c.isAuthenticated()) g_authed = true;
+    for (const BLEConnInfo& c : cs) {
+      if (!c.isAuthenticated() || !c.isEncrypted()) continue;
+      g_authed = true;
+      bool done = false;
+      for (uint16_t h : g_tuned) if (h == c.getHandle()) done = true;
+      if (!done) {  // xin khoang ket noi ngan 7,5-15 ms, latency 0, timeout 4 s (dien thoai co the tu choi)
+        g_tuned.push_back(c.getHandle());
+        BLEConnParams p{6, 12, 0, 400};
+        g_srv.updateConnParams(c.getHandle(), p);
+      }
+    }
+    for (size_t i = g_tuned.size(); i-- > 0;) {  // quen cac ket noi da mat
+      bool alive = false;
+      for (const BLEConnInfo& c : cs) if (c.getHandle() == g_tuned[i]) alive = true;
+      if (!alive) g_tuned.erase(g_tuned.begin() + i);
+    }
+    // Phien BLE ma ket noi giu no khong con nua (bo lo su kien ngat): huy
+    const uint16_t sc = g_sessConn.load();
+    if (sc != kNone) {
+      bool alive = false;
+      for (const BLEConnInfo& c : cs) if (c.getHandle() == sc) alive = true;
+      if (!alive) abortBleSession(host);
+    }
     // Dang ket noi thi stack ngung quang ba: bat lai de dien thoai moi van vao duoc
     BLEAdvertising adv = BLE.getAdvertising();
     if (g_conns > 0 && g_conns < 3 && !adv.isAdvertising()) adv.start();
@@ -145,7 +186,16 @@ void bleLoop(Model& m, ProtoHost& host, uint32_t now) {
     if (!budget || !g_ring.pop(byte)) break;
     --budget;
     switch (g_rd.feed((char)byte)) {
-      case LineReader::Res::Line: notifyLine(handleLine(g_rd.line(), m, host, now, Chan::Ble)); break;
+      case LineReader::Res::Line: {
+        const bool had = host.gate().held() && host.gate().owner() == Chan::Ble;
+        const std::string rep = handleLine(g_rd.line(), m, host, now, Chan::Ble);
+        // phien BLE vua bat dau: ghi nho ket noi da gui img_begin
+        const bool has = host.gate().held() && host.gate().owner() == Chan::Ble;
+        if (has && !had) g_sessConn = g_lastWriter.load();
+        else if (!has) g_sessConn = kNone;
+        notifyLine(rep);
+        break;
+      }
       case LineReader::Res::TooLong: notifyLine(tooLongReply()); break;
       case LineReader::Res::None: break;
     }

@@ -283,6 +283,6 @@ void appLoop() {
   uint32_t t2 = micros();
   if (t1 - t0 > g_uiUs) g_uiUs = t1 - t0;
   if (t2 - t1 > g_drawUs) g_drawUs = t2 - t1;
-  delay(2);
+  if (!blePending()) delay(2);
 }
 #endif

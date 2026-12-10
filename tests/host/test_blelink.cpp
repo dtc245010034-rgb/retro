@@ -119,6 +119,52 @@ int main() {
     s = handleLine(R"({"id":12,"cmd":"img_abort"})", m, h, 1008, Chan::Ble);
     CHECK(!deserializeJson(r, s) && r["ok"] == true && !h.gate().held());
   }
+  // ---- cong gac: img_begin hong, USB giu phien, het gio ImgStore, dong BLE hong
+  {
+    Model m; FakeHost h;
+    JsonDocument r;
+    // img_begin that bai (qua lon) tren BLE: khong giu cong
+    std::string s = handleLine(R"({"id":1,"cmd":"img_begin","name":"a","size":99999999,"crc":1})", m, h, 1000, Chan::Ble);
+    CHECK(!deserializeJson(r, s) && r["ok"] == false && r["err"] != "busy");
+    CHECK(!h.gate().held() && !h.img().uploading());
+    s = handleLine(R"({"id":2,"cmd":"img_begin","name":"","size":10,"crc":1})", m, h, 1000, Chan::Ble);
+    CHECK(!deserializeJson(r, s) && r["ok"] == false);
+    CHECK(!h.gate().held());
+    // ngay sau do USB bat dau duoc
+    s = handleLine(R"({"id":3,"cmd":"img_begin","name":"u","size":6,"crc":1})", m, h, 1001);
+    CHECK(!deserializeJson(r, s) && r["ok"] == true && h.gate().held() && h.gate().owner() == Chan::Usb);
+    s = handleLine(R"({"id":4,"cmd":"img_chunk","off":0,"data":"YWJj"})", m, h, 1002);
+    CHECK(!deserializeJson(r, s) && r["ok"] == true && r["have"] == 3);
+    // BLE img_abort/img_end/img_begin hong khi USB giu phien: busy, phien USB con nguyen
+    s = handleLine(R"({"id":5,"cmd":"img_abort"})", m, h, 1003, Chan::Ble);
+    CHECK(s == R"({"id":5,"ok":false,"err":"busy"})");
+    s = handleLine(R"({"id":6,"cmd":"img_end"})", m, h, 1004, Chan::Ble);
+    CHECK(s == R"({"id":6,"ok":false,"err":"busy"})");
+    s = handleLine(R"({"id":7,"cmd":"img_begin","name":"a","size":99999999,"crc":1})", m, h, 1005, Chan::Ble);
+    CHECK(s == R"({"id":7,"ok":false,"err":"busy"})");
+    CHECK(h.img().uploading() && h.gate().held() && h.gate().owner() == Chan::Usb);
+    s = handleLine(R"({"id":8,"cmd":"img_chunk","off":3,"data":"ZGVm"})", m, h, 1006);
+    CHECK(!deserializeJson(r, s) && r["ok"] == true && r["have"] == 6);
+    // dong BLE hong khi USB giu phien: loi, khong dong den phien
+    for (const char* bad : {"not json", "[]", "{\"id\":9}", "{\"id\":9,\"cmd\":5}", "{\"id\":9,\"cmd\":\"img_chunk\",\"off\":\"x\"}", "{", ""}) {
+      s = handleLine(bad, m, h, 1007, Chan::Ble);
+      CHECK(!deserializeJson(r, s) && r["ok"] == false);
+      CHECK(h.img().uploading() && h.gate().held() && h.gate().owner() == Chan::Usb);
+    }
+    // USB bo cuoc 30 s: ImgStore tu huy; app nha cong gac; BLE bat dau duoc
+    h.img().tick(1006 + 30001);
+    CHECK(!h.img().uploading());
+    if (h.gate().held() && !h.img().uploading()) h.gate().ended();  // giong app.cpp
+    CHECK(!h.gate().held());
+    s = handleLine(R"({"id":10,"cmd":"img_begin","name":"b","size":10,"crc":1})", m, h, 40000, Chan::Ble);
+    CHECK(!deserializeJson(r, s) && r["ok"] == true && h.gate().owner() == Chan::Ble);
+    // dong hong tu BLE giua phien BLE: phien van con, chunk dung van chay
+    s = handleLine("not json", m, h, 40001, Chan::Ble);
+    CHECK(!deserializeJson(r, s) && r["ok"] == false);
+    CHECK(h.img().uploading() && h.gate().held() && h.gate().owner() == Chan::Ble);
+    s = handleLine(R"({"id":11,"cmd":"img_chunk","off":0,"data":"YWJj"})", m, h, 40002, Chan::Ble);
+    CHECK(!deserializeJson(r, s) && r["ok"] == true && r["have"] == 3);
+  }
   if (g_fail) { std::printf("test_blelink: %d / %d THAT BAI\n", g_fail, g_checks); return 1; }
   // ---- ByteRing: tran hang doi, dong tot ke tiep khong bi ghep
   {
