@@ -39,6 +39,8 @@ class LineReader {
   enum class Res { None, Line, TooLong };
   Res feed(char c);
   const std::string& line() const { return buf_; }
+  // Bo dong dang doan do va bo ca den het dong (bao TooLong mot lan): dung khi mat byte giua dong.
+  void discardLine() { over_ = true; buf_.clear(); done_ = false; }
 
  private:
   std::string buf_;

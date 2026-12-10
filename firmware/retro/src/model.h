@@ -41,6 +41,7 @@ enum class BleState : uint8_t { Off, NoMem, Waiting, Pairing, Connected, Receivi
 struct BleInfo {
   BleState state = BleState::Off;
   uint32_t passkey = 0;
+  bool connected = false;  // co ket noi BLE (ke ca chua ghep xong): khong vao man cho
   int pct = -1;  // tien do nhan anh 0..100, -1 khi khong nhan
 };
 struct Env {

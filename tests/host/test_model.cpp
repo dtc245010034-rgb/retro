@@ -462,9 +462,13 @@ int main() {
       m.tick(10 * 60 * 1000); CHECK(!m.idle);
       m.tick(20 * 60 * 1000); CHECK(!m.idle);
     }
-    m.env.ble.state = BleState::Pairing;             // dang ghep: van tinh gio ranh
-    m.tick(20 * 60 * 1000 + 59000); CHECK(!m.idle);
-    m.tick(20 * 60 * 1000 + 60000); CHECK(m.idle);
+    m.env.ble.state = BleState::Pairing;             // dang ghep: khong vao man cho (tat BLE giua chung)
+    m.tick(30 * 60 * 1000); CHECK(!m.idle);
+    m.env.ble.state = BleState::Waiting; m.env.ble.connected = true;   // da noi, chua ghep xong
+    m.tick(40 * 60 * 1000); CHECK(!m.idle);
+    m.env.ble.connected = false;                     // het ket noi: tinh gio ranh lai tu luc nay
+    m.tick(40 * 60 * 1000 + 100); CHECK(!m.idle);
+    m.tick(40 * 60 * 1000 + 60100); CHECK(m.idle);
   }
   std::printf("test_model: %d kiem tra DAT\n", g_checks);
   return 0;

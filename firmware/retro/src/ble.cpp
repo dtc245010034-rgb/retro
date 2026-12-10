@@ -15,7 +15,6 @@ static constexpr uint32_t kNeedFree = (46 + 40 + 8) * 1024;  // BLE ~46 KB + LVG
 static constexpr uint32_t kNeedBlock = 32 * 1024;
 static constexpr uint32_t kIdleOffMs = 120000;  // khong ket noi va khong lenh: tu tat
 static constexpr uint32_t kPollMs = 100;        // chu ky do ket noi / xac thuc / quang ba
-static constexpr size_t kRing = 4096;           // luy thua cua 2
 static constexpr size_t kPerLoop = 1024;        // byte lay toi da moi vong (mot chunk la ~1,4 KB/dong)
 
 static bool g_on = false;
@@ -26,26 +25,12 @@ static uint32_t g_activity = 0, g_poll = 0, g_seenDisc = 0, g_seenRx = 0;
 static size_t g_conns = 0;
 static bool g_authed = false;
 
-// Hang doi byte mot-ghi (task BLE) mot-doc (loop): chi so atomic, khong khoa.
-static uint8_t g_ring[kRing];
-static std::atomic<uint32_t> g_head{0}, g_tail{0};
-static std::atomic<uint32_t> g_overflow{0};
+static ByteRing g_ring(4096);  // ghi trong callback BLE, doc trong loop
 // Trang thai do callback dat
 static std::atomic<uint32_t> g_discSeq{0}, g_rxSeq{0};
 static std::atomic<uint16_t> g_newest{0xFFFF};
 static std::atomic<bool> g_pairing{false};
 static std::atomic<uint32_t> g_passkey{0};
-
-static void ringPush(const uint8_t* d, size_t n) {  // chi goi trong callback ghi (task BLE)
-  uint32_t h = g_head.load(std::memory_order_relaxed);
-  const uint32_t t = g_tail.load(std::memory_order_acquire);
-  for (size_t i = 0; i < n; ++i) {
-    if (h - t >= kRing) { g_overflow.fetch_add(1); break; }  // day: bo phan con lai (dong hong -> LineReader/crc bao loi)
-    g_ring[h & (kRing - 1)] = d[i];
-    ++h;
-  }
-  g_head.store(h, std::memory_order_release);
-}
 
 bool bleActive() { return g_on; }
 
@@ -54,7 +39,7 @@ bool bleStart() {
   const uint32_t fr = esp_get_free_heap_size();
   const uint32_t blk = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
   if (fr < kNeedFree || blk < kNeedBlock) return false;
-  g_head = 0; g_tail = 0; g_overflow = 0; g_discSeq = 0; g_rxSeq = 0; g_newest = 0xFFFF;
+  g_ring.clear(); g_discSeq = 0; g_rxSeq = 0; g_newest = 0xFFFF;
   g_pairing = false; g_passkey = 0;
   g_rd = LineReader();
   if (!BLE.begin("Retro")) { BLE.end(false); return false; }
@@ -82,7 +67,7 @@ bool bleStart() {
     size_t len = 0;
     const uint8_t* d = c.getValue(&len);
     if (!d || !len) return;
-    ringPush(d, len);
+    g_ring.push(d, len);
     g_rxSeq.fetch_add(1);
   });
   g_srv.start();
@@ -100,8 +85,9 @@ void bleStop() {
   if (!g_on) return;
   g_on = false;
   BLE.end(false);
-  g_head = 0; g_tail = 0;
+  g_ring.clear();
   g_pairing = false;
+  g_passkey = 0;  // khong giu ma ghep sau khi tat
   g_rd = LineReader();
 }
 
@@ -127,7 +113,7 @@ void bleLoop(Model& m, ProtoHost& host, uint32_t now) {
       host.gate().ended();
     }
     g_rd = LineReader();
-    g_tail.store(g_head.load());
+    g_ring.clear();
     g_activity = now;
   }
 
@@ -149,25 +135,19 @@ void bleLoop(Model& m, ProtoHost& host, uint32_t now) {
     if (g_conns > 0 && g_conns < 3 && !adv.isAdvertising()) adv.start();
   }
 
-  // Doc hang doi -> dong -> lenh
-  uint32_t t = g_tail.load(std::memory_order_relaxed);
-  const uint32_t h = g_head.load(std::memory_order_acquire);
+  // Doc hang doi -> dong -> lenh. Mat byte (hang doi day): bo dong hong tai dung diem roi, dong tot sau do con nguyen.
   size_t budget = kPerLoop;
-  while (t != h && budget--) {
-    const char c = (char)g_ring[t & (kRing - 1)];
-    ++t;
-    g_tail.store(t, std::memory_order_release);
-    switch (g_rd.feed(c)) {
-      case LineReader::Res::Line: {
-        const std::string rep = handleLine(g_rd.line(), m, host, now, Chan::Ble);
-        notifyLine(rep);
-        break;
-      }
+  for (;;) {
+    if (g_ring.takeDrop()) g_rd.discardLine();
+    uint8_t byte;
+    if (!budget || !g_ring.pop(byte)) break;
+    --budget;
+    switch (g_rd.feed((char)byte)) {
+      case LineReader::Res::Line: notifyLine(handleLine(g_rd.line(), m, host, now, Chan::Ble)); break;
       case LineReader::Res::TooLong: notifyLine(tooLongReply()); break;
       case LineReader::Res::None: break;
     }
   }
-  if (g_overflow.exchange(0)) { g_rd = LineReader(); notifyLine(tooLongReply()); }  // day hang doi: dong hong, bao de trang gui lai
   const uint32_t rs = g_rxSeq.load();
   if (rs != g_seenRx) { g_seenRx = rs; g_activity = now; }
 
@@ -177,6 +157,7 @@ void bleLoop(Model& m, ProtoHost& host, uint32_t now) {
   else if (g_pairing.load()) b.state = BleState::Pairing;
   else if (!g_authed) b.state = BleState::Waiting;  // da noi nhung chua ghep xong
   else b.state = recv ? BleState::Receiving : BleState::Connected;
+  b.connected = g_conns > 0 || g_pairing.load();
   b.passkey = b.state == BleState::Pairing ? g_passkey.load() : 0;
   b.pct = b.state == BleState::Receiving ? host.img().pct() : -1;
 
@@ -187,6 +168,7 @@ void bleLoop(Model& m, ProtoHost& host, uint32_t now) {
     b.state = BleState::Off;
     b.pct = -1;
     b.passkey = 0;
+    b.connected = false;
   }
 }
 #endif

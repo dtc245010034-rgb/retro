@@ -115,7 +115,8 @@ void Model::addNote(Notification n, uint32_t now) {
 
 void Model::tick(uint32_t now) {
   // Dang co ket noi BLE la dang dung dock: khong vao man cho.
-  const bool bleBusy = env.ble.state == BleState::Connected || env.ble.state == BleState::Receiving;
+  const bool bleBusy = env.ble.connected || env.ble.state == BleState::Pairing || env.ble.state == BleState::Connected ||
+                       env.ble.state == BleState::Receiving;
   if (bleBusy) lastInput = now;
   else if (cfg.idleSec > 0 && (uint32_t)(now - lastInput) >= (uint32_t)cfg.idleSec * 1000u) idle = true;
   timeSrc.rebase(now);  // moi vong: khoang cach moc luon ngan, noi suy dung ke ca khi millis tran
