@@ -5,6 +5,9 @@ Test tu doi do sang roi tra lai gia tri cu.
 import os
 import time
 
+import pathlib, re
+FW = re.search(r'#define RETRO_FW "([^"]+)"', (pathlib.Path(__file__).resolve().parents[2] / "firmware/retro/src/proto.h").read_text()).group(1)
+
 import pytest
 
 from conftest import needs_reset
@@ -14,13 +17,13 @@ SAVE_WAIT = 3.0  # firmware luu cai dat sau 2 s khong doi
 
 def test_hello(dock):
     r = dock.cmd("hello")
-    assert r["ok"] is True and r["fw"] == "0.5" and r["device"] == "retro"
+    assert r["ok"] is True and r["fw"] == FW and r["device"] == "retro"
 
 
 @needs_reset
 def test_reset_says_hello(dock):
     h = dock.reset()
-    assert h["fw"] == "0.5"
+    assert h["fw"] == FW
     assert dock.cmd("status")["ok"] is True
 
 
