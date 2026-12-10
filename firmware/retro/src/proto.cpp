@@ -335,7 +335,7 @@ std::string cmdImg(const std::string& cmd, JsonObjectConst o, JsonVariantConst i
 
 }  // namespace
 
-std::string handleLine(const std::string& line, Model& m, ProtoHost& host, uint32_t now) {
+std::string handleLine(const std::string& line, Model& m, ProtoHost& host, uint32_t now, Chan ch) {
   JsonDocument d;
   const DeserializationError e = deserializeJson(d, line, DeserializationOption::NestingLimit(4));
   if (e || !d.is<JsonObject>()) return fail(JsonVariantConst(), "bad json");
@@ -345,12 +345,24 @@ std::string handleLine(const std::string& line, Model& m, ProtoHost& host, uint3
   if (!cv.is<const char*>()) return fail(id, "no cmd");
   const std::string cmd = cv.as<const char*>();
 
+  if (ch == Chan::Ble && !bleAllowed(cmd)) return fail(id, "not allowed");
+  if (!host.gate().allow(ch, cmd, host.img().uploading())) return fail(id, "busy");
+
   if (cmd == "set") return cmdSet(o, id, m, host, now);
   if (cmd == "notify") return cmdNotify(o, id, m, host, now);
 
   if (cmd.compare(0, 4, "img_") == 0 && (cmd == "img_begin" || cmd == "img_chunk" || cmd == "img_end" || cmd == "img_abort" ||
                                            cmd == "img_list" || cmd == "img_del" || cmd == "img_order"))
-    return cmdImg(cmd, o, id, host, now);
+  {
+    const std::string rep = cmdImg(cmd, o, id, host, now);
+    // phien bat dau thanh cong thi kenh nay giu; phien ket thuc/huy (ke ca do loi) thi nha cong
+    if (host.img().uploading()) {
+      if (cmd == "img_begin") host.gate().began(ch);
+    } else {
+      host.gate().ended();
+    }
+    return rep;
+  }
 
   if (cmd == "wifi_add" || cmd == "wifi_forget" || cmd == "wifi_list" || cmd == "wifi_scan") return cmdWifi(cmd, o, id, host);
 

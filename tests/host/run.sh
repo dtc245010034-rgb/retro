@@ -28,7 +28,8 @@ sources_for() {
     test_keys) echo "keys.cpp" ;;
     test_wifimgr) echo "wifimgr.cpp" ;;
     test_clock) echo "clock.cpp model.cpp text.cpp" ;;
-    test_proto) echo "proto.cpp settings.cpp model.cpp text.cpp wifimgr.cpp clock.cpp imgstore.cpp rv.cpp" ;;
+    test_blelink) echo "blelink.cpp proto.cpp settings.cpp model.cpp text.cpp wifimgr.cpp clock.cpp imgstore.cpp rv.cpp" ;;
+    test_proto) echo "blelink.cpp proto.cpp settings.cpp model.cpp text.cpp wifimgr.cpp clock.cpp imgstore.cpp rv.cpp" ;;
     *) echo "khong co danh sach nguon cho test: $1 (them vao sources_for trong tests/host/run.sh)" >&2; return 1 ;;
   esac
 }

@@ -1,0 +1,125 @@
+// Test loi BLE (Task 21): cat goi, danh sach lenh BLE, cong gac kenh, loc lenh trong handleLine.
+#include <ArduinoJson.h>
+#include <cstdio>
+#include <string>
+#include <vector>
+#include "memfs.h"
+#include "proto.h"
+
+static int g_checks = 0, g_fail = 0;
+#define CHECK(c)                                                       \
+  do {                                                                 \
+    ++g_checks;                                                        \
+    if (!(c)) { std::printf("FAIL dong %d: %s\n", __LINE__, #c); ++g_fail; } \
+  } while (0)
+
+struct FakeHost : ProtoHost {
+  void beep(uint16_t) override {}
+  void settingsChanged() override {}
+  WifiMgr mgr;
+  WifiMgr& wifi() override { return mgr; }
+  bool wifiScan() override { return true; }
+  MemFs fs;
+  ImgStore store;
+  ChanGate cgate;
+  FakeHost() { store.begin(fs); }
+  ImgStore& img() override { return store; }
+  ChanGate& gate() override { return cgate; }
+  Stats stats() override { return Stats(); }
+};
+
+static std::string join(const std::vector<std::string>& v) {
+  std::string s;
+  for (const auto& p : v) s += p;
+  return s;
+}
+
+int main() {
+  // ---- splitPackets
+  {
+    auto a = splitPackets("a", 244);
+    CHECK(a.size() == 1 && a[0] == "a\n");
+    const std::string l600(600, 'x');
+    auto b = splitPackets(l600, 244);
+    CHECK(b.size() == 3 && b[0].size() == 244 && b[1].size() == 244 && b[2].size() == 113);
+    CHECK(join(b) == l600 + "\n");
+    auto c = splitPackets("abc", 0);  // maxLen 0 khong treo
+    CHECK(join(c) == "abc\n");
+    auto d = splitPackets("", 244);
+    CHECK(d.size() == 1 && d[0] == "\n");
+    auto e = splitPackets(std::string(243, 'y'), 244);  // vua khit 244 gom ca '\n'
+    CHECK(e.size() == 1 && e[0].size() == 244);
+    auto f = splitPackets(std::string(244, 'y'), 244);
+    CHECK(f.size() == 2 && f[1] == "\n");
+    auto g = splitPackets("abcde", 2);
+    CHECK(g.size() == 3 && join(g) == "abcde\n");
+  }
+  // ---- bleAllowed
+  {
+    int n = 0;
+    for (const char* c : {"hello", "img_list", "img_begin", "img_chunk", "img_end", "img_abort", "img_del", "img_order"}) {
+      CHECK(bleAllowed(c));
+      ++n;
+    }
+    CHECK(n == 8);
+    for (const char* c : {"set", "wifi_add", "status", "notify", "wifi_scan", "beep", "time", "", "img_x"}) CHECK(!bleAllowed(c));
+  }
+  // ---- ChanGate
+  {
+    ChanGate g;
+    CHECK(!g.held());
+    CHECK(g.allow(Chan::Usb, "img_begin", false));
+    g.began(Chan::Usb);
+    CHECK(g.held() && g.owner() == Chan::Usb);
+    CHECK(!g.allow(Chan::Ble, "img_chunk", true));
+    CHECK(!g.allow(Chan::Ble, "img_begin", true));
+    CHECK(!g.allow(Chan::Ble, "img_end", true));
+    CHECK(!g.allow(Chan::Ble, "img_abort", true));
+    CHECK(g.allow(Chan::Usb, "img_chunk", true));
+    for (const char* c : {"img_list", "img_del", "img_order"}) CHECK(g.allow(Chan::Ble, c, true));
+    g.ended();
+    CHECK(!g.held());
+    CHECK(g.allow(Chan::Ble, "img_begin", false));
+    g.began(Chan::Ble);
+    CHECK(g.owner() == Chan::Ble && !g.allow(Chan::Usb, "img_chunk", true));
+  }
+  // ---- handleLine qua kenh BLE
+  {
+    Model m; FakeHost h;
+    const int theme = m.cfg.theme;
+    JsonDocument r;
+    std::string s = handleLine(R"({"id":1,"cmd":"set","theme":1})", m, h, 1000, Chan::Ble);
+    CHECK(s == R"({"id":1,"ok":false,"err":"not allowed"})");
+    CHECK(m.cfg.theme == theme);
+    s = handleLine(R"({"id":2,"cmd":"status"})", m, h, 1000, Chan::Ble);
+    CHECK(s == R"({"id":2,"ok":false,"err":"not allowed"})");
+    s = handleLine(R"({"id":3,"cmd":"hello"})", m, h, 1000, Chan::Ble);
+    CHECK(!deserializeJson(r, s) && r["ok"] == true);
+
+    // USB giu phien: BLE bi busy, USB van di tiep
+    s = handleLine(R"({"id":4,"cmd":"img_begin","name":"a","size":10,"crc":1})", m, h, 1000);
+    CHECK(!deserializeJson(r, s) && r["ok"] == true);
+    CHECK(h.gate().held() && h.gate().owner() == Chan::Usb);
+    s = handleLine(R"({"id":5,"cmd":"img_begin","name":"b","size":10,"crc":1})", m, h, 1001, Chan::Ble);
+    CHECK(s == R"({"id":5,"ok":false,"err":"busy"})");
+    s = handleLine(R"({"id":6,"cmd":"img_chunk","off":0,"data":"YWJj"})", m, h, 1002, Chan::Ble);
+    CHECK(s == R"({"id":6,"ok":false,"err":"busy"})");
+    s = handleLine(R"({"id":7,"cmd":"img_list"})", m, h, 1003, Chan::Ble);
+    CHECK(!deserializeJson(r, s) && r["ok"] == true);
+    s = handleLine(R"({"id":8,"cmd":"img_chunk","off":0,"data":"YWJj"})", m, h, 1004);
+    CHECK(!deserializeJson(r, s) && r["ok"] == true);
+    // USB huy -> nha cong -> BLE bat dau duoc
+    s = handleLine(R"({"id":9,"cmd":"img_abort"})", m, h, 1005);
+    CHECK(!deserializeJson(r, s) && r["ok"] == true && !h.gate().held());
+    s = handleLine(R"({"id":10,"cmd":"img_begin","name":"b","size":10,"crc":1})", m, h, 1006, Chan::Ble);
+    CHECK(!deserializeJson(r, s) && r["ok"] == true);
+    CHECK(h.gate().held() && h.gate().owner() == Chan::Ble);
+    s = handleLine(R"({"id":11,"cmd":"img_chunk","off":0,"data":"YWJj"})", m, h, 1007);
+    CHECK(s == R"({"id":11,"ok":false,"err":"busy"})");
+    s = handleLine(R"({"id":12,"cmd":"img_abort"})", m, h, 1008, Chan::Ble);
+    CHECK(!deserializeJson(r, s) && r["ok"] == true && !h.gate().held());
+  }
+  if (g_fail) { std::printf("test_blelink: %d / %d THAT BAI\n", g_fail, g_checks); return 1; }
+  std::printf("test_blelink: %d kiem tra DAT\n", g_checks);
+  return 0;
+}

@@ -57,6 +57,8 @@ static void flushCb(lv_display_t* d, const lv_area_t* a, uint8_t* px) {
 
 static uint32_t tickCb() { return millis(); }
 
+static ChanGate g_gate;  // cong gac kenh USB/BLE (noi BLE o Task 22)
+
 struct Host : ProtoHost {
   void beep(uint16_t ms) override { boardBeep(ms); }
   void settingsChanged() override {
@@ -67,6 +69,7 @@ struct Host : ProtoHost {
   }
   WifiMgr& wifi() override { return g_wifi; }
   ImgStore& img() override { return g_img; }
+  ChanGate& gate() override { return g_gate; }
   bool wifiScan() override { return netScan(g_wifi.enabled()); }
   Stats stats() override {
     Stats s;

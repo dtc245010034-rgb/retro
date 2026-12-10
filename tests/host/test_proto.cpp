@@ -31,6 +31,8 @@ struct FakeHost : ProtoHost {
   ImgStore store, bare;  // bare: chua gan FS (mount chua xong / that bai)
   bool useBare = false;
   FakeHost() { store.begin(fs); }
+  ChanGate cgate;
+  ChanGate& gate() override { return cgate; }
   ImgStore& img() override { return useBare ? bare : store; }
   Stats stats() override { Stats s; s.heap = 150000; s.minHeap = 130000; s.maxBlock = 110000; s.up = 42; s.uiUs = 900; s.drawUs = 12000; return s; }
 };

@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include "blelink.h"
 #include "imgstore.h"
 #include "model.h"
 #include "wifimgr.h"
@@ -26,6 +27,7 @@ struct ProtoHost {
   virtual Stats stats() = 0;
   virtual WifiMgr& wifi() = 0;    // danh sach mang + may trang thai; net.cpp thi hanh
   virtual ImgStore& img() = 0;    // kho anh (LittleFS); chua gan duoc thi cac lenh img_* tra "no fs"
+  virtual ChanGate& gate() = 0;   // cong gac phien tai anh giua USB va BLE
   virtual bool wifiScan() = 0;    // bat dau quet khong chan; ket qua toi qua su kien "scan". false = khong quet duoc
 };
 
@@ -45,7 +47,8 @@ class LineReader {
 };
 
 // Xu ly mot dong lenh, tra dong tra loi (khong co '\n').
-std::string handleLine(const std::string& line, Model& m, ProtoHost& host, uint32_t now);
+// ch = kenh nhan lenh; kenh Ble chi duoc cac lenh trong bleAllowed va bi cong gac chan khi kenh khac dang tai anh.
+std::string handleLine(const std::string& line, Model& m, ProtoHost& host, uint32_t now, Chan ch = Chan::Usb);
 std::string tooLongReply();
 std::string helloEvent();
 // {"evt":"wifi","state":..,"reason":N}: moi lan doi trang thai Wi-Fi
