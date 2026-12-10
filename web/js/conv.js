@@ -6,6 +6,9 @@ export const MAX_PIXELS = 40_000_000;
 export const MAX_SRC_FRAMES = 1000;
 export const MAX_TOTAL_PIXELS = 120_000_000;
 export const DEFAULT_DELAY = 100;
+export const ERR_UNREADABLE = "Không đọc được ảnh";
+export const ERR_BIG = "Ảnh quá lớn";
+export const ERR_NO_ANIM = "Trình duyệt này chưa mở được ảnh động. Hãy dùng Chrome trên Android hoặc chọn ảnh tĩnh.";
 export const ERR_TOO_LONG = "Ảnh động quá dài hoặc quá nhiều chi tiết để nén vừa 1 MB. Hãy cắt ngắn GIF.";
 
 export class ImgError extends Error {
@@ -50,12 +53,12 @@ export function groupByTime(items, k) {
   return out;
 }
 
-// Loi cua convert: nhan cac khung da ve ra 160x128 RGBA, {rgba, delay}. Anh 1 khung: delay 0.
-export function convertRendered(frames) {
-  let items = groupByTime(frames.map(f => ({ img: toRgb565(f.rgba), delay: f.delay })), MAX_FRAMES);
+// Loi cua convert: nhan cac khung da ve ra 160x128, {rgba | px(RGB565), delay}. Anh 1 khung: delay 0.
+export function convertRendered(frames, maxFile = MAX_FILE) {
+  let items = groupByTime(frames.map(f => ({ img: f.px || toRgb565(f.rgba), delay: f.delay })), MAX_FRAMES);
   for (;;) {
     const data = encode(items.map(it => ({ px: it.img, delay: items.length === 1 ? 0 : it.delay })));
-    if (data.length <= MAX_FILE) return data;
+    if (data.length <= maxFile) return data;
     if (items.length === 1) throw new ImgError("Ảnh quá phức tạp, không nén vừa 1 MB");
     const newk = Math.floor((items.length + 1) / 2);
     let sum = 0;
@@ -76,70 +79,145 @@ export function checkCrop(src, crop) {
   return [x, y, w, h];
 }
 
-function checkLimits(w, h, n) {
-  if (w < 1 || h < 1) throw new ImgError("Không đọc được ảnh");
-  if (w * h > MAX_PIXELS) throw new ImgError("Ảnh quá lớn");
-  if (n > MAX_SRC_FRAMES || w * h * n > MAX_TOTAL_PIXELS) throw new ImgError("Ảnh quá lớn");
+export function checkLimits(w, h, n) {
+  if (!(w >= 1 && h >= 1)) throw new ImgError(ERR_UNREADABLE);
+  if (w * h > MAX_PIXELS) throw new ImgError(ERR_BIG);
+  if (n > MAX_SRC_FRAMES || w * h * n > MAX_TOTAL_PIXELS) throw new ImgError(ERR_BIG);
 }
 
-// File -> {w, h, frames: [{bitmap, delay}]}. Anh tinh: delay 0. Chi dung trong trinh duyet.
+// Nhan dang dinh dang bang byte dau (chi PNG/JPEG/GIF/WebP) va doc kich thuoc tu header, khong giai ma.
+// Tra ve {type, w, h, animated} (animated: true/false/null = chua biet) hoac null.
+export function imageInfo(u8) {
+  const n = u8.length;
+  const be16 = o => (u8[o] << 8) | u8[o + 1];
+  const le16 = o => u8[o] | (u8[o + 1] << 8);
+  const le24 = o => u8[o] | (u8[o + 1] << 8) | (u8[o + 2] << 16);
+  const ascii = (o, s) => { for (let i = 0; i < s.length; i++) if (u8[o + i] !== s.charCodeAt(i)) return false; return true; };
+  if (n >= 24 && u8[0] === 0x89 && ascii(1, "PNG") && u8[4] === 13 && u8[5] === 10 && u8[6] === 26 && u8[7] === 10) {
+    const w = ((u8[16] << 24) | (u8[17] << 16) | (u8[18] << 8) | u8[19]) >>> 0;
+    const h = ((u8[20] << 24) | (u8[21] << 16) | (u8[22] << 8) | u8[23]) >>> 0;
+    return { type: "image/png", w, h, animated: false };
+  }
+  if (n >= 10 && (ascii(0, "GIF87a") || ascii(0, "GIF89a"))) {
+    return { type: "image/gif", w: le16(6), h: le16(8), animated: null };
+  }
+  if (n >= 4 && u8[0] === 0xff && u8[1] === 0xd8) {
+    let p = 2;
+    while (p + 4 <= n) {
+      if (u8[p] !== 0xff) { p++; continue; }
+      const m = u8[p + 1];
+      if (m === 0xff) { p++; continue; }
+      if (m === 0x01 || (m >= 0xd0 && m <= 0xd9)) { p += 2; continue; }
+      if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) {
+        if (p + 9 > n) return null;
+        return { type: "image/jpeg", w: be16(p + 7), h: be16(p + 5), animated: false };
+      }
+      p += 2 + be16(p + 2);
+    }
+    return null;
+  }
+  if (n >= 30 && ascii(0, "RIFF") && ascii(8, "WEBP")) {
+    if (ascii(12, "VP8 ")) return { type: "image/webp", w: le16(26) & 0x3fff, h: le16(28) & 0x3fff, animated: false };
+    if (ascii(12, "VP8L") && u8[20] === 0x2f) {
+      const w = 1 + (u8[21] | ((u8[22] & 0x3f) << 8));
+      const h = 1 + ((u8[22] >> 6) | (u8[23] << 2) | ((u8[24] & 0x0f) << 10));
+      return { type: "image/webp", w, h, animated: false };
+    }
+    if (ascii(12, "VP8X")) return { type: "image/webp", w: 1 + le24(24), h: 1 + le24(27), animated: (u8[20] & 2) !== 0 };
+  }
+  return null;
+}
+
+// File -> src {w, h, n, type, buf, first, dec}. Bo nho gioi han: chi giu byte file goc va MOT khung dau;
+// cac khung khac duoc giai ma tung khung luc ve (xem withFrame). Chi dung trong trinh duyet.
 export async function load(file) {
+  let dec = null;
   try {
-    const type = file.type || "";
-    const animated = (type === "image/gif" || type === "image/webp") && typeof ImageDecoder !== "undefined";
-    if (animated) {
-      const dec = new ImageDecoder({ data: file.stream(), type });
+    const buf = await file.arrayBuffer();
+    const info = imageInfo(new Uint8Array(buf, 0, Math.min(buf.byteLength, 65536 * 4)));
+    if (!info) throw new ImgError(ERR_UNREADABLE);
+    checkLimits(info.w, info.h, 1);   // kiem tra truoc khi giai ma de anh "bom" khong lam sap tab
+    const src = { w: info.w, h: info.h, n: 1, type: info.type, buf, first: null, dec: null };
+    const maybeAnim = info.type === "image/gif" || (info.type === "image/webp" && info.animated);
+    if (maybeAnim) {
+      if (typeof ImageDecoder === "undefined") throw new ImgError(ERR_NO_ANIM);
+      dec = new ImageDecoder({ data: buf, type: info.type });
+      await dec.completed;                       // frameCount chi day du sau khi doc het du lieu
       await dec.tracks.ready;
-      const track = dec.tracks.selectedTrack;
-      const n = Math.max(1, track.frameCount);
+      const n = Math.max(1, dec.tracks.selectedTrack.frameCount);
+      checkLimits(info.w, info.h, n);
       if (n > 1) {
-        const first = await dec.decode({ frameIndex: 0 });
-        const w = first.image.displayWidth, h = first.image.displayHeight;
-        first.image.close();
-        checkLimits(w, h, n);
-        const frames = [];
-        for (let i = 0; i < n; i++) {
-          const r = await dec.decode({ frameIndex: i });
-          const bitmap = await createImageBitmap(r.image);
-          const delay = normDelay(Math.round((r.image.duration || 0) / 1000));
-          r.image.close();
-          frames.push({ bitmap, delay });
-        }
-        dec.close();
-        return { w, h, frames };
+        src.n = n;
+        src.dec = dec;
+        dec = null;
+        await withFrame(src, 0, async img => { src.first = await createImageBitmap(img); });
+        return src;
       }
       dec.close();
+      dec = null;
     }
-    const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
-    checkLimits(bitmap.width, bitmap.height, 1);
-    return { w: bitmap.width, h: bitmap.height, frames: [{ bitmap, delay: 0 }] };
+    const bitmap = await createImageBitmap(new Blob([buf], { type: info.type }), { imageOrientation: "from-image" });
+    src.first = bitmap;
+    src.w = bitmap.width;
+    src.h = bitmap.height;
+    return src;
   } catch (e) {
+    if (dec) try { dec.close(); } catch (_) { /* da dong */ }
     if (e instanceof ImgError) throw e;
-    throw new ImgError("Không đọc được ảnh");
+    throw new ImgError(ERR_UNREADABLE);
   }
 }
 
-// Cat + thu ve 160x128 tren nen den (alpha ghep len den). Chi dung trong trinh duyet.
-export function render(src, crop, frameIdx = 0) {
-  const [x, y, w, h] = checkCrop(src, crop);
+// Giai phong tai nguyen cua src.
+export function close(src) {
+  if (src.first && src.first.close) src.first.close();
+  if (src.dec) src.dec.close();
+  src.first = null; src.dec = null;
+}
+
+// Giai ma khung i, goi fn(image, durationMs), dong khung ngay sau do.
+async function withFrame(src, i, fn) {
+  const r = await src.dec.decode({ frameIndex: i });
+  try {
+    return await fn(r.image, Math.round((r.image.duration || 0) / 1000));
+  } finally {
+    r.image.close();
+  }
+}
+
+function draw(source, crop) {
+  const [x, y, w, h] = crop;
   const cv = new OffscreenCanvas(W, H);
   const ctx = cv.getContext("2d", { willReadFrequently: true });
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, W, H);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(src.frames[frameIdx].bitmap, x, y, w, h, 0, 0, W, H);
+  ctx.drawImage(source, x, y, w, h, 0, 0, W, H);
   return ctx.getImageData(0, 0, W, H).data;
 }
 
+// Cat + thu ve 160x128 tren nen den (alpha ghep len den). Khung 0 dung ban da giu; khung khac giai ma roi bo.
+export async function render(src, crop, frameIdx = 0) {
+  const c = checkCrop(src, crop);
+  if (frameIdx === 0 && src.first) return draw(src.first, c);
+  return withFrame(src, frameIdx, img => draw(img, c));
+}
+
 export async function convert(src, crop) {
-  checkCrop(src, crop);
+  const c = checkCrop(src, crop);
   try {
-    const single = src.frames.length === 1;
-    const frames = src.frames.map((f, i) => ({ rgba: render(src, crop, i), delay: single ? 0 : f.delay }));
+    const frames = [];
+    if (src.n === 1) {
+      frames.push({ px: toRgb565(draw(src.first, c)), delay: 0 });
+    } else {
+      for (let i = 0; i < src.n; i++) {
+        frames.push(await withFrame(src, i, (img, ms) => ({ px: toRgb565(draw(img, c)), delay: normDelay(ms) })));
+      }
+    }
     return convertRendered(frames);
   } catch (e) {
     if (e instanceof ImgError) throw e;
-    throw new ImgError("Không đọc được ảnh");
+    throw new ImgError(ERR_UNREADABLE);
   }
 }

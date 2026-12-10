@@ -5,7 +5,7 @@ import { toRgb565, encode, W, H } from "../js/rv.js";
 
 const fx = n => new URL("./fixtures/" + n, import.meta.url);
 
-for (const name of ["single", "single_flat", "five", "five_same"]) {
+for (const name of ["single", "single_flat", "five", "five_same", "mid_triple", "tail_triple"]) {
   test("encode khop byte voi Python: " + name, () => {
     const bin = readFileSync(fx(name + ".bin"));
     const { delays } = JSON.parse(readFileSync(fx(name + ".json"), "utf8"));
