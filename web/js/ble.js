@@ -50,8 +50,10 @@ export class DockBle {
       await this.tx.startNotifications();   // o day dien thoai hoi ma ghep
     } catch (e) {
       if (gen === this._gen) this._cleanup(false);
+      try { if (dev.gatt && dev.gatt.connected) dev.gatt.disconnect(); } catch (_) { /* da ngat */ }
       throw e;
     }
+    if (gen !== this._gen || this.dev !== dev) throw new BleDown();   // ngat ngay trong luc dang khoi tao
     this.dec = new TextDecoder(); this.buf = "";
     this.connected = true;
   }
@@ -129,6 +131,8 @@ export class DockBle {
     sent.catch(e => {
       const p = this.pending.get(id);
       if (p) { this.pending.delete(id); clearTimeout(p.timer); p.reject(e); }
+      // ghi hong giua chung co the de dock giu nua dong: ngat de dong bo lai
+      if (!(e instanceof BleDown) && this.connected) this.disconnect();
     });
     return reply;
   }

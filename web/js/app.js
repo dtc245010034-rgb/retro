@@ -1,6 +1,6 @@
 // Trang dien thoai: noi dock qua BLE, chon anh, cat khung, gui, quan ly danh sach.
 import { DockBle, DockError, BleDown, BleTimeout } from "./ble.js";
-import { sendImage, SendError, dockMsg, LOST } from "./upload.js";
+import { sendImage, SendError, dockMsg, LOST, ERRS } from "./upload.js";
 import { load, close, render, convert, ImgError } from "./conv.js";
 
 const $ = s => document.querySelector(s);
@@ -8,7 +8,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;"
 const ASPECT = 160 / 128;
 
 const dock = new DockBle();
-const S = { up: false, connecting: false, sending: false, items: [], total: 0, used: 0, src: null, name: "", crop: { x: 0, y: 0, z: 1 }, seq: 0, timer: null, loadSeq: 0 };
+const S = { up: false, connecting: false, sending: false, loading: false, acting: false, del: null, items: [], total: 0, used: 0, src: null, name: "", crop: { x: 0, y: 0, z: 1 }, seq: 0, timer: null, loadSeq: 0 };
 
 function say(id, msg, err) {
   const e = $("#" + id);
@@ -16,10 +16,14 @@ function say(id, msg, err) {
   e.classList.toggle("err", !!err);
 }
 
-function errMsg(e) {
+function errMsg(e, act) {
+  if (act && e instanceof DockError && !(e.err in ERRS)) return "Dock không thực hiện được lệnh này";
+  return errMsg0(e);
+}
+function errMsg0(e) {
   if (e instanceof SendError || e instanceof ImgError) return e.message;
   if (e instanceof DockError) return dockMsg(e.err);
-  if (e instanceof BleDown) return LOST;
+  if (e instanceof BleDown) return e.message;
   if (e instanceof BleTimeout) return "Dock không trả lời, hãy thử lại";
   return "Có lỗi, hãy thử lại";
 }
@@ -57,13 +61,17 @@ async function preview() {
 
 async function pickFile(f) {
   if (!f) return;
+  if (S.sending || S.loading) return;
   const my = ++S.loadSeq;
+  S.loading = true; update();
   say("pmsg", "Đang đọc ảnh…");
   let src;
   try { src = await load(f); }
-  catch (e) { if (my === S.loadSeq) say("pmsg", errMsg(e), true); return; }
-  if (my !== S.loadSeq) { close(src); return; }
+  catch (e) { S.loading = false; update(); if (my === S.loadSeq) say("pmsg", errMsg(e), true); return; }
+  S.loading = false;
+  if (my !== S.loadSeq || S.sending) { close(src); update(); return; }
   say("pmsg", "");
+  ++S.seq;
   if (S.src) { close(S.src); URL.revokeObjectURL($("#csrc").src); }
   S.src = src;
   S.name = (f.name || "").replace(/\.[^.]*$/, "").normalize("NFC") || "Ảnh";
@@ -82,17 +90,17 @@ async function pickFile(f) {
 // ---------- danh sach ----------
 function renderList() {
   $("#free").textContent = S.up && S.total ? `Còn ${fmtSize(Math.max(0, S.total - S.used))} trên ${fmtSize(S.total)}` : "";
-  const off = !S.up || S.sending, L = S.items;
+  const off = !S.up || S.sending || S.acting, L = S.items;
   $("#list").innerHTML = L.length ? L.map((x, i) => `<li><div class="nm"><b>${esc(x.name || "Không tên")}</b><span class="small muted">${Number(x.frames) > 1 ? Number(x.frames) + " khung" : "Ảnh tĩnh"}, ${esc(fmtSize(Number(x.size)))}</span></div>
-    <div class="acts"><button type="button" class="lnk" data-mv="-1" data-i="${i}" aria-label="Lên, ${esc(x.name)}" ${off || i === 0 ? "disabled" : ""}>Lên</button><button type="button" class="lnk" data-mv="1" data-i="${i}" aria-label="Xuống, ${esc(x.name)}" ${off || i === L.length - 1 ? "disabled" : ""}>Xuống</button><button type="button" class="lnk bad" data-del="${Number(x.file)}" aria-label="Xóa ${esc(x.name)}" ${off ? "disabled" : ""}>Xóa</button></div></li>`).join("")
+    <div class="acts"><button type="button" class="lnk" data-mv="-1" data-i="${i}" aria-label="Lên, ${esc(x.name || "Không tên")}" ${off || i === 0 ? "disabled" : ""}>Lên</button><button type="button" class="lnk" data-mv="1" data-i="${i}" aria-label="Xuống, ${esc(x.name || "Không tên")}" ${off || i === L.length - 1 ? "disabled" : ""}>Xuống</button>${S.del === Number(x.file) ? `<button type="button" class="lnk bad" data-delok="${Number(x.file)}" aria-label="Xóa thật ${esc(x.name || "Không tên")}" ${off ? "disabled" : ""}>Xóa thật?</button><button type="button" class="lnk" data-delno="1">Hủy</button>` : `<button type="button" class="lnk bad" data-del="${Number(x.file)}" aria-label="Xóa ${esc(x.name || "Không tên")}" ${off ? "disabled" : ""}>Xóa</button>`}</div></li>`).join("")
     : `<li class="empty">${S.up ? "Chưa có ảnh nào." : "Chưa nối dock."}</li>`;
 }
 
 function update() {
   $("#connect").disabled = S.up || S.connecting || !DockBle.supported();
   $("#connect").textContent = S.up ? "Đã nối dock" : S.connecting ? "Đang nối…" : "Nối dock";
-  $("#pick").disabled = !S.up || S.sending;
-  $("#send").disabled = !S.up || !S.src || S.sending;
+  $("#pick").disabled = !S.up || S.sending || S.loading;
+  $("#send").disabled = !S.up || !S.src || S.sending || S.loading;
   $("#send").textContent = S.sending ? "Đang gửi…" : "Gửi lên dock";
   renderList();
 }
@@ -107,7 +115,7 @@ async function refresh() {
 
 // ---------- ket noi ----------
 dock.onclose = () => {
-  S.up = false; S.connecting = false;
+  S.up = false; S.connecting = false; S.del = null;
   S.items = [];
   say("status", S.sending ? LOST + ". Bấm Nối dock để nối lại." : "Mất kết nối dock. Bấm Nối dock để nối lại.", true);
   update();
@@ -132,28 +140,34 @@ async function connect() {
 }
 
 async function send() {
-  if (!S.src || S.sending || !S.up) return;
-  S.sending = true; say("smsg", ""); $("#barw").hidden = false; $("#bar").style.width = "0"; update();
+  if (!S.src || S.sending || S.loading || !S.up) return;
+  const src = S.src, name = S.name, crop = getCrop();   // giu ban sao: pick moi khong duoc doi/dong anh dang gui
+  S.sending = true; S.del = null; say("smsg", ""); $("#barw").hidden = false; $("#bar").style.width = "0"; update();
   try {
-    const data = await convert(S.src, getCrop());
-    await sendImage(dock, data, S.name, p => { $("#bar").style.width = p + "%"; $("#send").textContent = `Đang gửi… ${p}%`; });
+    const data = await convert(src, crop);
+    await sendImage(dock, data, name, p => { $("#bar").style.width = p + "%"; $("#send").textContent = `Đang gửi… ${p}%`; });
     say("smsg", "Đã gửi xong.");
-  } catch (e) { say("smsg", errMsg(e), true); }
+  } catch (e) { say("smsg", errMsg(e), true); $("#barw").hidden = true; }
   S.sending = false;
   update();
   if (S.up) await refresh();
 }
 
 async function act(fn) {
-  try { await fn(); say("smsg", ""); } catch (e) { say("smsg", errMsg(e), true); }
+  if (S.acting) return;
+  S.acting = true; S.del = null; update();
+  try { await fn(); say("smsg", ""); } catch (e) { say("smsg", errMsg(e, true), true); }
   if (S.up) await refresh();
+  S.acting = false; update();
 }
 
 $("#list").addEventListener("click", e => {
   const b = e.target.closest("button");
   if (!b || b.disabled) return;
-  if (b.dataset.del) {
-    const file = +b.dataset.del;
+  if (b.dataset.del) { S.del = +b.dataset.del; renderList(); }
+  else if (b.dataset.delno) { S.del = null; renderList(); }
+  else if (b.dataset.delok) {
+    const file = +b.dataset.delok;
     act(() => dock.cmd("img_del", { file }, 5000));
   } else if (b.dataset.mv) {
     const ids = S.items.map(x => x.file), i = +b.dataset.i, j = i + +b.dataset.mv;
@@ -198,5 +212,5 @@ $("#zoom").oninput = e => {
   });
 })();
 
-if (!DockBle.supported()) say("status", "Cần Chrome trên Android", true);
+if (!DockBle.supported()) say("status", window.isSecureContext === false ? "Trang phải mở bằng https để dùng Bluetooth" : "Cần Chrome trên Android", true);
 update();

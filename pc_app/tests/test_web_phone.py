@@ -24,18 +24,26 @@ FAKE = r"""
   const SVC = '7e1a0001-5c3b-4e6a-9a59-2f1c0d0e0a01', RX = '7e1a0002-5c3b-4e6a-9a59-2f1c0d0e0a01', TX = '7e1a0003-5c3b-4e6a-9a59-2f1c0d0e0a01';
   const F = window.__fake = {
     items: [], next: 1, total: 4 * 1024 * 1024, up: null, cmds: [], bigPkts: 0, inProgress: 0, inProgressSeen: 0,
-    busy: false, dieAfterChunks: null, chunks: 0, requests: 0, order: [], dev: null, connected: false,
+    tooLong: 0, dup: true, busy: false, dieAfterChunks: null, chunks: 0, requests: 0, order: [], dev: null, connected: false,
   };
   const enc = new TextEncoder(), dec = new TextDecoder();
   function crc32(b) { let c = ~0 >>> 0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xEDB88320 & -(c & 1)); } return ~c >>> 0; }
   let acc = '';
   const txListeners = [];
-  function notify(obj) {
-    const bytes = enc.encode(JSON.stringify(obj) + '\n');
-    for (let o = 0; o < bytes.length; o += 244) {
-      const part = bytes.slice(o, o + 244);
-      setTimeout(() => { if (!F.connected) return; for (const l of txListeners) l({ target: { value: new DataView(part.buffer) } }); }, 0);
-    }
+  let seed = 12345;
+  const rnd = n => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
+  F.lines = 0;
+  // Tra loi chia o ranh gioi byte ngau nhien (ke ca giua ky tu UTF-8), doi khi them mot dong su kien khong id
+  // vao cung goi, va mot ban sao muon cua moi tra loi (nhu tra loi cu den sau khi lenh het gio).
+  function notify(obj, late) {
+    let text = JSON.stringify(obj) + '\n';
+    if (!late && rnd(3) === 0) text = JSON.stringify({ ev: 'x' }) + '\n' + text;
+    const bytes = enc.encode(text);
+    let o = 0;
+    const pieces = [];
+    while (o < bytes.length) { const n = Math.min(244, 1 + rnd(120)); pieces.push(bytes.slice(o, o + n)); o += n; }
+    pieces.forEach((part, k) => setTimeout(() => { if (!F.connected) return; for (const l of txListeners) l({ target: { value: new DataView(part.buffer) } }); }, k));
+    if (!late && F.dup) setTimeout(() => notify(obj, true), 8 + pieces.length);
   }
   function err(i, e, extra) { return Object.assign({ id: i, ok: false, err: e }, extra || {}); }
   function handle(d) {
@@ -77,11 +85,12 @@ FAKE = r"""
       if (!F.connected) throw new DOMException('GATT Server is disconnected.', 'NetworkError');
       if (F.inProgress > 0) { F.inProgress--; F.inProgressSeen++; throw new DOMException('GATT operation already in progress.', 'NetworkError'); }
       const u8 = dv instanceof Uint8Array ? dv : new Uint8Array(dv.buffer || dv);
-      if (u8.length > 244) F.bigPkts++;
+      if (u8.length > 244) { F.bigPkts++; throw new DOMException('Value can not exceed 244 bytes', 'InvalidModificationError'); }
       acc += dec.decode(u8, { stream: true });
       let k;
       while ((k = acc.indexOf('\n')) >= 0) {
         const line = acc.slice(0, k); acc = acc.slice(k + 1);
+        if (enc.encode(line).length > 2048) { F.tooLong++; notify({ ok: false, err: 'too long' }); continue; }
         const r = handle(JSON.parse(line));
         if (r) notify(r);
       }
@@ -171,9 +180,9 @@ def pick(page, data, name="anh.png", mime="image/png"):
 
 
 def test_connect_lists_images_and_requests_retro_filter(page):
-    page.evaluate("__fake.items.push({file: 7, name: 'Cu', data: new Uint8Array(2048), frames: 1}); __fake.next = 8")
+    page.evaluate("__fake.items.push({file: 7, name: 'Ảnh đẹp lắm ' + 'ệ'.repeat(30), data: new Uint8Array(2048), frames: 1}); __fake.next = 8")
     connect(page)
-    assert page.locator("#list li b").all_inner_texts() == ["Cu"]
+    assert page.locator("#list li b").all_inner_texts() == ["Ảnh đẹp lắm " + "ệ" * 30]
     assert '"name":"Retro"' in page.evaluate("__fake.lastRequest")
     assert "7e1a0001-5c3b-4e6a-9a59-2f1c0d0e0a01" in page.evaluate("__fake.lastRequest")
     assert page.evaluate("__fake.cmds.map(c => c.cmd)")[:2] == ["hello", "img_list"]
@@ -189,7 +198,7 @@ def test_upload_png_matches_convert_and_shows_progress(page):
     page.wait_for_selector("#smsg:has-text('Đã gửi xong')")
     assert page.evaluate("document.querySelector('#bar').style.width") == "100%"
     assert page.locator("#list li b").all_inner_texts() == ["anh"]
-    assert page.evaluate("__fake.bigPkts") == 0
+    assert page.evaluate("__fake.bigPkts") == 0 and page.evaluate("__fake.tooLong") == 0
     got = page.evaluate("Array.from(__fake.last)")
     same = page.evaluate("""async (bytes) => {
       const m = await import('/js/conv.js');
@@ -253,6 +262,8 @@ def test_delete_and_reorder_send_exact_commands(page):
     page.wait_for_function("document.querySelectorAll('#list li b')[1].textContent === 'C'")
     assert page.evaluate("__fake.order")[-1] == [5, 9, 3]
     page.click("button[aria-label='Xóa B']")
+    assert page.evaluate("__fake.cmds.filter(c => c.cmd === 'img_del').length") == 0   # moi bam 1 lan: chua xoa
+    page.click("button[aria-label='Xóa thật B']")
     page.wait_for_function("document.querySelectorAll('#list li').length === 2")
     dels = page.evaluate("__fake.cmds.filter(c => c.cmd === 'img_del')")
     assert [d["file"] for d in dels] == [5]
@@ -285,3 +296,23 @@ def test_manifest_and_no_spike_page():
     m = json.loads((WEB / "manifest.webmanifest").read_text(encoding="utf-8"))
     assert m["display"] == "standalone" and m["start_url"]
     assert not (WEB / "spike-ble.html").exists()
+
+
+def test_delete_needs_confirmation_and_can_be_cancelled(page):
+    page.evaluate("__fake.items.push({file: 3, name: 'A', data: new Uint8Array(100), frames: 1})")
+    connect(page)
+    page.click("button[aria-label='Xóa A']")
+    page.click("button:has-text('Hủy')")
+    assert page.locator("button[aria-label='Xóa A']").count() == 1
+    page.wait_for_timeout(100)
+    assert page.evaluate("__fake.cmds.filter(c => c.cmd === 'img_del').length") == 0
+    assert page.locator("#list li b").all_inner_texts() == ["A"]
+
+
+def test_pick_and_send_locked_while_sending(page):
+    connect(page)
+    pick(page, png(320, 256))
+    locked = page.evaluate("(() => { document.querySelector('#send').click(); return [document.querySelector('#pick').disabled, document.querySelector('#send').disabled]; })()")
+    assert locked == [True, True]
+    page.wait_for_selector("#smsg:has-text('Đã gửi xong')")
+    assert page.locator("#pick").is_enabled()
