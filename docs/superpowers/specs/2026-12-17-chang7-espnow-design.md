@@ -50,7 +50,7 @@ Chưa đo ESP-NOW trên dock. Thử nhanh trước: ghép có mã hóa (LMK), d�
 - Core 3.3.13 cài riêng ở `~/.arduino-core33` (arduino-cli `--config-file ~/.arduino-core33/cli.yaml`), không đụng core 4.0 của Retro.
 - Ví dụ chính thức 3.3 và bản thử của dự án đều ghép được: board vào mạng sau ~2,9 s, bind ngay.
 - Bẫy: end device nhớ mạng cũ và chỉ cố vào lại mạng đó (báo "Commissioning failed"); phải factory reset phía board (giữ BOOT / lệnh) trước khi ghép với mạng mới. Bảng phân vùng khác nhau trên dock = mạng khác.
-- Lệnh bật/tắt và màu từ dock tới đèn: ~100–150 ms (đèn chuyển màu mượt qua vài bước). Khi ESP-NOW phát 200 byte mỗi 20 ms cùng lúc: độ trễ như cũ.
+- Lệnh bật/tắt và màu từ dock tới đèn: ~100–150 ms (đèn chuyển màu mượt qua vài bước). Người dùng thấy LED sáng đỏ theo lệnh (2026-12-18). Khi ESP-NOW phát 200 byte mỗi 20 ms cùng lúc: độ trễ như cũ.
 - RAM dock: Zigbee coordinator còn ~314 KB; thêm Wi-Fi + ESP-NOW còn ~261 KB.
 - Dock dùng bảng `zigbee_zczr_8MB` (kết thúc 0x800000, không đụng vùng ảnh 0x810000 và NVS 0xFD0000 của Retro).
 - **Xung đột cần quyết:** Retro dùng API BLE mới chỉ có ở core 4.0, còn Zigbee chỉ chạy được trên core 3.3. Chặng 8 phải chọn: chờ/báo lỗi core 4.x, hoặc chuyển BLE sang API của 3.3.
