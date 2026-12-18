@@ -25,15 +25,48 @@ uint8_t DevStore::nextNum() const {
   return 255;
 }
 
-int DevStore::add(const uint8_t mac[6], const uint8_t lmk[16]) {
+uint8_t DevStore::numFor(const uint8_t mac[6]) const {
   const int i = find(mac);
-  if (i >= 0) { std::memcpy(v_[i].lmk, lmk, 16); return i; }
+  return i >= 0 ? v_[i].num : nextNum();
+}
+
+bool DevStore::seen(int i, uint32_t now) {
+  if (i < 0 || i >= (int)v_.size()) return false;
+  const bool was = v_[i].ok;
+  v_[i].ok = true;
+  v_[i].lastSeen = now;
+  return !was;
+}
+
+bool DevStore::tickOffline(uint32_t now) {
+  bool changed = false;
+  for (DevRec& d : v_) {
+    if (d.ok && (uint32_t)(now - d.lastSeen) >= kOfflineMs) { d.ok = false; changed = true; }
+  }
+  return changed;
+}
+
+bool forgetDevice(DevStore& s, CmdQueue& q, int i) {
+  if (!s.forget(i)) return false;
+  q.onForget(i);
+  return true;
+}
+
+int DevStore::add(const uint8_t mac[6], const uint8_t lmk[16], uint32_t now) {
+  const int i = find(mac);
+  if (i >= 0) {
+    std::memcpy(v_[i].lmk, lmk, 16);
+    v_[i].ok = true;
+    v_[i].lastSeen = now;
+    return i;
+  }
   if (v_.size() >= kMaxDevs) return -1;
   DevRec r;
   std::memcpy(r.mac, mac, 6);
   std::memcpy(r.lmk, lmk, 16);
   r.num = nextNum();
   r.ok = true;
+  r.lastSeen = now;
   v_.push_back(r);
   return (int)v_.size() - 1;
 }
@@ -142,11 +175,15 @@ bool CmdQueue::pending(int dev) const {
 }
 
 // ---- PairWin ----
-void PairWin::open(uint32_t now) { st_ = Open; openAt_ = now; }
+void PairWin::open(uint32_t now) {
+  if (st_ != Closed) return;
+  st_ = Open; openAt_ = now; full_ = false;
+}
 
-bool PairWin::onReq(const uint8_t mac[6], const uint8_t pub[32], uint32_t now) {
+bool PairWin::onReq(const uint8_t mac[6], const uint8_t pub[32], uint32_t now, bool storeFull) {
   tick(now);
   if (st_ != Open) return false;
+  if (storeFull) { full_ = true; return false; }
   std::memcpy(mac_, mac, 6);
   std::memcpy(pub_, pub, 32);
   st_ = Asking;
