@@ -35,14 +35,20 @@ void setup() {
   Serial.begin(921600);
   delay(300);
   heap("boot");
-  Zigbee.setPrimaryChannelMask(1UL << 25);
+#if ESP_ARDUINO_VERSION_MAJOR >= 4
   Zigbee.role(ZIGBEE_COORDINATOR);
+#endif
   g_sw.setManufacturerAndModel("Retro", "RetroDock");
   g_sw.allowMultipleBinding(true);
   Zigbee.addEndpoint(&g_sw);
   Zigbee.setRebootOpenNetwork(180);
   uint32_t t = millis();
-  if (!Zigbee.begin()) { Serial.println("{\"evt\":\"err\",\"msg\":\"zb begin\"}"); delay(1000); ESP.restart(); }
+#if ESP_ARDUINO_VERSION_MAJOR >= 4
+  if (!Zigbee.begin())
+#else
+  if (!Zigbee.begin(ZIGBEE_COORDINATOR))
+#endif
+ { Serial.println("{\"evt\":\"err\",\"msg\":\"zb begin\"}"); delay(1000); ESP.restart(); }
   Serial.printf("{\"evt\":\"zb_up\",\"ms\":%u}\n", (unsigned)(millis() - t));
   heap("after_zb");
 

@@ -18,20 +18,30 @@ void setup() {
   Serial.begin(115200);
   rgbLedWrite(8, 0, 0, 0);
   pinMode(9, INPUT_PULLUP);
-  Zigbee.setPrimaryChannelMask(1UL << 25);
-  Zigbee.role(ZIGBEE_END_DEVICE);
+#if ESP_ARDUINO_VERSION_MAJOR >= 4
+  Zigbee.role(ZIGBEE_END_DEVICE);  // core 4.0: phai goi truoc khi cau hinh endpoint
+#endif
   g_light.setLightColorCapabilities(ZIGBEE_COLOR_CAPABILITY_X_Y);
   g_light.onLightChangeRgb(onRgb);
   g_light.setManufacturerAndModel("Retro", "RetroLight");
   Zigbee.addEndpoint(&g_light);
-  if (!Zigbee.begin()) { Serial.println("ZB begin loi"); delay(1000); ESP.restart(); }
+#if ESP_ARDUINO_VERSION_MAJOR >= 4
+  if (!Zigbee.begin())
+#else
+  if (!Zigbee.begin(ZIGBEE_END_DEVICE))
+#endif
+ { Serial.println("ZB begin loi"); }
   uint32_t t = millis();
-  while (!Zigbee.connected()) { rgbLedWrite(8, 0, 0, (millis() / 300) & 1 ? 40 : 0); delay(50); }
+  while (!Zigbee.connected()) {
+    if (Serial.available() && Serial.read() == 'r') { Serial.println("factory reset (serial)"); Zigbee.factoryReset(); }
+    rgbLedWrite(8, 0, 0, (millis() / 300) & 1 ? 40 : 0); delay(50);
+  }
   rgbLedWrite(8, 0, 0, 0);
   Serial.printf("JOINED sau %u ms\n", (unsigned)(millis() - t));
 }
 
 void loop() {
+  if (Serial.available() && Serial.read() == 'r') { Serial.println("factory reset (serial)"); Zigbee.factoryReset(); }
   if (digitalRead(9) == LOW) {
     uint32_t t = millis();
     while (digitalRead(9) == LOW) delay(20);

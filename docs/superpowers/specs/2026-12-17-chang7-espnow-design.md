@@ -45,3 +45,12 @@ Chưa đo ESP-NOW trên dock. Thử nhanh trước: ghép có mã hóa (LMK), d�
 - Hai ví dụ chính thức không sửa (Zigbee_Color_Dimmer_Switch + Zigbee_Color_Dimmable_Light) cũng hỏng y vậy. Đổi vai (Super Mini làm coordinator, dock làm đèn): dock báo "Commissioning failed (status: 3)" liên tục.
 - Kết luận tạm: nghi lỗi thư viện Zigbee của arduino-esp32 4.0.0 (bộ SDK mới `ezb_`), không phải code của dự án. Hướng thử: core 3.3.x trong thư mục Arduino riêng cho hai bản thử; tra/báo issue upstream.
 - RAM dock lúc coordinator chạy (chưa Wi-Fi): còn ~320 KB trống; với Wi-Fi + ESP-NOW: ~267 KB.
+
+## Thử lại Zigbee với core 3.3.13 (2026-12-18): ĐẠT
+- Core 3.3.13 cài riêng ở `~/.arduino-core33` (arduino-cli `--config-file ~/.arduino-core33/cli.yaml`), không đụng core 4.0 của Retro.
+- Ví dụ chính thức 3.3 và bản thử của dự án đều ghép được: board vào mạng sau ~2,9 s, bind ngay.
+- Bẫy: end device nhớ mạng cũ và chỉ cố vào lại mạng đó (báo "Commissioning failed"); phải factory reset phía board (giữ BOOT / lệnh) trước khi ghép với mạng mới. Bảng phân vùng khác nhau trên dock = mạng khác.
+- Lệnh bật/tắt và màu từ dock tới đèn: ~100–150 ms (đèn chuyển màu mượt qua vài bước). Khi ESP-NOW phát 200 byte mỗi 20 ms cùng lúc: độ trễ như cũ.
+- RAM dock: Zigbee coordinator còn ~314 KB; thêm Wi-Fi + ESP-NOW còn ~261 KB.
+- Dock dùng bảng `zigbee_zczr_8MB` (kết thúc 0x800000, không đụng vùng ảnh 0x810000 và NVS 0xFD0000 của Retro).
+- **Xung đột cần quyết:** Retro dùng API BLE mới chỉ có ở core 4.0, còn Zigbee chỉ chạy được trên core 3.3. Chặng 8 phải chọn: chờ/báo lỗi core 4.x, hoặc chuyển BLE sang API của 3.3.
