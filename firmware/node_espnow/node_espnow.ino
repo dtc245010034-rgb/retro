@@ -1,0 +1,169 @@
+// Cong tac ESP-NOW chang 7 (ESP32-C6 Super Mini, cam sac rieng): LED WS2812 GPIO8, nut BOOT GPIO9.
+// Nut: bam < 1 s = bat/tat; giu >= 3 s = ghep (LED nhay xanh duong, toi da 60 s). Da ghep: bao STATE co ma hoa
+// moi 10 s va khi doi; tra STATE why=2 (lap seq cua SET) khi nhan lenh; mat lien lac 3 lan lien thi do lai kenh 1..13.
+// Goi tin lay tu espnmsg.h cua dock (build.sh chep vao). NVS "node": on, color, dock, lmk, ch.
+#include <WiFi.h>
+#include <esp_now.h>
+#include <esp_wifi.h>
+#include <Preferences.h>
+#include "espnmsg.h"
+#include "espn.h"
+
+static const uint8_t BCAST[6] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
+static const uint8_t kRgb[kColorCount][3] = {{255, 255, 255}, {255, 0, 0}, {255, 90, 0}, {255, 200, 0}, {0, 255, 0}, {0, 0, 255}, {160, 0, 255}};
+constexpr uint8_t kLedPin = 8, kBtnPin = 9;
+constexpr uint32_t kPairMs = 60000, kBeatMs = 10000, kDebounceMs = 30, kLongMs = 3000, kShortMs = 1000;
+
+static Kx g_kx;
+static Preferences g_nv;
+static uint8_t g_dock[6], g_lmk[16], g_ch = 1;
+static bool g_paired = false;
+static uint8_t g_on = 0, g_color = 0;
+static uint16_t g_seq = 0;
+static int g_fail = 0;
+static volatile int g_sendOk = -1;  // -1 cho, 0 loi, 1 dat
+
+// Mot goi nhan dang cho (callback chi chep, loop xu ly). Day thi bo goi moi.
+static uint8_t g_rx[kEspnMaxLen]; static volatile int g_rxLen = 0; static uint8_t g_rxMac[6]; static bool g_rxBcast = false;
+
+static void led() {
+  const uint8_t* c = kRgb[g_color % kColorCount];
+  if (g_on) rgbLedWrite(kLedPin, c[0] / 4, c[1] / 4, c[2] / 4); else rgbLedWrite(kLedPin, 0, 0, 0);
+}
+static void ledFlash(uint8_t r, uint8_t g, uint8_t b, uint32_t ms) { rgbLedWrite(kLedPin, r, g, b); delay(ms); led(); }
+
+static void onRecv(const esp_now_recv_info_t* info, const uint8_t* d, int n) {
+  if (g_rxLen || n <= 0 || n > (int)sizeof g_rx) return;
+  memcpy(g_rxMac, info->src_addr, 6);
+  g_rxBcast = info->des_addr && (info->des_addr[0] & 1);
+  memcpy(g_rx, d, n); g_rxLen = n;
+}
+static void onSent(const esp_now_send_info_t*, esp_now_send_status_t st) { g_sendOk = st == ESP_NOW_SEND_SUCCESS ? 1 : 0; }
+
+// Lay goi dang cho ra Msg (da qua espnParse: dung ver, dung co, gia tri hop le). false neu khong co/khong hop le.
+static bool takeMsg(Msg& m, uint8_t mac[6], bool& bcast) {
+  if (!g_rxLen) return false;
+  uint8_t buf[kEspnMaxLen]; const int n = g_rxLen;
+  memcpy(buf, g_rx, n); memcpy(mac, g_rxMac, 6); bcast = g_rxBcast;
+  g_rxLen = 0;
+  return espnParse(buf, n, m);
+}
+
+static void setCh(uint8_t ch) { esp_wifi_set_channel(ch, WIFI_SECOND_CHAN_NONE); }
+static void addDock(uint8_t ch) {
+  if (esp_now_is_peer_exist(g_dock)) esp_now_del_peer(g_dock);
+  esp_now_peer_info_t p = {}; memcpy(p.peer_addr, g_dock, 6); p.channel = ch; p.ifidx = WIFI_IF_STA; p.encrypt = true; memcpy(p.lmk, g_lmk, 16);
+  esp_now_add_peer(&p);
+  memset(p.lmk, 0, sizeof p.lmk);
+}
+static void saveU8(const char* k, uint8_t v) { if (g_nv.getUChar(k, 0xff) != v) g_nv.putUChar(k, v); }  // bot mon flash
+
+// Gui STATE co ma hoa, cho ack tang MAC (dock khong giai duoc thi coi nhu khong toi).
+// reply: tra lenh, lap seq cua SET (seq co the la 0 vi dock khoi dong lai); khong thi seq moi cua cong tac.
+static bool sendState(uint8_t why, bool reply = false, uint16_t replySeq = 0) {
+  if (!g_paired) return false;
+  Msg m; m.type = STATE; m.seq = reply ? replySeq : ++g_seq; m.on = g_on; m.color = g_color; m.why = why;
+  uint8_t buf[kEspnMaxLen]; const size_t n = espnBuild(m, buf);
+  if (!n) return false;
+  g_sendOk = -1;
+  if (esp_now_send(g_dock, buf, n) != ESP_OK) return false;
+  uint32_t t = millis(); while (g_sendOk < 0 && millis() - t < 100) delay(1);
+  return g_sendOk == 1;
+}
+static void rescan() {
+  uint32_t t0 = millis();
+  for (uint8_t ch = 1; ch <= 13; ++ch) {
+    setCh(ch); addDock(ch);
+    if (sendState(WHY_PERIODIC)) { g_ch = ch; saveU8("ch", ch); Serial.printf("rescan: kenh %u sau %u ms\n", ch, (unsigned)(millis() - t0)); g_fail = 0; return; }
+  }
+  setCh(g_ch); addDock(g_ch);
+  Serial.println("rescan: khong thay dock");
+}
+
+// Ghep: phat PAIR_REQ (kenh 1..13 lan luot), cho PAIR_OK tu dock; toi da 60 s. Ghi NVS khi xong.
+static void pair() {
+  Serial.println("ghep: bat dau");
+  if (!g_kx.begin()) { Serial.println("ghep: loi khoa"); ledFlash(255, 0, 0, 600); return; }
+  bool done = false;
+  const uint32_t t0 = millis();
+  g_rxLen = 0;
+  while (!done && millis() - t0 < kPairMs) {
+    for (uint8_t ch = 1; ch <= 13 && !done && millis() - t0 < kPairMs; ++ch) {
+      setCh(ch);
+      Msg r; r.type = PAIR_REQ; r.seq = ++g_seq; memcpy(r.pub, g_kx.pub, 32); r.ch = ch;
+      uint8_t buf[kEspnMaxLen]; const size_t n = espnBuild(r, buf);
+      esp_now_send(BCAST, buf, n);
+      rgbLedWrite(kLedPin, 0, 0, (ch & 1) ? 60 : 0);
+      const uint32_t t = millis();
+      while (millis() - t < 150) {
+        Msg ok; uint8_t mac[6]; bool bc;
+        if (takeMsg(ok, mac, bc) && ok.type == PAIR_OK && !bc && ok.ch >= 1 && ok.ch <= 13) {
+          uint8_t lmk[16];
+          if (!g_kx.lmk(ok.pub, lmk)) { Serial.println("ghep: loi ecdh"); continue; }
+          if (g_paired && esp_now_is_peer_exist(g_dock)) esp_now_del_peer(g_dock);
+          memcpy(g_dock, mac, 6); memcpy(g_lmk, lmk, 16); memset(lmk, 0, sizeof lmk);
+          g_ch = ok.ch; g_paired = true; g_fail = 0;
+          g_nv.putBytes("dock", g_dock, 6); g_nv.putBytes("lmk", g_lmk, 16); saveU8("ch", g_ch);
+          setCh(g_ch); addDock(g_ch);
+          Serial.printf("ghep: xong, kenh %u\n", g_ch);
+          done = true; break;
+        }
+        delay(2);
+      }
+    }
+  }
+  g_kx.end();
+  setCh(g_ch);
+  if (done) { ledFlash(0, 255, 0, 800); sendState(WHY_PERIODIC); }
+  else { Serial.println("ghep: het 60 s"); ledFlash(255, 0, 0, 600); }
+  led();
+}
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(kBtnPin, INPUT_PULLUP);
+  g_nv.begin("node", false);
+  g_on = g_nv.getUChar("on", 0) ? 1 : 0;
+  g_color = g_nv.getUChar("color", 0); if (g_color >= kColorCount) g_color = 0;
+  g_ch = g_nv.getUChar("ch", 1); if (g_ch < 1 || g_ch > 13) g_ch = 1;
+  g_paired = g_nv.getBytes("dock", g_dock, 6) == 6 && g_nv.getBytes("lmk", g_lmk, 16) == 16;
+  led();
+  WiFi.mode(WIFI_STA);
+  setCh(g_ch);
+  if (esp_now_init() != ESP_OK) { Serial.println("esp_now_init loi"); ledFlash(255, 0, 0, 1000); ESP.restart(); }
+  esp_now_register_recv_cb(onRecv);
+  esp_now_register_send_cb(onSent);
+  esp_now_peer_info_t b = {}; memcpy(b.peer_addr, BCAST, 6); b.channel = 0; b.ifidx = WIFI_IF_STA; esp_now_add_peer(&b);
+  if (g_paired) { addDock(g_ch); if (!sendState(WHY_PERIODIC)) rescan(); }
+  Serial.println(g_paired ? "cong tac: da ghep" : "cong tac: chua ghep (giu BOOT 3 s)");
+}
+
+void loop() {
+  // Nut BOOT co chong doi: trang thai chi doi khi on dinh >= 30 s.
+  static bool stable = false, raw = false, longDone = false;
+  static uint32_t rawAt = 0, downAt = 0;
+  const bool now_raw = digitalRead(kBtnPin) == LOW;
+  if (now_raw != raw) { raw = now_raw; rawAt = millis(); }
+  if (raw != stable && millis() - rawAt >= kDebounceMs) {
+    stable = raw;
+    if (stable) { downAt = millis(); longDone = false; }
+    else if (!longDone && millis() - downAt < kShortMs) {  // nha: < 1 s = bat/tat; 1..3 s bo qua
+      g_on = !g_on; saveU8("on", g_on); led();
+      if (!sendState(WHY_BUTTON) && ++g_fail >= 3) rescan();
+    }
+  }
+  if (stable && !longDone && millis() - downAt >= kLongMs) { longDone = true; pair(); }
+
+  // Lenh tu dock: chi nhan SET unicast tu dock da ghep. Khong so seq voi lan truoc (dock khoi dong lai co the seq 0).
+  Msg m; uint8_t mac[6]; bool bc;
+  if (takeMsg(m, mac, bc) && g_paired && !bc && !memcmp(mac, g_dock, 6) && m.type == SET) {
+    g_on = m.on; g_color = m.color; saveU8("on", g_on); saveU8("color", g_color); led();
+    sendState(WHY_REPLY, true, m.seq);
+  }
+  static uint32_t last = 0;
+  if (g_paired && millis() - last > kBeatMs) {
+    last = millis();
+    if (sendState(WHY_PERIODIC)) g_fail = 0; else if (++g_fail >= 3) rescan();
+  }
+  delay(5);
+}
