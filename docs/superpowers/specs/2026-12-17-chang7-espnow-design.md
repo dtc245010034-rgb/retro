@@ -38,3 +38,10 @@ Chưa đo ESP-NOW trên dock. Thử nhanh trước: ghép có mã hóa (LMK), d�
 - Giới hạn core 4.0: tối đa 7 peer ESP-NOW có mã hóa (`CONFIG_ESP_WIFI_ESPNOW_MAX_ENCRYPT_NUM=7`, dùng chung khóa phần cứng với soft-AP).
 - RAM bản thử (không Wi-Fi router, không màn hình): ESP-NOW + PSA tốn ~400 byte sau khi ghép. Chưa đo trong firmware thật cùng Wi-Fi nối router; làm ở kế hoạch.
 - Ack tầng MAC có ngay cả khi bên nhận không giải mã được (dock chưa ghép), nên "gửi thành công" chỉ có nghĩa là có máy đúng MAC trên kênh đó; xác nhận thật phải là gói trả lời có mã hóa.
+
+## Thử nhanh Zigbee (2026-12-18, `firmware/spike_zigbee_dock`, `firmware/spike_zigbee_node`): CHƯA ĐẠT
+- Dock (coordinator) lập mạng được (kênh 25, cả khi xóa sạch mạng cũ), mở ghép 180 s, ghi nhận "ZDO Device Authorized" khi board xin vào.
+- Board (end device) không bao giờ vào xong: ~10 s sau khi dò thì nhận tín hiệu leave kiểu 0, thư viện factory reset và khởi động lại, lặp mãi.
+- Hai ví dụ chính thức không sửa (Zigbee_Color_Dimmer_Switch + Zigbee_Color_Dimmable_Light) cũng hỏng y vậy. Đổi vai (Super Mini làm coordinator, dock làm đèn): dock báo "Commissioning failed (status: 3)" liên tục.
+- Kết luận tạm: nghi lỗi thư viện Zigbee của arduino-esp32 4.0.0 (bộ SDK mới `ezb_`), không phải code của dự án. Hướng thử: core 3.3.x trong thư mục Arduino riêng cho hai bản thử; tra/báo issue upstream.
+- RAM dock lúc coordinator chạy (chưa Wi-Fi): còn ~320 KB trống; với Wi-Fi + ESP-NOW: ~267 KB.
