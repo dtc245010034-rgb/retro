@@ -614,7 +614,7 @@ struct Hash {
 int itemCountOf(const Model& m) {
   switch (m.page) {
     case Page::Notify: return (int)m.notes.size();
-    case Page::Devices: return (int)m.env.devs.size();
+    case Page::Devices: return m.inside && m.sub == 3 ? 3 : (int)m.env.devs.size() + 1;  // + dong "Ghep thiet bi moi"
     case Page::Settings: return m.inside && m.sub == 1 ? 1 + (int)m.env.nets.size() : m.inside && m.sub == 2 ? 1 : 5;
     default: return 0;
   }
@@ -679,7 +679,7 @@ void uiSync(Model& m, uint32_t) {
   const int hi = m.itemCount > 0 ? m.itemCount - 1 : 0;
   if (m.sel > hi) m.sel = hi;
   if (m.sel < 0) m.sel = 0;
-  if (m.sub && (m.page != Page::Settings || !m.inside)) { m.sub = 0; m.confirm = false; }
+  if (m.sub && !(m.page == Page::Settings && m.inside) && !(m.page == Page::Devices && m.inside && m.sub == 3)) { m.sub = 0; m.confirm = false; }
   m.checkConfirm();  // sel ra ngoai danh sach, hoac mang doi SSID (USB quen/them mang): dong the Noi/Quen
   if (m.detail && (m.page != Page::Notify || !m.inside || m.notes.empty())) { m.detail = false; m.scroll = 0; }
   if (m.detail) {

@@ -31,6 +31,8 @@ sources_for() {
     test_clock) echo "clock.cpp model.cpp text.cpp" ;;
     test_blelink) echo "blelink.cpp proto.cpp settings.cpp model.cpp text.cpp wifimgr.cpp clock.cpp imgstore.cpp rv.cpp" ;;
     test_proto) echo "blelink.cpp proto.cpp settings.cpp model.cpp text.cpp wifimgr.cpp clock.cpp imgstore.cpp rv.cpp" ;;
+    test_espnmsg) echo "espnmsg.cpp" ;;
+    test_devices) echo "devices.cpp" ;;
     *) echo "khong co danh sach nguon cho test: $1 (them vao sources_for trong tests/host/run.sh)" >&2; return 1 ;;
   esac
 }

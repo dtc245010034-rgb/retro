@@ -470,6 +470,51 @@ int main() {
     m.tick(40 * 60 * 1000 + 100); CHECK(!m.idle);
     m.tick(40 * 60 * 1000 + 60100); CHECK(m.idle);
   }
+  // --- thiet bi: danh sach + dong ghep, chi tiet, quen, hoi ghep ---
+  {
+    Model m;
+    for (int i = 0; i < 2; ++i) { Device d; d.name = "Den"; d.idx = 10 + i; d.src = 0; d.color = 6; m.env.devs.push_back(d); }
+    m.page = Page::Devices;
+    m.itemCount = 3;
+    m.press(Key::Ok, 1); CHECK(m.inside);
+    m.press(Key::Up, 2); CHECK(m.sel == 2);   // vong: len o dau -> dong "Ghep thiet bi moi"
+    m.press(Key::Down, 3); CHECK(m.sel == 0);
+    m.press(Key::Down, 4); m.press(Key::Down, 5); CHECK(m.sel == 2);
+    m.press(Key::Ok, 6);
+    CHECK(m.act.kind == UiAct::DevPairOpen); m.act = UiAct();
+    m.sel = 1; m.press(Key::Ok, 7);
+    CHECK(m.sub == 3 && m.devSel == 1 && m.sel == 0 && m.act.kind == UiAct::None);
+    m.itemCount = 3; m.press(Key::Up, 8); CHECK(m.sel == 2);  // chi tiet co 3 muc, vong lap
+    m.press(Key::Down, 9); CHECK(m.sel == 0);
+    m.press(Key::Ok, 10);
+    CHECK(m.act.kind == UiAct::DevToggle && m.act.dev == 11 && m.act.arg == 1 && m.act.src == 0); m.act = UiAct();
+    m.sel = 1; m.press(Key::Ok, 11);
+    CHECK(m.act.kind == UiAct::DevColor && m.act.dev == 11 && m.act.arg == 0); m.act = UiAct();  // 6 -> 0
+    m.sel = 2; m.press(Key::Ok, 12);
+    CHECK(m.confirm && m.confirmSel == 0 && m.act.kind == UiAct::None);
+    m.press(Key::Ok, 13);  // mac dinh Huy
+    CHECK(!m.confirm && m.act.kind == UiAct::None && m.sub == 3);
+    m.press(Key::Ok, 14); m.press(Key::Down, 15); CHECK(m.confirmSel == 1);
+    m.press(Key::Ok, 16);
+    CHECK(m.act.kind == UiAct::DevForget && m.act.dev == 11 && !m.confirm && m.sub == 0 && m.sel == 1); m.act = UiAct();
+    m.press(Key::Ok, 17); m.sel = 2; m.press(Key::Ok, 18); CHECK(m.confirm);
+    m.press(Key::Back, 19); CHECK(!m.confirm && m.sub == 3);   // Back dong the
+    m.press(Key::Back, 20); CHECK(m.sub == 0 && m.inside && m.sel == 1);   // Back thoat chi tiet
+    m.press(Key::Back, 21); CHECK(!m.inside);
+    // thiet bi bi quen khi dang xem chi tiet: ve danh sach
+    m.press(Key::Ok, 22); m.sel = 1; m.press(Key::Ok, 23); CHECK(m.sub == 3);
+    m.env.devs.pop_back(); m.checkConfirm(); CHECK(m.sub == 0 && !m.confirm);
+    // hoi ghep: chi OK / Back
+    m.pairNum = 3;
+    m.press(Key::Down, 30); CHECK(m.act.kind == UiAct::None && m.page == Page::Devices);
+    m.press(Key::Ok, 31); CHECK(m.act.kind == UiAct::DevPairAccept); m.act = UiAct();
+    m.press(Key::Back, 32); CHECK(m.act.kind == UiAct::DevPairReject && m.inside); m.act = UiAct();
+    m.pairNum = 0;
+    // cua so ghep mo: OK khong mo lai, Back bo cho
+    m.sub = 0; m.sel = 1; m.pairOpen = true;
+    m.press(Key::Ok, 40); CHECK(m.act.kind == UiAct::None);
+    m.press(Key::Back, 41); CHECK(m.act.kind == UiAct::DevPairReject && m.inside);
+  }
   std::printf("test_model: %d kiem tra DAT\n", g_checks);
   return 0;
 }

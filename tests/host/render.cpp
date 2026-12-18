@@ -502,7 +502,7 @@ static void mainShots() {
         expectPage(page, ld);
         // hop dong uiSync <-> Model
         if (page == 2) CHECK(m.itemCount == (int)m.notes.size());
-        if (page == 3) CHECK(m.itemCount == (int)m.env.devs.size());
+        if (page == 3) CHECK(m.itemCount == (int)m.env.devs.size() + 1);
         if (page == 4) CHECK(m.itemCount == 5);
         if (page < 2) CHECK(m.itemCount == 0);
       }

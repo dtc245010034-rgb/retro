@@ -10,6 +10,11 @@ void Model::press(Key k, uint32_t now) {
     idle = false;
     return;
   }
+  if (pairNum > 0) {  // dang hoi "Them Den N?": chi OK / giu OK
+    if (k == Key::Ok) { act.kind = UiAct::DevPairAccept; act.ssid.clear(); }
+    else if (k == Key::Back) { act.kind = UiAct::DevPairReject; act.ssid.clear(); }
+    return;
+  }
   switch (k) {
     case Key::Up:
     case Key::Down:
@@ -26,6 +31,8 @@ void Model::press(Key k, uint32_t now) {
           if (scroll > 0) scroll = scroll > 2 ? scroll - 2 : 0;
           else if (n > 0) { sel = sel > 0 && sel < n ? sel - 1 : n - 1; scroll = 0; notes[sel].read = true; }
         }
+      } else if (!inside && pairOpen) {
+        // cua so ghep dang mo: Len/Xuong khong doi trang
       } else if (!inside) {
         int d = (k == Key::Down) ? 1 : kPageCount - 1;
         page = static_cast<Page>((static_cast<int>(page) + d) % kPageCount);
@@ -41,6 +48,23 @@ void Model::press(Key k, uint32_t now) {
       if (!inside) {
         // Chi trang co muc de chon moi vao duoc; Trang chu, Thoi tiet: OK khong lam gi (truoc day ket phim len/xuong).
         if (page == Page::Notify || page == Page::Devices || page == Page::Settings) inside = true;
+      } else if (page == Page::Devices && sub == 3 && confirm) {
+        if (confirmSel == 1 && devSel >= 0 && devSel < static_cast<int>(env.devs.size())) {
+          const Device& d = env.devs[devSel];
+          act.kind = UiAct::DevForget; act.dev = d.idx; act.src = d.src; act.ssid.clear();
+          sub = 0; sel = devSel;
+        }
+        confirm = false;
+      } else if (page == Page::Devices && sub == 3) {
+        if (devSel < 0 || devSel >= static_cast<int>(env.devs.size())) break;
+        const Device& d = env.devs[devSel];
+        act.dev = d.idx; act.src = d.src; act.ssid.clear();
+        if (sel == 0) { act.kind = UiAct::DevToggle; act.arg = d.on ? 0 : 1; }
+        else if (sel == 1) { act.kind = UiAct::DevColor; act.arg = (d.color + 1) % 7; }
+        else if (sel == 2) { confirm = true; confirmSel = 0; }
+      } else if (page == Page::Devices && !pairOpen) {
+        if (sel >= 0 && sel < static_cast<int>(env.devs.size())) { sub = 3; devSel = sel; sel = 0; }
+        else if (sel == static_cast<int>(env.devs.size())) { act.kind = UiAct::DevPairOpen; act.ssid.clear(); }
       } else if (page == Page::Settings && confirm) {
         // 0 = Noi, 1 = Quen. Chi phat viec khi mang sel-1 van la mang da mo the (app.cpp co the chua kip syncNets).
         if (sel >= 1 && sel - 1 < static_cast<int>(env.nets.size()) && env.nets[sel - 1] == confirmSsid) {
@@ -71,6 +95,11 @@ void Model::press(Key k, uint32_t now) {
     case Key::Back:
       if (inside && confirm) {
         confirm = false;
+      } else if (inside && page == Page::Devices && sub == 3) {
+        sub = 0;  // ve danh sach, con tro o thiet bi vua mo
+        sel = devSel;
+      } else if (inside && page == Page::Devices && pairOpen) {
+        act.kind = UiAct::DevPairReject; act.ssid.clear();  // bo cho ghep, o lai trang Thiet bi
       } else if (inside && page == Page::Settings && sub == 1) {
         sub = 0;  // giu OK = Back: ve Cai dat (con tro o muc Wi-Fi)
         sel = 1;
@@ -90,6 +119,13 @@ void Model::press(Key k, uint32_t now) {
 }
 
 void Model::checkConfirm() {
+  if (sub == 3 && (page != Page::Devices || !inside || devSel < 0 || devSel >= static_cast<int>(env.devs.size()))) {
+    sub = 0;  // thiet bi dang xem bi quen/mat: ve danh sach
+    confirm = false;
+    sel = 0;
+    return;
+  }
+  if (sub == 3) return;  // the Quen o chi tiet thiet bi hop le chung nao con thiet bi
   if (!confirm) return;
   const int n = static_cast<int>(env.nets.size());
   if (sub != 1 || sel < 1 || sel > n || env.nets[sel - 1] != confirmSsid) confirm = false;

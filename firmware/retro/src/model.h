@@ -35,7 +35,14 @@ struct Weather {
   int temp = 0, rain = 0, wind = 0;  // do C, % mua, km/h
   WxDay days[3];
 };
-struct Device { std::string name; bool on = false, ok = true, pending = false; DevIcon icon = DevIcon::Plug; };
+// src: nguon thiet bi (0 = ESP-NOW; chang 8 them Zigbee). idx: chi so trong so cua nguon do. color: 0..6 (chi ESP-NOW).
+struct Device {
+  std::string name;
+  bool on = false, ok = true, pending = false;
+  DevIcon icon = DevIcon::Plug;
+  uint8_t color = 0, src = 0;
+  int idx = 0;
+};
 // BLE (Cai dat > Anh tu dien thoai): ble.cpp nap moi vong. passkey chi de ve len man dock, khong bao gio ra Serial/status.
 enum class BleState : uint8_t { Off, NoMem, Waiting, Pairing, Connected, Receiving };
 struct BleInfo {
@@ -73,7 +80,12 @@ inline bool wxStale(const Env& e) {
 
 // Viec UI nho app.cpp lam (Model khong cham radio/NVS): app doc act sau moi lan bam phim roi dat ve None.
 struct UiAct {
-  enum Kind : uint8_t { None, SetWifi, Connect, Forget, BleOn, BleOff } kind = None;
+  enum Kind : uint8_t { None, SetWifi, Connect, Forget, BleOn, BleOff,
+                        DevToggle, DevColor, DevForget, DevPairOpen, DevPairAccept, DevPairReject } kind = None;
+  // DevToggle/DevColor/DevForget: dev = Device::idx, src = Device::src; DevToggle: arg = trang thai bat moi (0/1);
+  // DevColor: arg = mau ke tiep (0..6).
+  int dev = -1, arg = 0;
+  uint8_t src = 0;
   std::string ssid;  // Connect/Forget: SSID (nhu trong Env::nets); app tim lai trong danh sach hien tai, khong con thi bo qua
 };
 
@@ -96,7 +108,15 @@ struct Model {
   int scroll = 0;       // dong da cuon trong chi tiet (moi lan bam cuon 2 dong)
   int scrollMax = 0;    // UI dat: so dong cuon duoc toi da cua chi tiet hien tai
   // Cai dat > Wi-Fi: sub = 1 la trang con; sub = 2 la trang Anh tu dien thoai (BLE). Muc: 0 = Bat/tat, 1..N = mang da luu (N = env.nets.size()).
+  // Thiet bi: sub = 3 la chi tiet thiet bi devSel (vi tri trong env.devs); muc 0 = Bat/Tat, 1 = Doi mau, 2 = Quen.
+  // confirm o chi tiet thiet bi = the "Quen?" (confirmSel 0 = Huy, 1 = Quen, mac dinh Huy).
   int sub = 0;
+  int devSel = 0;
+  // Ghep thiet bi (app.cpp nap tu PairWin moi vong): pairOpen = cua so dang mo, pairLeft = giay con lai,
+  // pairNum > 0 = dang hoi "Them Den N?" (OK them, Back bo), pairFull = vua tu choi vi da du 7 thiet bi.
+  bool pairOpen = false, pairFull = false;
+  int pairLeft = 0;
+  int pairNum = 0;
   bool confirm = false;  // the chon cho mang sel-1: Noi / Quen
   int confirmSel = 0;    // 0 = Noi, 1 = Quen (mac dinh Noi)
   std::string confirmSsid;  // SSID cua mang luc mo the: Noi/Quen luon nhac dung mang nay, du danh sach co doi
