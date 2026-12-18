@@ -4,7 +4,8 @@
 #include <SPI.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_ST7735.h>
-#include <DHT.h>
+#include <esp_timer.h>
+#include "dht11.h"
 #include <cmath>
 #include "keys.h"
 
@@ -17,7 +18,6 @@ static constexpr uint32_t BL_FREQ = 5000;
 static constexpr uint8_t BL_BITS = 8;
 
 static Adafruit_ST7735 tft(PIN_TFT_CS, PIN_TFT_DC, PIN_TFT_RST);
-static DHT dht(PIN_DHT, DHT11);
 static KeyDecoder keys;
 
 void boardInit() {
@@ -31,7 +31,7 @@ void boardInit() {
   tft.setRotation(3);             // ngang 160x128, man lap nguoc trong vo
   tft.fillScreen(ST77XX_BLACK);
   ledcAttach(PIN_BL, BL_FREQ, BL_BITS);
-  dht.begin();
+  pinMode(PIN_DHT, INPUT_PULLUP);
 }
 
 bool boardKey(Key& out, uint32_t now) {
@@ -48,11 +48,56 @@ void boardBeep(uint16_t ms) {
   if (ms) tone(PIN_BUZZER, 2700, ms);  // coi thu dong: 2,7 kHz keu to nhat
 }
 
+// Doc DHT11 tu viet: dem thoi gian bang dong ho phan cung (us), tat ngat toi da kDhtBudgetUs moi lan doc.
+// Cam bien tra loi hong thi bo lan doc nay (giu ket qua cu toi khi qua 3 lan hong lien tiep moi tra NaN).
+static constexpr int64_t kDhtBudgetUs = 6000;
+static portMUX_TYPE g_dhtMux = portMUX_INITIALIZER_UNLOCKED;
+
+// Cho chan ve muc `level` (true = cao); tra so us da cho, -1 neu qua han `deadline`.
+static inline int32_t dhtWait(bool level, int64_t deadline) {
+  const int64_t t0 = esp_timer_get_time();
+  while ((digitalRead(PIN_DHT) == HIGH) != level)
+    if (esp_timer_get_time() > deadline) return -1;
+  return (int32_t)(esp_timer_get_time() - t0);
+}
+
+static bool dhtReadRaw(uint8_t out[5]) {
+  pinMode(PIN_DHT, OUTPUT);
+  digitalWrite(PIN_DHT, LOW);
+  delay(20);  // DHT11 can >= 18 ms muc thap de bat dau (ngoai doan tat ngat)
+  uint16_t hi[kDhtBits];
+  bool ok = true;
+  portENTER_CRITICAL(&g_dhtMux);
+  pinMode(PIN_DHT, INPUT_PULLUP);
+  const int64_t deadline = esp_timer_get_time() + kDhtBudgetUs;
+  // tra loi cua cam bien: thap ~80 us, cao ~80 us
+  if (dhtWait(false, deadline) < 0 || dhtWait(true, deadline) < 0 || dhtWait(false, deadline) < 0) ok = false;
+  for (int i = 0; ok && i < kDhtBits; ++i) {
+    if (dhtWait(true, deadline) < 0) { ok = false; break; }   // het muc thap ~50 us
+    const int32_t w = dhtWait(false, deadline);               // do dai muc cao = gia tri bit
+    if (w < 0) { ok = false; break; }
+    hi[i] = (uint16_t)w;
+  }
+  portEXIT_CRITICAL(&g_dhtMux);
+  if (ok) dht11Pack(hi, out);
+  return ok;
+}
+
 void boardSense(float& t, float& h) {
-  // Thu vien DHT tu giu ket qua 2 s; doc loi tra NaN.
-  t = dht.readTemperature();
-  h = dht.readHumidity();
-  if (std::isnan(t) || std::isnan(h)) { t = NAN; h = NAN; }
+  static uint32_t lastAt = 0;
+  static bool have = false;
+  static float lt = NAN, lh = NAN;
+  static int bad = 0;
+  const uint32_t now = millis();
+  if (have && now - lastAt < 2000) { t = lt; h = lh; return; }  // DHT11 doc toi da 1 lan / 2 s
+  lastAt = now;
+  have = true;
+  uint8_t b[5];
+  float nt, nh;
+  if (dhtReadRaw(b) && dht11Decode(b, nt, nh)) { lt = nt; lh = nh; bad = 0; }
+  else if (++bad >= 3) { lt = NAN; lh = NAN; }
+  t = lt;
+  h = lh;
 }
 
 void boardPush(int x1, int y1, int x2, int y2, const uint16_t* px) {

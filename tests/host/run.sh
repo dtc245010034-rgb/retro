@@ -25,6 +25,7 @@ sources_for() {
     test_rv) echo "rv.cpp" ;;
     test_imgstore) echo "imgstore.cpp rv.cpp text.cpp" ;;
     test_idleplay) echo "idleplay.cpp imgstore.cpp rv.cpp text.cpp" ;;
+    test_dht11) echo "dht11.cpp" ;;
     test_keys) echo "keys.cpp" ;;
     test_wifimgr) echo "wifimgr.cpp" ;;
     test_clock) echo "clock.cpp model.cpp text.cpp" ;;
