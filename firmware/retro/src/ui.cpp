@@ -352,11 +352,12 @@ void ledDot(lv_obj_t* p, const Theme& t, int x, int y, int sz, uint8_t color) {
 }
 
 // The giua trang (cho ghep / hoi them / day): tieu de, dong phu, dong phim.
-void pairCard(lv_obj_t* p, const Theme& t, const std::string& title, lv_color_t tc, const std::string& l1, const std::string& l2, const std::string& hint) {
+void pairCard(lv_obj_t* p, const Theme& t, const std::string& title, lv_color_t tc, const std::string& l1, const std::string& l2, const std::string& l3, const std::string& hint) {
   rect(p, 12, 21, 144, 84, t.panel, 6);
   lab(p, 17, 28, 134, Fnt::S14, tc, title, Mode::Dots, Al::Center);
   lab(p, 17, 54, 134, Fnt::S11B, t.cream, l1, Mode::Dots, Al::Center);
-  lab(p, 17, 72, 134, Fnt::S11, t.sand, l2, Mode::Dots, Al::Center);
+  lab(p, 17, 70, 134, Fnt::S11, t.sand, l2, Mode::Dots, Al::Center);
+  if (!l3.empty()) lab(p, 17, 85, 134, Fnt::S11, t.sand, l3, Mode::Dots, Al::Center);
   lab(p, 12, 108, 144, Fnt::S11, t.sand, hint, Mode::Clip, Al::Center);
 }
 
@@ -408,15 +409,15 @@ void pageDevDetail(lv_obj_t* p, const Theme& t, const Model& m) {
 void pageDevices(lv_obj_t* p, const Theme& t, const Model& m) {
   if (m.inside && m.sub == 3) { pageDevDetail(p, t, m); return; }
   if (m.pairNum > 0) {
-    pairCard(p, t, fmt("Thêm Đèn %d?", m.pairNum), t.moss, "Thiết bị xin ghép", "Kiểm tra là board của bạn", "OK: thêm   Giữ OK: bỏ");
+    pairCard(p, t, fmt("Thêm Đèn %d?", m.pairNum), t.moss, "Thiết bị xin ghép", "Đúng board của bạn?", "", "OK: thêm   Giữ OK: bỏ");
     return;
   }
   if (m.pairFull) {
-    pairCard(p, t, "Đã đủ 7 thiết bị", t.warn, "Không ghép thêm được", "Quên bớt một thiết bị", "Giữ OK: hủy");
+    pairCard(p, t, "Đã đủ 7 thiết bị", t.warn, "Không ghép thêm được", "Quên bớt một thiết bị", "", "Giữ OK: hủy");
     return;
   }
   if (m.pairOpen) {
-    pairCard(p, t, "Đang chờ thiết bị…", t.moss, fmt("%d s", m.pairLeft), "Giữ BOOT 3 s trên công tắc", "Giữ OK: hủy");
+    pairCard(p, t, "Đang chờ thiết bị…", t.moss, fmt("%d s", m.pairLeft), "Giữ BOOT 3 giây", "trên công tắc", "Giữ OK: hủy");
     return;
   }
   const std::vector<Device>& d = m.env.devs;
@@ -446,7 +447,7 @@ void pageDevices(lv_obj_t* p, const Theme& t, const Model& m) {
     lab(p, 40, y + 2, nw, Fnt::S14, !dv.ok ? t.sand : t.cream, dv.name);
     const char* sub = dv.pending ? "Đang gửi…" : !dv.ok ? "Không phản hồi" : dv.on ? "Bật" : "Tắt";
     const bool strong = !dv.ok || (dv.on && !dv.pending);
-    lab(p, 40, y + 19, dv.ok ? 62 : 84, strong ? Fnt::S11B : Fnt::S11, !dv.ok ? t.warn : (dv.on && !dv.pending) ? t.moss : t.sand, sub);
+    lab(p, 40, y + 19, dv.ok ? 62 : 96, strong ? Fnt::S11B : Fnt::S11, !dv.ok ? t.warn : (dv.on && !dv.pending) ? t.moss : t.sand, sub);
     if (dv.src == 0) ledDot(p, t, dv.ok ? 108 : 140, y + 21, 8, dv.color);
     if (dv.ok) {
       const bool on = dv.on && !dv.pending;

@@ -9,6 +9,7 @@
 #include <atomic>
 #include <cstring>
 #include "devices.h"
+#include "net.h"
 #include "espnmsg.h"
 #include "text.h"
 
@@ -21,12 +22,19 @@ constexpr uint32_t kFullShowMs = 3000;
 DevStore g_store;
 CmdQueue g_cmds;
 PairWin g_pair;
-bool g_ok = false;       // esp_now_init xong
+bool g_ok = false;       // esp_now_init xong va dang chay
+bool g_started = false;  // espnStart da chay (so thiet bi da nap)
+bool g_radioDown = false;  // radio STA tung tat: phai khoi tao lai ESP-NOW khi no tro lai
+uint32_t g_retryAt = 0;    // lan thu khoi tao / them peer ke tiep
+bool g_peerBad = false;    // co peer them loi: thu lai moi 5 s
+uint32_t g_chAt = 0;       // lan dat lai kenh radio ke tiep khi chua noi router
+bool g_scanWas = false;
 bool g_psaOk = false;    // psa_crypto_init xong (mot lan)
 uint8_t g_ch = 1;
 bool g_connected = false;  // dang noi router: kenh theo router, khong tu dat kenh radio
 bool g_devDirty = true;    // can nap lai m.env.devs
-bool g_saveDirty = false;
+bool g_saveDirty = false;  // blob so thiet bi can ghi (chi khi them/quen thiet bi)
+bool g_chDirty = false;    // kenh moi can ghi (hiem: router doi kenh)
 uint32_t g_saveAt = 0;
 uint32_t g_fullAt = 0;
 uint16_t g_seq = 0;
@@ -76,11 +84,13 @@ void loadStore() {
 bool saveAll() {
   Preferences p;
   if (!p.begin(kNs, false)) return false;
-  const std::string b = g_store.blob();
   bool ok = true;
-  if (b.empty()) p.remove("blob");
-  else ok = p.putBytes("blob", b.data(), b.size()) == b.size();
-  p.putUChar("ch", g_ch);
+  if (g_saveDirty) {
+    const std::string b = g_store.blob();
+    if (b.empty()) p.remove("blob");
+    else ok = p.putBytes("blob", b.data(), b.size()) == b.size();
+  }
+  if (g_chDirty) p.putUChar("ch", g_ch);
   p.end();
   return ok;
 }
@@ -97,6 +107,13 @@ bool addPeer(const DevRec& r) {
   const bool ok = esp_now_add_peer(&p) == ESP_OK;
   memset(p.lmk, 0, sizeof p.lmk);
   return ok;
+}
+
+bool addAllPeers() {
+  bool all = true;
+  for (size_t i = 0; i < g_store.size(); ++i) all &= addPeer(g_store.at((int)i));
+  g_peerBad = !all;
+  return all;
 }
 
 // ---- khoa X25519 (PSA khoi tao mot lan; moi cua so ghep sinh mot cap khoa moi, huy khi dong)
@@ -163,7 +180,11 @@ void finishPair(uint32_t now) {
     esp_now_del_peer(mac);
   }
   const int i = g_store.add(mac, lmk, now);
-  if (i >= 0) { addPeer(g_store.at(i)); g_devDirty = true; touchSave(now); }
+  if (i >= 0) {
+    if (!addPeer(g_store.at(i))) g_peerBad = true;  // thu lai trong espnLoop
+    g_devDirty = true;
+    touchSave(now);
+  }
   memset(lmk, 0, sizeof lmk);
 }
 
@@ -173,7 +194,7 @@ void handleRx(const Rx& r, uint32_t now) {
   if (m.type == PAIR_REQ) {
     // Chi khi cua so mo; chi cho MAC da ghep khong bi tu choi vi day (ghep lai).
     const bool storeFull = g_store.full() && g_store.find(r.mac) < 0;
-    if (g_pair.onReq(r.mac, m.pub, now, storeFull) && !g_key) keyGen();
+    if (g_pair.onReq(r.mac, m.pub, now, storeFull) && !g_key && !keyGen()) g_pair.reject();  // khong sinh duoc khoa: khong hoi
     return;
   }
   if (m.type != STATE || r.bcast) return;  // chi nhan STATE unicast tu thiet bi da ghep
@@ -181,34 +202,47 @@ void handleRx(const Rx& r, uint32_t now) {
   if (i < 0) return;  // MAC la: bo
   DevRec& d = g_store.at(i);
   if (m.color >= kColorCount) return;
+  // STATE why=2 chi la tra loi lenh khi seq khop mot SET dang cho; khong khop thi bo han (khong xoa lenh nao, khong cap nhat).
+  if (m.why == WHY_REPLY) {
+    if (!g_cmds.onState(i, m.seq, now)) return;
+  } else if (g_cmds.pending(i)) {
+    g_store.seen(i, now);  // dang cho tra loi SET: STATE dinh ky/nut khong ghi de on/color (tranh nhay ve gia tri cu)
+    g_devDirty = true;
+    return;
+  }
   const bool changed = d.on != m.on || d.color != m.color;
   d.on = m.on; d.color = m.color;
   const bool flipped = g_store.seen(i, now);
-  if (m.why == WHY_REPLY) g_cmds.onState(i, m.seq, now);
   if (changed || flipped || m.why == WHY_REPLY) g_devDirty = true;
-  if (changed) touchSave(now);
 }
 
 }  // namespace
 
-bool espnStart(uint8_t ch) {
-  loadStore();
-  if (ch >= 1 && ch <= 13) g_ch = ch;
-  g_psaOk = psa_crypto_init() == PSA_SUCCESS;
+// Khoi tao ESP-NOW tren radio dang chay: init, callback, kenh, peer. Goi luc start, va khi radio tro lai sau khi tat.
+static bool radioInit() {
   if (esp_now_init() != ESP_OK) return false;
   esp_now_register_recv_cb(onRecv);
   esp_wifi_set_channel(g_ch, WIFI_SECOND_CHAN_NONE);  // chua noi router: kenh luu lan cuoi
-  for (size_t i = 0; i < g_store.size(); ++i) addPeer(g_store.at(i));
+  addAllPeers();
   g_ok = true;
   g_devDirty = true;
   return true;
 }
 
+bool espnStart(uint8_t ch) {
+  loadStore();
+  if (ch >= 1 && ch <= 13) g_ch = ch;
+  g_psaOk = psa_crypto_init() == PSA_SUCCESS;
+  g_started = true;
+  g_retryAt = millis() + 10000;
+  return radioInit();  // loi thi espnLoop thu lai moi 10 s
+}
+
 void espnSetChannel(uint8_t ch) {
   if (!g_ok || ch < 1 || ch > 13 || ch == g_ch) return;
   g_ch = ch;
-  touchSave(millis());
-  for (size_t i = 0; i < g_store.size(); ++i) addPeer(g_store.at(i));  // cap nhat kenh peer
+  g_chDirty = true; g_saveAt = millis() + kSaveDelayMs;
+  addAllPeers();  // cap nhat kenh peer
   if (!g_connected) esp_wifi_set_channel(ch, WIFI_SECOND_CHAN_NONE);
 }
 
@@ -245,10 +279,37 @@ void espnAct(const UiAct& a, uint32_t now) {
 }
 
 void espnLoop(Model& m, uint32_t now, bool flashOk) {
-  if (!g_ok) return;
-  // Kenh: theo router khi dang noi; mat ket noi thi giu kenh cu.
+  if (!g_started) return;
+  // Radio STA tat (khong nen xay ra vi net.cpp giu STA khi tat Wi-Fi) roi tro lai: khoi tao lai ESP-NOW va them lai peer.
+  const bool radioUp = (WiFi.getMode() & WIFI_MODE_STA) != 0;
+  if (!radioUp) { g_radioDown = true; return; }
+  if (g_radioDown) {
+    g_radioDown = false;
+    if (g_ok) esp_now_deinit();
+    g_ok = false;
+    radioInit();
+  }
+  if (!g_ok) {
+    if ((int32_t)(now - g_retryAt) >= 0) { g_retryAt = now + 10000; radioInit(); }
+    if (!g_ok) return;
+  }
+  if (g_peerBad && (int32_t)(now - g_retryAt) >= 0) { g_retryAt = now + 5000; addAllPeers(); }
+  // Kenh: theo router khi dang noi. Chua noi (router tat, dang thu noi lai, vua quet xong): dat lai kenh luu khi radio ranh,
+  // sau moi lan quet xong va moi 3 s, vi quet/thu noi lam radio troi sang kenh khac.
   g_connected = m.env.wifi && m.env.chan >= 1 && m.env.chan <= 13;
-  if (g_connected) espnSetChannel((uint8_t)m.env.chan);
+  if (g_connected) {
+    espnSetChannel((uint8_t)m.env.chan);
+  } else {
+    const bool scanning = netScanning();
+    const bool busy = scanning || m.env.wst == WifiState::Connecting;
+    if (g_scanWas && !scanning) g_chAt = now;
+    g_scanWas = scanning;
+    if (!busy && (int32_t)(now - g_chAt) >= 0) {
+      g_chAt = now + 3000;
+      uint8_t pc = 0; wifi_second_chan_t sc;
+      if (esp_wifi_get_channel(&pc, &sc) != ESP_OK || pc != g_ch) esp_wifi_set_channel(g_ch, WIFI_SECOND_CHAN_NONE);
+    }
+  }
 
   Rx r;
   for (int n = 0; n < 4 && popRx(r); ++n) handleRx(r, now);
@@ -293,8 +354,8 @@ void espnLoop(Model& m, uint32_t now, bool flashOk) {
     m.pairFull = false;
   }
 
-  if (g_saveDirty && flashOk && (int32_t)(now - g_saveAt) >= 0) {
-    if (saveAll()) g_saveDirty = false;
+  if ((g_saveDirty || g_chDirty) && flashOk && (int32_t)(now - g_saveAt) >= 0) {
+    if (saveAll()) { g_saveDirty = false; g_chDirty = false; }
     else g_saveAt = now + 30000;
   }
 }

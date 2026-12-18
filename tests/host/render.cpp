@@ -69,7 +69,7 @@ static std::vector<uint8_t> frame() {
 }
 
 // ---------------------------------------------------------------- kiem tra cay
-struct Lab { lv_obj_t* o; lv_area_t box, vis; std::string text; const lv_font_t* font; std::vector<lv_area_t> ink; bool single; };
+struct Lab { lv_obj_t* o; lv_area_t box, vis; std::string text; const lv_font_t* font; std::vector<lv_area_t> ink; bool single; bool fits = true; };
 
 static std::vector<uint32_t> decode(const std::string& s) {
   std::vector<uint32_t> o;
@@ -123,6 +123,7 @@ static void walk(lv_obj_t* o, lv_area_t vis, std::vector<Lab>& out, bool top) {
       tw += lv_font_get_glyph_width(l.font, c, nx) + ls;
     }
     if (tw > 0) tw -= ls;
+    l.fits = tw <= cw;
     // 3. nhan cat chu (CLIP): chu phai vua khung, khong duoc bi cat am tham
     if (mode == LV_LABEL_LONG_MODE_CLIP && l.single && tw > cw) report("chu tran nhan", "\"%.30s\" rong %d > khung %d", l.text.c_str(), tw, cw);
     int32_t inkTop = a.y1, inkBot = a.y2;   // phan chu that su ve ra theo chieu doc (khung label cao hon chu mot chut)
@@ -173,6 +174,7 @@ static void walk(lv_obj_t* o, lv_area_t vis, std::vector<Lab>& out, bool top) {
   for (uint32_t i = 0; i < n; ++i) walk(lv_obj_get_child(o, i), vis, out, false);
 }
 
+static std::vector<std::string> g_nofit;  // nhan co chu rong hon khung (bi cat/"...")
 static std::vector<std::string> g_texts;  // chu cua anh vua kiem tra
 
 static void checkTree(lv_obj_t* root = nullptr) {
@@ -181,8 +183,8 @@ static void checkTree(lv_obj_t* root = nullptr) {
   std::vector<Lab> labs;
   lv_area_t full = {0, 0, W - 1, H - 1};
   walk(root, full, labs, true);
-  g_texts.clear();
-  for (auto& l : labs) g_texts.push_back(l.text);
+  g_texts.clear(); g_nofit.clear();
+  for (auto& l : labs) { g_texts.push_back(l.text); if (!l.fits) g_nofit.push_back(l.text); }
   for (size_t i = 0; i < labs.size(); ++i)
     for (size_t j = i + 1; j < labs.size(); ++j) {
       bool hit = false;
@@ -215,6 +217,16 @@ static bool hasPrefix(const std::string& s) {
 }
 static void expect(std::initializer_list<const char*> exact) {
   for (const char* s : exact) { ++g_checks; if (!has(s)) report("noi dung", "thieu chu \"%s\"", s); }
+}
+// Chu s phai co mat va vua khung nhan (khong bi cat bang \"...\"): do theo pixel, khong chi so chuoi.
+static void expectFit(std::initializer_list<const char*> exact) {
+  for (const char* s : exact) {
+    ++g_checks;
+    bool exact = false;  // LVGL (che do Dots) ghi "..." vao chinh nhan khi cat: phai thay dung nguyen chuoi
+    for (auto& t : g_texts) if (t == s) exact = true;
+    if (!exact) report("chu tran nhan", "\"%s\" bi cat (khong con nguyen ven) hoac thieu", s);
+    for (auto& t : g_nofit) if (t == s) { report("chu tran nhan", "\"%s\" rong hon khung nhan", s); break; }
+  }
 }
 static void expectNo(std::initializer_list<const char*> exact) {
   for (const char* s : exact) { ++g_checks; if (has(s)) report("noi dung", "khong duoc co chu \"%s\"", s); }
@@ -617,7 +629,7 @@ static void extraShots() {
       shot(nm, sev); expect({"Ghép thiết bị mới"}); CHECK(sev.itemCount == 8);
       Model s0 = mk(7, th); s0.inside = true; s0.sel = 2;
       std::snprintf(nm, sizeof nm, "10-tb-7-dau-t%d", th);
-      shot(nm, s0); expect({"Đèn 1", "Đèn 2", "Đèn 3", "Không phản hồi"});
+      shot(nm, s0); expectFit({"Đèn 1", "Đèn 2", "Đèn 3", "Không phản hồi"});
       Model det = mk(3, th); det.inside = true; det.sub = 3; det.devSel = 0; det.sel = 1;
       std::snprintf(nm, sizeof nm, "10-tb-chitiet-t%d", th);
       shot(nm, det); expect({"Đèn 1", "Bật", "Bật/Tắt", "Đổi màu", "Trắng", "Quên thiết bị", "Giữ OK: quay lại"}); CHECK(det.itemCount == 3 && det.sub == 3);
@@ -626,19 +638,19 @@ static void extraShots() {
       shot(nm, det); expect({"Đèn 2", "Tắt", "Xanh dương"});
       det.devSel = 2; det.sel = 0;
       std::snprintf(nm, sizeof nm, "10-tb-chitiet-mat-t%d", th);
-      shot(nm, det); expect({"Đèn 3", "Không phản hồi"});
+      shot(nm, det); expectFit({"Đèn 3", "Không phản hồi"});
       det.confirm = true; det.confirmSel = 1;
       std::snprintf(nm, sizeof nm, "10-tb-quen-t%d", th);
       shot(nm, det); expect({"Quên Đèn 3?", "Hủy", "Quên"});
       Model w = mk(2, th); w.inside = true; w.sel = 2; w.pairOpen = true; w.pairLeft = 42;
       std::snprintf(nm, sizeof nm, "10-tb-cho-t%d", th);
-      shot(nm, w); expect({"Đang chờ thiết bị…", "42 s", "Giữ OK: hủy"});
+      shot(nm, w); expectFit({"Đang chờ thiết bị…", "42 s", "Giữ BOOT 3 giây", "trên công tắc", "Giữ OK: hủy"});
       w.pairNum = 3;
       std::snprintf(nm, sizeof nm, "10-tb-them-t%d", th);
-      shot(nm, w); expect({"Thêm Đèn 3?", "OK: thêm   Giữ OK: bỏ"});
+      shot(nm, w); expectFit({"Thêm Đèn 3?", "Thiết bị xin ghép", "Đúng board của bạn?", "OK: thêm   Giữ OK: bỏ"});
       w.pairNum = 0; w.pairFull = true;
       std::snprintf(nm, sizeof nm, "10-tb-du-t%d", th);
-      shot(nm, w); expect({"Đã đủ 7 thiết bị"});
+      shot(nm, w); expectFit({"Đã đủ 7 thiết bị", "Không ghép thêm được", "Quên bớt một thiết bị", "Giữ OK: hủy"});
     }
     // ten dai khong tran
     Model lg = mk(2, 1); lg.inside = true; lg.sub = 3; lg.devSel = 0; lg.env.devs[0].name = "Đèn ngủ ở cửa sổ phòng khách rộng"; lg.sel = 0;

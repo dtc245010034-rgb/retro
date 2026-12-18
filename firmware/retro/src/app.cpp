@@ -219,7 +219,8 @@ void appSetup() {
   boardBacklight(g_m.cfg.brightness);
   netInit(g_wifi);
   g_fetchOk = fetchInit();
-  espnStart(0);  // sau netInit (Wi-Fi o che do STA); kenh luu lan cuoi, roi theo router
+  if (!espnStart(0)) {}  // sau netInit (Wi-Fi o che do STA); kenh luu lan cuoi, roi theo router. Loi thi espnLoop tu thu lai
+
   g_wifi.setEnabled(g_m.cfg.wifi, millis());
 
   lv_init();

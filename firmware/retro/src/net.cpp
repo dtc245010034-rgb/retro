@@ -105,6 +105,8 @@ void netInit(WifiMgr& w) {
   g_savedRev = w.rev();
 }
 
+bool netScanning() { return g_scanning || g_scanPending; }
+
 bool netScan(bool wifiOn) {
   if (!wifiOn) return false;
   if (g_scanning) return true;
@@ -139,7 +141,8 @@ void netLoop(WifiMgr& w, Env& env, TimeSource& ts, uint32_t now, void (*emit)(co
   switch (w.tick(now)) {
     // Dang quet (hoac cho quet): bo lan thu nay, WifiMgr tu chuyen luot sau 20 s; quet xong la thu tiep.
     case WifiMgr::Act::Begin: if (w.target() && !g_scanning && !g_scanPending) connectTo(*w.target()); break;
-    case WifiMgr::Act::Disconnect: WiFi.disconnect(!w.enabled(), false); break;  // tat han radio khi nguoi dung tat Wi-Fi
+    // Tat Wi-Fi: chi ngat ket noi, KHONG tat radio (disconnect(false)): giu STA chay de ESP-NOW van song o kenh da luu.
+    case WifiMgr::Act::Disconnect: WiFi.disconnect(false, false); break;
     case WifiMgr::Act::None: break;
   }
 
