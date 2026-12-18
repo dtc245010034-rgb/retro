@@ -86,6 +86,7 @@ static void handleRx() {
 
 // Gui STATE co ma hoa. reply: tra lenh, lap seq cua SET (co the 0), chi cho ack MAC. Khong reply: cho them PONG ma hoa toi da
 // 300 ms (trong luc cho van xu ly SET toi); thanh cong = co PONG. Ack MAC don thuan khong chung minh dock giai ma duoc.
+static int g_lastWhy = 0;  // chan doan: 1 = khong ack MAC, 2 = co ack nhung khong PONG
 static bool sendState(uint8_t why, bool reply, uint16_t replySeq) {
   if (!g_paired) return false;
   Msg m; m.type = STATE; m.seq = reply ? replySeq : ++g_seq; m.on = g_on; m.color = g_color; m.why = why;
@@ -94,9 +95,10 @@ static bool sendState(uint8_t why, bool reply, uint16_t replySeq) {
   g_pong = false; g_sendOk = -1;
   if (esp_now_send(g_dock, buf, n) != ESP_OK) return false;
   uint32_t t = millis(); while (g_sendOk < 0 && millis() - t < 100) delay(1);
-  if (g_sendOk != 1) return false;
+  if (g_sendOk != 1) { g_lastWhy = 1; return false; }
   if (reply) return true;
   t = millis(); while (!g_pong && millis() - t < kPongMs) { handleRx(); delay(1); }
+  if (!g_pong) g_lastWhy = 2;
   return g_pong;
 }
 
@@ -220,7 +222,7 @@ void loop() {
   static uint32_t last = 0;
   if (g_paired && millis() - last > kBeatMs) {
     last = millis();
-    if (sendState(WHY_PERIODIC)) noteOk(); else noteFail();
+    if (sendState(WHY_PERIODIC)) noteOk(); else { Serial.printf("loi lien lac: %s\n", g_lastWhy == 1 ? "khong ack MAC" : "khong PONG"); noteFail(); }
   }
   delay(5);
 }

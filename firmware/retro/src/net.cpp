@@ -1,5 +1,6 @@
 #ifdef ARDUINO
 #include "net.h"
+#include "espnow.h"
 #include <Preferences.h>
 #include <WiFi.h>
 #include <time.h>
@@ -90,8 +91,12 @@ uint32_t g_ntpAt = 0;    // millis() den lan doc gio NTP ke tiep
 void connectTo(const WifiNet& n) {
   WiFi.disconnect(false, false);  // huy lan thu truoc (su kien ly do 8 bi WifiMgr bo qua)
   WiFi.mode(WIFI_STA);
-  if (n.pass.empty()) WiFi.begin(n.ssid.c_str());
-  else WiFi.begin(n.ssid.c_str(), n.pass.c_str());
+  // Co cong tac ESP-NOW: noi lai chi do dung kenh dang dung (khong nhay kenh, cong tac khong mat lien lac khi router
+  // tat). Cu 5 lan thu thi 1 lan do du kenh, phong router doi kenh.
+  static uint32_t attempts = 0;
+  const uint8_t ch = (espnDeviceCount() > 0 && (++attempts % 5) != 0) ? espnChannel() : 0;
+  if (n.pass.empty()) WiFi.begin(n.ssid.c_str(), nullptr, ch);
+  else WiFi.begin(n.ssid.c_str(), n.pass.c_str(), ch);
 }
 
 }  // namespace

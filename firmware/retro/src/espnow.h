@@ -11,6 +11,9 @@
 bool espnStart(uint8_t ch);
 // Doi kenh ESP-NOW (1..13): cap nhat peer; chua noi router thi dat luon kenh radio.
 void espnSetChannel(uint8_t ch);
+// Kenh ESP-NOW hien tai (1..13) va so thiet bi da ghep: net.cpp dung de noi lai router chi o kenh nay.
+uint8_t espnChannel();
+size_t espnDeviceCount();
 // Thi hanh viec UI (DevToggle/DevColor/DevForget/DevPairOpen/DevPairAccept/DevPairReject). Goi sau moi phim voi UiAct truoc applyUiAct.
 void espnAct(const UiAct& a, uint32_t now);
 // Moi vong: theo kenh router (m.env.chan), xu ly goi nhan, hang lenh, cua so ghep; nap m.env.devs va m.pair*.

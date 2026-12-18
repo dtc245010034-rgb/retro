@@ -81,8 +81,11 @@ void touchSave(uint32_t now) { g_saveDirty = true; g_saveAt = now + kSaveDelayMs
 void loadStore() {
   Preferences p;
   if (!p.begin(kNs, true)) return;
-  const String b = p.getString("blob", "");
-  g_store.load(std::string(b.c_str(), b.length()));  // hong -> so rong
+  // Doc dung kieu da ghi (putBytes): getString tren khoa kieu blob tra rong -> mat het thiet bi sau moi lan khoi dong.
+  std::string b;
+  const size_t n = p.isKey("blob") ? p.getBytesLength("blob") : 0;
+  if (n > 0 && n <= 4096) { b.resize(n); if (p.getBytes("blob", &b[0], n) != n) b.clear(); }
+  g_store.load(b);  // hong -> so rong
   const uint8_t ch = p.getUChar("ch", 1);
   g_ch = ch >= 1 && ch <= 13 ? ch : 1;
   p.end();
@@ -399,3 +402,6 @@ void espnLoop(Model& m, uint32_t now, bool flashOk) {
   }
 }
 #endif
+
+uint8_t espnChannel() { return g_ch; }
+size_t espnDeviceCount() { return g_store.size(); }
