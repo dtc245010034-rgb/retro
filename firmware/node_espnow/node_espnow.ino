@@ -132,6 +132,9 @@ static void pair() {
   uint8_t lockCh = 0, lockMac[6] = {0};
   const uint32_t t0 = millis();
   g_rxLen = 0;
+  // Bo peer dock cu (co ma hoa) truoc khi ghep: IDF bo moi goi KHONG ma hoa tu peer da ma hoa, nen PAIR_HOLD /
+  // PAIR_OK cua dock (cung MAC) se khong toi. Ghep that bai thi them lai peer cu (khoa cu van con trong g_lmk).
+  if (g_paired && esp_now_is_peer_exist(g_dock)) esp_now_del_peer(g_dock);
   auto listen = [&](uint32_t ms) {
     const uint32_t t = millis();
     while (!done && millis() - t < ms && millis() - t0 < kPairMs) {
@@ -169,7 +172,7 @@ static void pair() {
   g_kx.end();
   setCh(g_ch);
   if (done) { ledFlash(0, 255, 0, 800); sendState(WHY_PERIODIC); }
-  else { Serial.println("ghep: het 60 s"); ledFlash(255, 0, 0, 600); }
+  else { Serial.println("ghep: het 60 s"); ledFlash(255, 0, 0, 600); if (g_paired) addDock(g_ch); }
   led();
   g_pairRan = true;
 }
