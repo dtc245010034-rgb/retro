@@ -30,3 +30,11 @@ Bật/tắt thiết bị từ dock qua ESP-NOW. Hiện chưa có rơ-le hay thi�
 
 ## Rủi ro, làm trước
 Chưa đo ESP-NOW trên dock. Thử nhanh trước: ghép có mã hóa (LMK), dò kênh khi dock đang nối router, độ trễ bật/tắt, RAM khi chạy cùng Wi-Fi + màn hình. Tra giới hạn số peer mã hóa của arduino-esp32 4.0. Không đạt thì báo lại trước khi viết kế hoạch.
+
+## Kết quả thử nhanh (2026-12-18, `firmware/spike_espnow_dock`, `firmware/spike_espnow_node`)
+- Ghép X25519 (PSA crypto của core 4.0) + LMK = SHA-256(bí mật || "retro-espnow-v1")[0..15]: giữ BOOT 3 s, xong trong ~1 s, khóa không bay qua sóng. Lưu ý: ECDH không xác thực, nên phải có cửa sổ 60 s + xác nhận trên dock.
+- Lệnh dock → công tắc → xác nhận trạng thái (có mã hóa): 6–12 ms đi về; 7 màu + tắt đều đúng. Bấm nút trên board: dock nhận ngay.
+- Dock đổi kênh 6 → 11: công tắc nhận ra sau 3 lần báo định kỳ hỏng (~30 s), dò lại kênh và thấy dock sau 303 ms.
+- Giới hạn core 4.0: tối đa 7 peer ESP-NOW có mã hóa (`CONFIG_ESP_WIFI_ESPNOW_MAX_ENCRYPT_NUM=7`, dùng chung khóa phần cứng với soft-AP).
+- RAM bản thử (không Wi-Fi router, không màn hình): ESP-NOW + PSA tốn ~400 byte sau khi ghép. Chưa đo trong firmware thật cùng Wi-Fi nối router; làm ở kế hoạch.
+- Ack tầng MAC có ngay cả khi bên nhận không giải mã được (dock chưa ghép), nên "gửi thành công" chỉ có nghĩa là có máy đúng MAC trên kênh đó; xác nhận thật phải là gói trả lời có mã hóa.
