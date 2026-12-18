@@ -32,7 +32,7 @@ void loop() {
   if (g_set && millis() - last > 2000) {
     last = millis();
     // Hdr{ver=1,type=4 STATE,seq} + on, color, why (cung bo cuc espnmsg.h)
-    uint8_t b[7] = {1, 4, (uint8_t)(seq & 0xff), (uint8_t)(seq >> 8), 1, 5, 1};
+    uint8_t b[7] = {1, 4, (uint8_t)(seq & 0xff), (uint8_t)(seq >> 8), 0, 1, 1};  // tat, mau do
     ++seq;
     esp_err_t e = esp_now_send(g_dock, b, sizeof b);
     Serial.printf("spoof: gui STATE gia, err=%d\n", (int)e);
