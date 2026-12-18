@@ -59,6 +59,7 @@ struct Env {
   int bars = 0;          // vach song 0..3 (barsFromRssi)
   std::string ssid, ip;  // mang dang noi (da qua cleanText), dia chi IP
   int rssi = 0;          // dBm, 0 = chua co
+  int chan = 0;          // kenh Wi-Fi cua router khi dang noi (net.cpp nap), 0 = khong noi; ESP-NOW theo kenh nay
   WifiState wst = WifiState::NoSaved;
   WifiErr werr = WifiErr::None;
   int wreason = 0;                // ma ly do ngat gan nhat (WifiMgr::lastReason)

@@ -152,6 +152,8 @@ int main() {
     CHECK(!p.onReq(m, pub, 70001));
     p.open(20000); p.onReq(m, pub, 20500); p.tick(80000); CHECK(!p.asking());  // het gio khi dang hoi
     p.open(30000); CHECK(!p.onReq(m, pub, 30000 + 61000));   // REQ tre qua han
+    // open() khi cua so da het gio ma tick chua chay: mo lai day du 60 s
+    p.open(1000); p.open(70000); CHECK(p.isOpen() && p.secondsLeft(70000) == 60); p.reject();
     // tran millis
     p.open(0xFFFFFF00u); p.tick(0xFFFFFF00u + 59999u); CHECK(p.isOpen());
     p.tick(0xFFFFFF00u + 60000u); CHECK(!p.isOpen());

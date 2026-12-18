@@ -120,6 +120,18 @@ int main() {
     run(m, h, R"({"id":2,"cmd":"status"})");
     CHECK(std::fabs(R["temp"].as<float>() - 25.6f) < 1e-3f && std::fabs(R["tempRaw"].as<float>() - 27.1f) < 1e-3f);
     CHECK(R["hum"] == 62 && R["page"] == "settings");
+    // devs: dung truong, khong lo MAC/khoa
+    CHECK(R["devs"].is<JsonArray>() && R["devs"].size() == 0);
+    {
+      Device d1; d1.name = "Đèn 1"; d1.on = true; d1.color = 4; d1.ok = true;
+      Device d2; d2.name = "Đèn 2"; d2.on = false; d2.color = 0; d2.ok = false; d2.idx = 1;
+      m.env.devs = {d1, d2};
+      run(m, h, R"({"id":3,"cmd":"status"})");
+      CHECK(ok() && R["devs"].size() == 2 && R["devs"][0]["name"] == "Đèn 1" && R["devs"][0]["on"] == true && R["devs"][0]["color"] == 4 && R["devs"][0]["ok"] == true);
+      CHECK(R["devs"][1]["ok"] == false && R["devs"][1].size() == 4);
+      CHECK(raw.find("mac") == std::string::npos && raw.find("lmk") == std::string::npos && raw.find("idx") == std::string::npos);
+      m.env.devs.clear();
+    }
     m.temp = NAN; m.hum = 50;
     run(m, h, R"({"id":2,"cmd":"status"})"); CHECK(R["temp"].isNull() && R["tempRaw"].isNull() && R["hum"] == 50);
   }

@@ -342,37 +342,119 @@ void pageNotify(lv_obj_t* p, const Theme& t, const Model& m) {
 }
 
 // ---------------------------------------------------------------- Thiet bi
+const lv_color_t kLedColor[7] = {lv_color_hex(0xF2F2F2), lv_color_hex(0xE5483D), lv_color_hex(0xF08A24), lv_color_hex(0xF2C94C),
+                                 lv_color_hex(0x4CAF50), lv_color_hex(0x3D8BE5), lv_color_hex(0x9B59D6)};
+const char* const kLedName[7] = {"Trắng", "Đỏ", "Cam", "Vàng", "Xanh lá", "Xanh dương", "Tím"};
+
+void ledDot(lv_obj_t* p, const Theme& t, int x, int y, int sz, uint8_t color) {
+  rect(p, x - 1, y - 1, sz + 2, sz + 2, t.cream, (sz + 2) / 2);  // vien de thay duoc mau tren moi giao dien
+  rect(p, x, y, sz, sz, kLedColor[color < 7 ? color : 0], sz / 2);
+}
+
+// The giua trang (cho ghep / hoi them / day): tieu de, dong phu, dong phim.
+void pairCard(lv_obj_t* p, const Theme& t, const std::string& title, lv_color_t tc, const std::string& l1, const std::string& l2, const std::string& hint) {
+  rect(p, 12, 21, 144, 84, t.panel, 6);
+  lab(p, 17, 28, 134, Fnt::S14, tc, title, Mode::Dots, Al::Center);
+  lab(p, 17, 54, 134, Fnt::S11B, t.cream, l1, Mode::Dots, Al::Center);
+  lab(p, 17, 72, 134, Fnt::S11, t.sand, l2, Mode::Dots, Al::Center);
+  lab(p, 12, 108, 144, Fnt::S11, t.sand, hint, Mode::Clip, Al::Center);
+}
+
+void toggleSw(lv_obj_t* p, const Theme& t, int x, int y, bool on) {
+  rect(p, x, y, 24, 11, on ? t.moss : t.off, 5);
+  rect(p, x + (on ? 14 : 2), y + 2, 7, 7, on ? t.bg : t.cream, 3);
+}
+
+// Chi tiet thiet bi (sub = 3): ten, trang thai, ba muc Bat/Tat, Doi mau, Quen; hoi lai truoc khi quen.
+void pageDevDetail(lv_obj_t* p, const Theme& t, const Model& m) {
+  if (m.devSel < 0 || m.devSel >= (int)m.env.devs.size()) return;
+  const Device& dv = m.env.devs[m.devSel];
+  rect(p, 12, 21, 144, 34, t.panel, 6);
+  lab(p, 17, 23, 134, Fnt::S14, dv.ok ? t.cream : t.sand, dv.name, Mode::Dots);
+  const char* st = dv.pending ? "Đang gửi…" : !dv.ok ? "Không phản hồi" : dv.on ? "Bật" : "Tắt";
+  lab(p, 17, 39, 134, Fnt::S11B, !dv.ok ? t.warn : (dv.on && !dv.pending) ? t.moss : t.sand, st, Mode::Dots);
+  const int y0 = 58, rh = 16;
+  if (m.confirm) {
+    rect(p, 12, y0, 144, 48, t.panel, 6);
+    lab(p, 17, y0 + 6, 134, Fnt::S11B, t.cream, "Quên " + dv.name + "?", Mode::Dots, Al::Center);
+    for (int b = 0; b < 2; ++b) {
+      const bool hot = m.confirmSel == b;
+      const int x = 24 + b * 62;
+      rect(p, x, y0 + 28, 50, 16, hot ? t.moss : t.off, 8);
+      lab(p, x, y0 + 29, 50, Fnt::S11B, hot ? t.bg : t.cream, b == 0 ? "Hủy" : "Quên", Mode::Clip, Al::Center);
+    }
+  } else {
+    for (int k = 0; k < 3; ++k) {
+      const int y = y0 + k * rh;
+      if (k == m.sel) {
+        rect(p, 12, y, 144, rh - 1, t.sel, 5);
+        rect(p, 12, y + 3, 2, rh - 7, t.moss, 1);
+      }
+      if (k == 0) {
+        lab(p, 18, y + 1, 90, Fnt::S11B, t.cream, "Bật/Tắt", Mode::Clip);
+        toggleSw(p, t, 126, y + 2, dv.on && !dv.pending);
+      } else if (k == 1) {
+        lab(p, 18, y + 1, 60, Fnt::S11B, t.cream, "Đổi màu", Mode::Clip);
+        lab(p, 74, y + 1, 54, Fnt::S11, t.sand, kLedName[dv.color < 7 ? dv.color : 0], Mode::Dots, Al::Right);
+        ledDot(p, t, 138, y + 3, 9, dv.color);
+      } else {
+        lab(p, 18, y + 1, 130, Fnt::S11B, t.warn, "Quên thiết bị", Mode::Clip);
+      }
+    }
+  }
+  lab(p, 12, 108, 144, Fnt::S11, t.sand, "Giữ OK: quay lại", Mode::Clip, Al::Center);
+}
+
 void pageDevices(lv_obj_t* p, const Theme& t, const Model& m) {
-  const std::vector<Device>& d = m.env.devs;
-  const int n = (int)d.size(), rows = 3;
-  if (n == 0) {
-    lab(p, 12, 48, 144, Fnt::S14, t.cream, "Chưa có thiết bị", Mode::Dots, Al::Center);
-    lab(p, 12, 68, 144, Fnt::S11, t.sand, "Ghép ở Cài đặt, Zigbee", Mode::Dots, Al::Center);
-    if (!m.inside) dots(p, t, 3);
+  if (m.inside && m.sub == 3) { pageDevDetail(p, t, m); return; }
+  if (m.pairNum > 0) {
+    pairCard(p, t, fmt("Thêm Đèn %d?", m.pairNum), t.moss, "Thiết bị xin ghép", "Kiểm tra là board của bạn", "OK: thêm   Giữ OK: bỏ");
     return;
   }
+  if (m.pairFull) {
+    pairCard(p, t, "Đã đủ 7 thiết bị", t.warn, "Không ghép thêm được", "Quên bớt một thiết bị", "Giữ OK: hủy");
+    return;
+  }
+  if (m.pairOpen) {
+    pairCard(p, t, "Đang chờ thiết bị…", t.moss, fmt("%d s", m.pairLeft), "Giữ BOOT 3 s trên công tắc", "Giữ OK: hủy");
+    return;
+  }
+  const std::vector<Device>& d = m.env.devs;
+  const int n = (int)d.size(), total = n + 1, rows = 3;  // dong cuoi: "Ghep thiet bi moi"
   const int sel = m.inside ? m.sel : -1;
   int start = sel - rows + 1 < 0 ? 0 : sel - rows + 1;
-  if (start > n - rows) start = n - rows;
+  if (n == 0) {
+    lab(p, 12, 28, 144, Fnt::S14, t.cream, "Chưa có thiết bị", Mode::Dots, Al::Center);
+    lab(p, 12, 48, 144, Fnt::S11, t.sand, "Ghép công tắc ESP-NOW", Mode::Dots, Al::Center);
+    start = 0;
+  }
+  if (start > total - rows) start = total - rows;
   if (start < 0) start = 0;
-  for (int i = 0; i < n - start && i < rows; ++i) {
-    const int k = start + i, y = 21 + i * 34;
-    const Device& dv = d[k];
+  for (int i = 0; i < total - start && i < rows; ++i) {
+    const int k = start + i, y = n == 0 ? 70 : 21 + i * 34;
     rect(p, 12, y, 144, 33, k == sel ? t.sel : t.panel, k == sel ? 5 : 6);
+    if (k == n) {  // dong ghep
+      rect(p, 22, y + 15, 12, 3, t.moss, 1);
+      rect(p, 26, y + 11, 3, 11, t.moss, 1);
+      lab(p, 40, y + 8, 110, Fnt::S14, t.cream, "Ghép thiết bị mới", Mode::Dots);
+      continue;
+    }
+    const Device& dv = d[k];
     const lv_image_dsc_t* ic = dv.icon == DevIcon::Bulb ? &icon_bulb : dv.icon == DevIcon::Fan ? &icon_fan : &icon_plug;
     ico(p, ic, 18, y + 9, !dv.ok ? t.warn : dv.on ? t.moss : t.sand);
     const int nw = dv.ok ? 84 : 110;
     lab(p, 40, y + 2, nw, Fnt::S14, !dv.ok ? t.sand : t.cream, dv.name);
     const char* sub = dv.pending ? "Đang gửi…" : !dv.ok ? "Không phản hồi" : dv.on ? "Bật" : "Tắt";
     const bool strong = !dv.ok || (dv.on && !dv.pending);
-    lab(p, 40, y + 19, nw, strong ? Fnt::S11B : Fnt::S11, !dv.ok ? t.warn : (dv.on && !dv.pending) ? t.moss : t.sand, sub);
+    lab(p, 40, y + 19, dv.ok ? 62 : 84, strong ? Fnt::S11B : Fnt::S11, !dv.ok ? t.warn : (dv.on && !dv.pending) ? t.moss : t.sand, sub);
+    if (dv.src == 0) ledDot(p, t, dv.ok ? 108 : 140, y + 21, 8, dv.color);
     if (dv.ok) {
       const bool on = dv.on && !dv.pending;
       rect(p, 126, y + 10, 26, 14, on ? t.moss : t.off, 7);
       rect(p, 126 + (on ? 14 : 2), y + 12, 10, 10, on ? t.bg : t.cream, 5);
     }
   }
-  if (n > rows) scrollbar(p, t, 21, 101, n, rows, start);
+  if (total > rows) scrollbar(p, t, 21, 101, total, rows, start);
   if (!m.inside) dots(p, t, 3);
 }
 
@@ -641,12 +723,16 @@ uint32_t signature(const Model& m) {
   if (m.page == Page::Settings && m.inside && m.sub == 2) {  // trang BLE: trang thai, ma ghep, tien do
     h.u((int)e.ble.state); h.u((int32_t)e.ble.passkey); h.u(e.ble.pct);
   }
-  h.u(m.sub); h.u(m.confirm);
+  h.u(m.sub); h.u(m.confirm); h.u(m.confirmSel);
+  if (m.page == Page::Devices) {
+    h.u(m.devSel); h.u(m.pairOpen); h.u(m.pairFull); h.u(m.pairNum);
+    if (m.pairOpen) h.u(m.pairLeft);
+  }
   h.u(e.wx.valid); h.s(e.wx.city); h.s(e.wx.desc); h.s(e.wx.updated);
   h.u((int)e.wx.icon); h.u(e.wx.temp); h.u(e.wx.rain); h.u(e.wx.wind);
   for (const WxDay& d : e.wx.days) { h.s(d.dow); h.u((int)d.icon); h.u(d.lo); h.u(d.hi); }
   h.u((int)e.devs.size());
-  for (const Device& d : e.devs) { h.s(d.name); h.u(d.on); h.u(d.ok); h.u(d.pending); h.u((int)d.icon); }
+  for (const Device& d : e.devs) { h.s(d.name); h.u(d.on); h.u(d.ok); h.u(d.pending); h.u((int)d.icon); h.u(d.color); h.u(d.src); }
   h.u((int)m.notes.size()); h.u(m.unread());
   if (m.page == Page::Notify) {
     for (const Notification& n : m.notes) { h.s(n.app); h.s(n.sender); h.s(n.body, 64); h.u((int32_t)n.at); h.u(n.read); }

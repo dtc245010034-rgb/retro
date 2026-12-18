@@ -176,6 +176,7 @@ bool CmdQueue::pending(int dev) const {
 
 // ---- PairWin ----
 void PairWin::open(uint32_t now) {
+  tick(now);  // cua so da het gio ma tick chua chay: dong truoc khi xet
   if (st_ != Closed) return;
   st_ = Open; openAt_ = now; full_ = false;
 }

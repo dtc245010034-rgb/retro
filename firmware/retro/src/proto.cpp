@@ -401,6 +401,16 @@ std::string handleLine(const std::string& line, Model& m, ProtoHost& host, uint3
       bo["state"] = kBle[bi < 6 ? bi : 0];
       bo["owner"] = !host.gate().held() ? "none" : host.gate().owner() == Chan::Ble ? "ble" : "usb";
     }
+    {  // thiet bi: chi ten/bat/mau/ok; khong MAC, khong LMK
+      JsonArray da = r["devs"].to<JsonArray>();
+      for (const Device& d : m.env.devs) {
+        JsonObject o = da.add<JsonObject>();
+        o["name"] = d.name;
+        o["on"] = d.on;
+        o["color"] = d.color;
+        o["ok"] = d.ok;
+      }
+    }
     JsonObject wx = r["wx"].to<JsonObject>();
     wx["valid"] = m.env.wx.valid;
     if (m.env.wx.valid) {

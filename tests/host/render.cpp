@@ -595,6 +595,55 @@ static void extraShots() {
     v.page = Page::Devices; v.inside = true; v.sel = 9;   // het danh sach: cuon xuong cuoi
     shot("6-thietbi-cuoi", v);
   }
+  {  // chang 7: ESP-NOW (danh sach 0/1/7 thiet bi, dong ghep, chi tiet, cho ghep, hoi them, day)
+    auto mk = [](int n, int theme) {
+      Model m = makeModel(false, theme);
+      m.page = Page::Devices; m.env.devs.clear();
+      for (int i = 0; i < n; ++i) {
+        Device d; d.name = "Đèn " + std::to_string(i + 1); d.on = i % 2 == 0; d.ok = i != 2; d.color = (uint8_t)(i % 7); d.idx = i;
+        d.icon = DevIcon::Bulb; m.env.devs.push_back(d);
+      }
+      return m;
+    };
+    for (int th = 0; th < 3; ++th) {
+      Model z = mk(0, th); z.inside = true; z.sel = 0;
+      char nm[48]; std::snprintf(nm, sizeof nm, "10-tb-0-t%d", th);
+      shot(nm, z); expect({"Chưa có thiết bị", "Ghép thiết bị mới"}); CHECK(z.itemCount == 1);
+      Model one = mk(1, th); one.inside = true; one.sel = 1;
+      std::snprintf(nm, sizeof nm, "10-tb-1-t%d", th);
+      shot(nm, one); expect({"Đèn 1", "Bật", "Ghép thiết bị mới"}); CHECK(one.itemCount == 2);
+      Model sev = mk(7, th); sev.inside = true; sev.sel = 7;
+      std::snprintf(nm, sizeof nm, "10-tb-7-cuoi-t%d", th);
+      shot(nm, sev); expect({"Ghép thiết bị mới"}); CHECK(sev.itemCount == 8);
+      Model s0 = mk(7, th); s0.inside = true; s0.sel = 2;
+      std::snprintf(nm, sizeof nm, "10-tb-7-dau-t%d", th);
+      shot(nm, s0); expect({"Đèn 1", "Đèn 2", "Đèn 3", "Không phản hồi"});
+      Model det = mk(3, th); det.inside = true; det.sub = 3; det.devSel = 0; det.sel = 1;
+      std::snprintf(nm, sizeof nm, "10-tb-chitiet-t%d", th);
+      shot(nm, det); expect({"Đèn 1", "Bật", "Bật/Tắt", "Đổi màu", "Trắng", "Quên thiết bị", "Giữ OK: quay lại"}); CHECK(det.itemCount == 3 && det.sub == 3);
+      det.devSel = 1; det.env.devs[1].color = 5; det.sel = 2;
+      std::snprintf(nm, sizeof nm, "10-tb-chitiet-xanh-t%d", th);
+      shot(nm, det); expect({"Đèn 2", "Tắt", "Xanh dương"});
+      det.devSel = 2; det.sel = 0;
+      std::snprintf(nm, sizeof nm, "10-tb-chitiet-mat-t%d", th);
+      shot(nm, det); expect({"Đèn 3", "Không phản hồi"});
+      det.confirm = true; det.confirmSel = 1;
+      std::snprintf(nm, sizeof nm, "10-tb-quen-t%d", th);
+      shot(nm, det); expect({"Quên Đèn 3?", "Hủy", "Quên"});
+      Model w = mk(2, th); w.inside = true; w.sel = 2; w.pairOpen = true; w.pairLeft = 42;
+      std::snprintf(nm, sizeof nm, "10-tb-cho-t%d", th);
+      shot(nm, w); expect({"Đang chờ thiết bị…", "42 s", "Giữ OK: hủy"});
+      w.pairNum = 3;
+      std::snprintf(nm, sizeof nm, "10-tb-them-t%d", th);
+      shot(nm, w); expect({"Thêm Đèn 3?", "OK: thêm   Giữ OK: bỏ"});
+      w.pairNum = 0; w.pairFull = true;
+      std::snprintf(nm, sizeof nm, "10-tb-du-t%d", th);
+      shot(nm, w); expect({"Đã đủ 7 thiết bị"});
+    }
+    // ten dai khong tran
+    Model lg = mk(2, 1); lg.inside = true; lg.sub = 3; lg.devSel = 0; lg.env.devs[0].name = "Đèn ngủ ở cửa sổ phòng khách rộng"; lg.sel = 0;
+    shot("10-tb-chitiet-dai", lg);
+  }
   {  // cai dat
     Model m = makeModel(false, 0);
     m.page = Page::Settings;

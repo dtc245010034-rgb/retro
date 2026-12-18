@@ -7,6 +7,7 @@
 #include <ctime>
 #include "ble.h"
 #include "board.h"
+#include "espnow.h"
 #include "fetch.h"
 #include "idleplay.h"
 #include "imgstore.h"
@@ -218,6 +219,7 @@ void appSetup() {
   boardBacklight(g_m.cfg.brightness);
   netInit(g_wifi);
   g_fetchOk = fetchInit();
+  espnStart(0);  // sau netInit (Wi-Fi o che do STA); kenh luu lan cuoi, roi theo router
   g_wifi.setEnabled(g_m.cfg.wifi, millis());
 
   lv_init();
@@ -243,13 +245,17 @@ void appLoop() {
     if (g_m.cfg.sound && !g_m.idle) boardBeep(12);
     g_m.press(k, now);
     const UiAct::Kind ak = g_m.act.kind;
+    const UiAct ua = g_m.act;  // applyUiAct xoa act: giu ban sao cho ESP-NOW
     if (applyUiAct(g_m, g_wifi, now)) g_host.settingsChanged();  // moi phim mot lan: khong mat viec
+    espnAct(ua, now);
     bleAct = ak == UiAct::BleOn || ak == UiAct::BleOff ? ak : bleAct;  // BleOff/BleOn lien tiep: lay cai moi nhat
   }
   syncNets(g_m, g_wifi);  // ke ca khi USB them/quen mang
   pollSense(now);
   netLoop(g_wifi, g_m.env, g_m.timeSrc, now, sendLine);
   pollWeather(now);
+  espnLoop(g_m, now, !g_img.uploading());
+  if (g_m.pairOpen) g_m.lastInput = now;  // dang ghep thiet bi: khong vao man cho
   g_img.tick(now);
   if (g_gate.held() && !g_img.uploading()) g_gate.ended();  // ImgStore tu huy phien (30 s khong chunk): nha cong gac
   bleControl(bleAct, now);

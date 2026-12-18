@@ -158,7 +158,9 @@ void netLoop(WifiMgr& w, Env& env, TimeSource& ts, uint32_t now, void (*emit)(co
     env.ssid = g_ssid;
     env.ip = g_ip;
     env.bars = barsFromRssi(env.rssi);
+    env.chan = WiFi.channel();
   } else {
+    env.chan = 0;
     env.ssid.clear();
     env.ip.clear();
     env.rssi = 0;
