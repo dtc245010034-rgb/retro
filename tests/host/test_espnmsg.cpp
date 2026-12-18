@@ -21,6 +21,16 @@ int main() {
     CHECK(espnParse(buf, kEspnPairLen, o));
     CHECK(o.type == t && o.seq == 0xBEEF && o.ch == 11 && std::memcmp(o.pub, m.pub, 32) == 0);
   }
+  {  // PAIR_HOLD{ch} va PONG{}
+    Msg h; h.type = PAIR_HOLD; h.seq = 9; h.ch = 6;
+    CHECK(espnBuild(h, buf) == kEspnHoldLen && buf[1] == 5 && buf[4] == 6);
+    CHECK(espnParse(buf, kEspnHoldLen, o) && o.type == PAIR_HOLD && o.seq == 9 && o.ch == 6);
+    CHECK(!espnParse(buf, kEspnHoldLen - 1, o) && !espnParse(buf, kEspnHoldLen + 1, o));
+    Msg p; p.type = PONG; p.seq = 0x1234;
+    CHECK(espnBuild(p, buf) == kEspnPongLen && buf[1] == 6 && buf[2] == 0x34 && buf[3] == 0x12);
+    CHECK(espnParse(buf, kEspnPongLen, o) && o.type == PONG && o.seq == 0x1234);
+    CHECK(!espnParse(buf, kEspnPongLen - 1, o) && !espnParse(buf, kEspnPongLen + 1, o) && !espnParse(buf, 0, o));
+  }
   {
     Msg m; m.type = SET; m.seq = 5; m.on = true; m.color = 6;
     CHECK(espnBuild(m, buf) == kEspnSetLen);

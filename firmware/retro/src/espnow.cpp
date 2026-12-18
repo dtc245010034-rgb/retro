@@ -40,6 +40,13 @@ uint32_t g_fullAt = 0;
 uint16_t g_seq = 0;
 psa_key_id_t g_key = 0;  // khoa X25519 cua cua so ghep dang mo
 uint8_t g_pub[32];
+// Sau khi nguoi dung OK, PAIR_OK co the mat: trong 10 s dock tra lai PAIR_OK (cung khoa cong khai) cho PAIR_REQ cung MAC va cung khoa.
+// Khoa X25519 cua lan ghep song den het khoang nay de hai ben luon ra cung LMK.
+constexpr uint32_t kResendMs = 10000;
+bool g_resend = false;
+uint32_t g_resendUntil = 0;
+uint8_t g_resendMac[6];
+uint8_t g_resendPeer[32];
 
 // ---- hang doi nhan: mot nguoi ghi (task Wi-Fi), mot nguoi doc (appLoop); khong heap, day thi bo goi moi
 struct Rx { uint8_t mac[6]; uint8_t len; bool bcast; uint8_t d[kEspnMaxLen]; };
@@ -150,6 +157,37 @@ bool keyLmk(const uint8_t peerPub[32], uint8_t out[16]) {
   return ok;
 }
 
+// Gui goi khong ma hoa (PAIR_HOLD / PAIR_OK) cho MAC chua co khoa chung: peer tam khong ma hoa, roi tra peer ma hoa neu MAC da ghep.
+void sendPlain(const uint8_t mac[6], const Msg& m) {
+  uint8_t buf[kEspnMaxLen];
+  const size_t n = espnBuild(m, buf);
+  if (!n) return;
+  if (esp_now_is_peer_exist(mac)) esp_now_del_peer(mac);
+  esp_now_peer_info_t p = {};
+  memcpy(p.peer_addr, mac, 6); p.channel = g_ch; p.ifidx = WIFI_IF_STA; p.encrypt = false;
+  if (esp_now_add_peer(&p) == ESP_OK) {
+    esp_now_send(mac, buf, n);
+    delay(30);  // doi goi di xong roi doi peer
+    esp_now_del_peer(mac);
+  }
+  const int i = g_store.find(mac);
+  if (i >= 0) { if (!addPeer(g_store.at(i))) g_peerBad = true; }
+}
+void sendPairHold(const uint8_t mac[6]) {
+  Msg h; h.type = PAIR_HOLD; h.seq = ++g_seq; h.ch = g_ch;
+  sendPlain(mac, h);
+}
+void sendPairOk(const uint8_t mac[6]) {
+  Msg ok; ok.type = PAIR_OK; ok.seq = ++g_seq; memcpy(ok.pub, g_pub, 32); ok.ch = g_ch;
+  sendPlain(mac, ok);
+}
+void sendPong(const uint8_t mac[6]) {
+  Msg p; p.type = PONG; p.seq = ++g_seq;
+  uint8_t buf[kEspnMaxLen];
+  const size_t n = espnBuild(p, buf);
+  if (n && esp_now_is_peer_exist(mac)) esp_now_send(mac, buf, n);  // peer ma hoa
+}
+
 void sendSet(const CmdQueue::Out& o) {
   if (o.dev < 0 || o.dev >= (int)g_store.size()) return;
   Msg m;
@@ -160,25 +198,16 @@ void sendSet(const CmdQueue::Out& o) {
 }
 
 // Ghep xong: tinh LMK, tra PAIR_OK qua peer tam khong ma hoa, roi them peer co LMK.
+// Khoa X25519 giu den het kResendMs de tra lai PAIR_OK neu mat (handleRx); keyDrop o espnLoop.
 void finishPair(uint32_t now) {
   uint8_t mac[6], pub[32], lmk[16];
   memcpy(mac, g_pair.mac(), 6);
   memcpy(pub, g_pair.pub(), 32);
   g_pair.done();
   if (!keyLmk(pub, lmk)) { keyDrop(); return; }
-  Msg ok;
-  ok.type = PAIR_OK; ok.seq = ++g_seq; memcpy(ok.pub, g_pub, 32); ok.ch = g_ch;
-  uint8_t buf[kEspnMaxLen];
-  const size_t n = espnBuild(ok, buf);
-  keyDrop();
-  esp_now_peer_info_t p = {};
-  memcpy(p.peer_addr, mac, 6); p.channel = g_ch; p.ifidx = WIFI_IF_STA; p.encrypt = false;
-  if (esp_now_is_peer_exist(mac)) esp_now_del_peer(mac);
-  if (esp_now_add_peer(&p) == ESP_OK) {
-    esp_now_send(mac, buf, n);
-    delay(30);  // doi goi di xong (nhu ban thu) roi doi peer sang co ma hoa
-    esp_now_del_peer(mac);
-  }
+  sendPairOk(mac);
+  g_resend = true; g_resendUntil = now + kResendMs;
+  memcpy(g_resendMac, mac, 6); memcpy(g_resendPeer, pub, 32);
   const int i = g_store.add(mac, lmk, now);
   if (i >= 0) {
     if (!addPeer(g_store.at(i))) g_peerBad = true;  // thu lai trong espnLoop
@@ -192,14 +221,23 @@ void handleRx(const Rx& r, uint32_t now) {
   Msg m;
   if (!espnParse(r.d, r.len, m)) return;
   if (m.type == PAIR_REQ) {
+    // Mat PAIR_OK: cung MAC, cung khoa cong khai, trong kResendMs sau khi OK -> tra lai PAIR_OK (cung khoa dock => cung LMK).
+    if (g_resend && g_key && !memcmp(r.mac, g_resendMac, 6) && !memcmp(m.pub, g_resendPeer, 32)) { sendPairOk(r.mac); return; }
+    // Dang hoi cho dung MAC nay (node gui lai moi 1 s): nhac lai PAIR_HOLD, phong mat goi truoc.
+    if (g_pair.asking() && !memcmp(r.mac, g_pair.mac(), 6) && !memcmp(m.pub, g_pair.pub(), 32)) { sendPairHold(r.mac); return; }
     // Chi khi cua so mo; chi cho MAC da ghep khong bi tu choi vi day (ghep lai).
     const bool storeFull = g_store.full() && g_store.find(r.mac) < 0;
-    if (g_pair.onReq(r.mac, m.pub, now, storeFull) && !g_key && !keyGen()) g_pair.reject();  // khong sinh duoc khoa: khong hoi
+    if (g_pair.onReq(r.mac, m.pub, now, storeFull)) {
+      g_resend = false;  // cua so moi: bo giai doan tra lai cua lan truoc (keyGen huy khoa cu)
+      if (!keyGen()) { g_pair.reject(); return; }  // khong sinh duoc khoa: khong hoi
+      sendPairHold(r.mac);  // bao node khoa kenh cua dock de cho nguoi dung bam OK
+    }
     return;
   }
   if (m.type != STATE || r.bcast) return;  // chi nhan STATE unicast tu thiet bi da ghep
   const int i = g_store.find(r.mac);
   if (i < 0) return;  // MAC la: bo
+  if (m.why != WHY_REPLY) sendPong(r.mac);  // bang chung giai ma duoc (ma hoa): node dem that bai neu khong thay PONG
   DevRec& d = g_store.at(i);
   if (m.color >= kColorCount) return;
   // STATE why=2 chi la tra loi lenh khi seq khop mot SET dang cho; khong khop thi bo han (khong xoa lenh nao, khong cap nhat).
@@ -316,7 +354,8 @@ void espnLoop(Model& m, uint32_t now, bool flashOk) {
 
   g_pair.tick(now);
   if (g_pair.accepted()) finishPair(now);
-  if (!g_pair.isOpen() && g_key) keyDrop();  // dong cua so: huy khoa
+  if (g_resend && (int32_t)(now - g_resendUntil) >= 0) g_resend = false;
+  if (!g_pair.isOpen() && !g_resend && g_key) keyDrop();  // dong cua so va het thoi gian tra lai: huy khoa
 
   // Lenh SET: gui lan dau/gui lai; het luot thi thiet bi "Khong phan hoi".
   CmdQueue::Out o;

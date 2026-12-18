@@ -6,6 +6,8 @@ static size_t lenOf(uint8_t type) {
     case PAIR_REQ: case PAIR_OK: return kEspnPairLen;
     case SET: return kEspnSetLen;
     case STATE: return kEspnStateLen;
+    case PAIR_HOLD: return kEspnHoldLen;
+    case PONG: return kEspnPongLen;
     default: return 0;
   }
 }
@@ -21,6 +23,11 @@ bool espnParse(const uint8_t* d, size_t n, Msg& out) {
     case PAIR_REQ: case PAIR_OK:
       std::memcpy(m.pub, d + 4, 32);
       m.ch = d[36];
+      break;
+    case PAIR_HOLD:
+      m.ch = d[4];
+      break;
+    case PONG:
       break;
     case SET:
       if (d[4] > 1 || d[5] >= kColorCount) return false;
@@ -46,6 +53,11 @@ size_t espnBuild(const Msg& m, uint8_t* out) {
     case PAIR_REQ: case PAIR_OK:
       std::memcpy(out + 4, m.pub, 32);
       out[36] = m.ch;
+      break;
+    case PAIR_HOLD:
+      out[4] = m.ch;
+      break;
+    case PONG:
       break;
     case SET:
       out[4] = m.on ? 1 : 0; out[5] = m.color;

@@ -17,7 +17,7 @@ FQBN="${FQBN_PKG:-esp32}:esp32:esp32c6:FlashSize=4M,CDCOnBoot=cdc,PartitionSchem
 
 # Kiem VID truoc khi lam gi khac neu se nap.
 if [ -n "${UPLOAD:-}" ]; then
-  VID="$(udevadm info -q property -n "$UPLOAD" 2>/dev/null | sed -n 's/^ID_VENDOR_ID=//p' | head -n1)"
+  VID="$(udevadm info -q property -n "$UPLOAD" 2>/dev/null | sed -n 's/^ID_VENDOR_ID=//p' | head -n1 || true)"
   if [ "$VID" != "303a" ]; then
     echo "TU CHOI: $UPLOAD co VID '${VID:-khong ro}', can 303a (Super Mini). Dock (1a86) khong duoc nap firmware nay." >&2
     exit 1
