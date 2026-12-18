@@ -100,7 +100,7 @@ static bool sendState(uint8_t why, bool reply, uint16_t replySeq) {
   return g_pong;
 }
 
-static void noteOk() { g_fail = 0; g_backoffIdx = 0; g_nextRescan = 0; }
+static void noteOk() { g_fail = 0; g_backoffIdx = 0; g_nextRescan = millis(); }  // khong de 0: sau ~24,8 ngay phep so sanh co dau se am, chan do kenh
 static void buttonTick();
 static void rescan() {
   if (!g_paired) return;
