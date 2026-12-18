@@ -126,6 +126,26 @@ static void noteFail() {
 }
 
 // Ghep: phat PAIR_REQ; dock tra PAIR_HOLD{ch} thi khoa kenh do va gui lai moi 1 s; cho PAIR_OK; toi da 60 s.
+// MAC dock + LMK ghi MOT khoa "pair" (6 + 16 + CRC32): mat dien giua chung khong de MAC moi voi khoa cu.
+// Doc kieu cu ("dock" + "lmk") de khong mat ghep sau khi nap ban nay.
+#include <esp_rom_crc.h>
+static bool savePair() {
+  uint8_t b[26]; memcpy(b, g_dock, 6); memcpy(b + 6, g_lmk, 16);
+  const uint32_t c = esp_rom_crc32_le(0, b, 22); memcpy(b + 22, &c, 4);
+  const bool ok = g_nv.putBytes("pair", b, sizeof b) == sizeof b;
+  if (ok) { g_nv.remove("dock"); g_nv.remove("lmk"); }
+  memset(b, 0, sizeof b);
+  return ok;
+}
+static bool loadPair() {
+  uint8_t b[26];
+  if (g_nv.getBytes("pair", b, sizeof b) == sizeof b) {
+    uint32_t c; memcpy(&c, b + 22, 4);
+    if (c == esp_rom_crc32_le(0, b, 22)) { memcpy(g_dock, b, 6); memcpy(g_lmk, b + 6, 16); memset(b, 0, sizeof b); return true; }
+  }
+  return g_nv.getBytes("dock", g_dock, 6) == 6 && g_nv.getBytes("lmk", g_lmk, 16) == 16;
+}
+
 // PAIR_OK nhan tu MAC dau tien tra loi (TOFU): chap nhan, nhung khi da khoa kenh thi chi nhan tu MAC da gui PAIR_HOLD.
 static void pair() {
   Serial.println("ghep: bat dau");
@@ -150,7 +170,7 @@ static void pair() {
           if (g_paired && esp_now_is_peer_exist(g_dock)) esp_now_del_peer(g_dock);
           memcpy(g_dock, mac, 6); memcpy(g_lmk, lmk, 16); memset(lmk, 0, sizeof lmk);
           g_ch = r.ch; g_paired = true; noteOk();
-          g_nv.putBytes("dock", g_dock, 6); g_nv.putBytes("lmk", g_lmk, 16); saveU8("ch", g_ch);
+          savePair(); saveU8("ch", g_ch);
           setCh(g_ch); addDock(g_ch);
           Serial.printf("ghep: xong, kenh %u\n", g_ch);
           done = true;
@@ -204,7 +224,7 @@ void setup() {
   g_on = g_nv.getUChar("on", 0) ? 1 : 0;
   g_color = g_nv.getUChar("color", 0); if (g_color >= kColorCount) g_color = 0;
   g_ch = g_nv.getUChar("ch", 1); if (g_ch < 1 || g_ch > 13) g_ch = 1;
-  g_paired = g_nv.getBytes("dock", g_dock, 6) == 6 && g_nv.getBytes("lmk", g_lmk, 16) == 16;
+  g_paired = loadPair();
   led();
   WiFi.mode(WIFI_STA);
   setCh(g_ch);
